@@ -1,0 +1,77 @@
+import { Link, useLocation } from 'react-router-dom'
+import {
+  ChevronUp,
+  ChevronLeft,
+  DollarSign,
+  LayoutDashboard,
+  Users,
+  MessageSquare,
+  ListTodo,
+  Settings,
+  UserCircle,
+  FileText,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+export function SideNav() {
+  const location = useLocation()
+
+  const navItems = [
+    { icon: LayoutDashboard, path: '/dashboard', label: 'Dashboard' },
+    { icon: DollarSign, path: '/', label: 'Cobrança', isActive: location.pathname === '/' },
+    {
+      icon: Users,
+      path: '/wallets',
+      label: 'Carteiras',
+      isActive: location.pathname === '/wallets',
+    },
+    { icon: MessageSquare, path: '/messages', label: 'Mensagens' },
+    { icon: ListTodo, path: '/tasks', label: 'Tarefas' },
+    { icon: Settings, path: '/settings', label: 'Configurações' },
+    { icon: UserCircle, path: '/profile', label: 'Perfil' },
+    {
+      icon: FileText,
+      path: '/ingestion',
+      label: 'Importação',
+      isActive: location.pathname === '/ingestion',
+    },
+  ]
+
+  return (
+    <aside className="w-14 bg-white border-r border-border flex flex-col items-center py-4 gap-4 shrink-0 z-10">
+      <button className="p-2 text-muted-foreground hover:bg-muted rounded-md mb-2">
+        <ChevronUp className="w-5 h-5" />
+      </button>
+
+      <div className="flex flex-col gap-2 w-full px-2">
+        <button className="p-2 text-white bg-primary rounded-full hover:bg-primary/90 transition-colors mx-auto shadow-sm">
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        {navItems.map((item, i) => {
+          const Icon = item.icon
+          const isActive = item.isActive
+
+          return (
+            <Link
+              key={i}
+              to={item.path}
+              title={item.label}
+              className={cn(
+                'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+                isActive
+                  ? 'text-primary bg-primary/10'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              <Icon className="w-5 h-5" />
+              {isActive && (
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+              )}
+            </Link>
+          )
+        })}
+      </div>
+    </aside>
+  )
+}
