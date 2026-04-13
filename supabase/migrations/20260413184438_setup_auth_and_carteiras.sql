@@ -28,6 +28,15 @@ END $$;
 -- Setup Constraints for accurate Joins
 DO $$
 BEGIN
+  -- Resolve orphaned Debitos_imoveis records before adding the foreign key
+  INSERT INTO public."Contribuintes" ("CRC", "Nome", "CgcCpf")
+  SELECT DISTINCT "IdDevedor", 'Desconhecido', '00000000000'
+  FROM public."Debitos_imoveis"
+  WHERE "IdDevedor" IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public."Contribuintes" c WHERE c."CRC" = public."Debitos_imoveis"."IdDevedor"
+    );
+
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.table_constraints 
     WHERE constraint_name = 'Debitos_imoveis_IdDevedor_fkey'
