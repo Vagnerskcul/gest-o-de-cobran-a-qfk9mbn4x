@@ -62,7 +62,7 @@ export default function Index() {
   const { toast } = useToast()
 
   const buildQuery = useCallback(
-    (isSum = false) => {
+    (isSum = false, allocatedIds: number[] = []) => {
       const isFisicoSearch = searchType === 'inscricao' && !!searchTerm
       const isContribuinteSearch = ['nome', 'cgccpf', 'crc'].includes(searchType) && !!searchTerm
       const isTributoSearch = searchType === 'tributo' && !!searchTerm
@@ -121,6 +121,10 @@ export default function Index() {
         if (searchType === 'tributo') query = query.ilike('Tributos.Abreviacao', `%${searchTerm}%`)
       }
 
+      if (allocatedIds.length > 0) {
+        query = query.not('IdGuia', 'in', `(${allocatedIds.join(',')})`)
+      }
+
       return query
     },
     [filters, searchTerm, searchType],
@@ -129,7 +133,10 @@ export default function Index() {
   const fetchDebitos = useCallback(async () => {
     setLoading(true)
     try {
-      let query = buildQuery(false)
+      const { data: allocated } = await supabase.from('carteira_debitos').select('debito_id')
+      const allocatedIds = allocated?.map((a) => a.debito_id) || []
+
+      let query = buildQuery(false, allocatedIds)
         .order('IdGuia', { ascending: false })
         .range(page * pageSize, (page + 1) * pageSize - 1)
       const { data, count, error } = await query
@@ -138,7 +145,7 @@ export default function Index() {
       setDebitos(data || [])
       setTotalRecords(count || 0)
 
-      const sumQuery = buildQuery(true)
+      const sumQuery = buildQuery(true, allocatedIds)
       const { data: sumData, error: sumError } = await sumQuery
       if (sumError) throw sumError
 
