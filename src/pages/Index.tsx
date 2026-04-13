@@ -1,21 +1,27 @@
-import { useState } from 'react'
-import {
-  ExternalLink,
-  DollarSign,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsRight,
-  ChevronsLeft,
-  ChevronDown,
-} from 'lucide-react'
-import { mockDebtors, Debtor } from '@/lib/mock'
-import { DebtorCard } from '@/components/DebtorCard'
-import { DebtorDetails } from '@/components/DebtorDetails'
+import { useState, useEffect } from 'react'
+import { Search, Plus, Filter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Checkbox } from '@/components/ui/checkbox'
+import { supabase } from '@/lib/supabase/client'
+import { useToast } from '@/hooks/use-toast'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -23,173 +29,269 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Checkbox } from '@/components/ui/checkbox'
-import { ScrollArea } from '@/components/ui/scroll-area'
 
 export default function Index() {
-  const [selectedDebtor, setSelectedDebtor] = useState<Debtor | null>(null)
+  const [debitos, setDebitos] = useState<any[]>([])
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [loading, setLoading] = useState(true)
+  const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+
+  // Wallet Form
+  const [walletName, setWalletName] = useState('')
+  const [walletResponsible, setWalletResponsible] = useState('')
+  const [walletStatus, setWalletStatus] = useState('Ativa')
+  const [creatingWallet, setCreatingWallet] = useState(false)
+
+  const { toast } = useToast()
+
+  useEffect(() => {
+    fetchDebitos()
+  }, [])
+
+  const fetchDebitos = async () => {
+    setLoading(true)
+    const { data, error } = await supabase
+      .from('Debitos_imoveis')
+      .select(`
+        IdGuia,
+        ExercicioLancto,
+        VlrTotalGuia,
+        Tributos ( Abreviacao ),
+        Fisicos ( Inscricao ),
+        Contribuintes ( Nome, CgcCpf )
+      `)
+      .limit(100)
+
+    if (error) {
+      console.error(error)
+      toast({ title: 'Erro', description: 'Erro ao carregar débitos', variant: 'destructive' })
+    } else {
+      setDebitos(data || [])
+    }
+    setLoading(false)
+  }
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(debitos.map((d) => d.IdGuia))
+    } else {
+      setSelectedIds([])
+    }
+  }
+
+  const handleSelectOne = (id: number, checked: boolean) => {
+    if (checked) {
+      setSelectedIds((prev) => [...prev, id])
+    } else {
+      setSelectedIds((prev) => prev.filter((i) => i !== id))
+    }
+  }
+
+  const formatCurrency = (val: number) => {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
+  }
+
+  const handleCreateWallet = async () => {
+    if (!walletName) {
+      toast({ title: 'Aviso', description: 'Informe o nome da carteira.', variant: 'destructive' })
+      return
+    }
+
+    setCreatingWallet(true)
+    const { data: wallet, error: walletError } = await supabase
+      .from('carteiras')
+      .insert({
+        nome: walletName,
+        responsavel: walletResponsible,
+        status: walletStatus,
+      })
+      .select()
+      .single()
+
+    if (walletError || !wallet) {
+      toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
+      setCreatingWallet(false)
+      return
+    }
+
+    const links = selectedIds.map((id) => ({
+      carteira_id: wallet.id,
+      debito_id: id,
+    }))
+
+    const { error: linksError } = await supabase.from('carteira_debitos').insert(links)
+
+    if (linksError) {
+      toast({ title: 'Erro', description: 'Erro ao vincular débitos.', variant: 'destructive' })
+    } else {
+      toast({ title: 'Sucesso', description: 'Carteira criada com sucesso!' })
+      setIsWalletDialogOpen(false)
+      setSelectedIds([])
+      setWalletName('')
+      setWalletResponsible('')
+    }
+    setCreatingWallet(false)
+  }
+
+  const filteredDebitos = debitos.filter((d) => {
+    if (!searchTerm) return true
+    const term = searchTerm.toLowerCase()
+    return (
+      d.Contribuintes?.Nome?.toLowerCase().includes(term) ||
+      d.Contribuintes?.CgcCpf?.toLowerCase().includes(term) ||
+      d.Fisicos?.Inscricao?.toLowerCase().includes(term)
+    )
+  })
 
   return (
-    <div className="flex flex-col h-full bg-[#F9FAFB]">
-      {/* Sub-header context */}
-      <div className="bg-white border-b border-border p-4 shrink-0 shadow-sm z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <h2 className="text-xl font-medium tracking-tight text-foreground">
-            2025 Imobiliário (Valid I-O)
-          </h2>
+    <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
+      <div className="bg-white border-b border-border p-6 shrink-0 shadow-sm z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">Consulta de Débitos</h2>
+          <p className="text-muted-foreground mt-1">
+            Busque débitos no repositório e crie novas carteiras de cobrança.
+          </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-muted-foreground hidden lg:inline">
-            Acesse suas carteiras:
-          </span>
-          <Select defaultValue="2025">
-            <SelectTrigger className="w-[240px] h-9 bg-white border-border">
-              <SelectValue placeholder="Selecione..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="2025">2025 Imobiliário (Valid I-O)</SelectItem>
-              <SelectItem value="2024">2024 Mobiliário</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Toolbar */}
-      <div className="bg-white border-b border-border p-3 shrink-0 flex items-center justify-between gap-4 overflow-x-auto">
-        <div className="flex items-center gap-3 text-muted-foreground text-sm font-medium">
-          <button className="flex items-center gap-2 px-2 py-1 hover:text-primary transition-colors cursor-not-allowed opacity-50">
-            <PhoneIcon className="w-4 h-4" /> Iniciar discagem
-          </button>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
           <Button
-            variant="outline"
-            size="sm"
-            className="text-primary border-primary/30 hover:bg-primary/5 h-8"
+            className="bg-primary text-white"
+            disabled={selectedIds.length === 0}
+            onClick={() => setIsWalletDialogOpen(true)}
           >
-            <ExternalLink className="w-4 h-4 mr-2" /> Agendamentos
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-primary border-primary/30 hover:bg-primary/5 h-8"
-          >
-            <ExternalLink className="w-4 h-4 mr-2" /> Promessas de pagamento
-          </Button>
-          <Button variant="outline" size="icon" className="h-8 w-8 rounded-full ml-2">
-            <DollarSign className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          <Button variant="outline" size="icon" className="h-8 w-8 rounded-full">
-            <Plus className="w-4 h-4 text-muted-foreground" />
+            <Plus className="w-4 h-4 mr-2" />
+            Criar Carteira ({selectedIds.length})
           </Button>
         </div>
       </div>
 
-      {/* Search & Content Area */}
-      <div className="flex-1 flex flex-col min-h-0">
-        <div className="p-4 shrink-0 flex gap-2 max-w-5xl w-full mx-auto">
+      <div className="flex-1 flex flex-col min-h-0 p-6 max-w-7xl mx-auto w-full">
+        <div className="flex gap-2 mb-6">
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Buscar por nome, CPF/CNPJ, telefone, e-mail..."
-              className="pl-9 h-10 bg-white"
+              placeholder="Buscar por nome, CPF/CNPJ, inscrição..."
+              className="pl-9 bg-white"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Button className="h-10 px-6 bg-primary hover:bg-primary/90 text-white">
-            <Search className="w-4 h-4 mr-2" /> Buscar
-          </Button>
-          <Button variant="outline" className="h-10 bg-white">
-            <SlidersHorizontal className="w-4 h-4 mr-2" /> Aplicar filtros
+          <Button variant="outline" className="bg-white">
+            <Filter className="w-4 h-4 mr-2" /> Filtros Avançados
           </Button>
         </div>
 
-        {/* List & Details container */}
-        <div className="flex-1 flex overflow-hidden max-w-7xl mx-auto w-full px-4 pb-4">
-          {/* Main List */}
-          <div className="flex-1 flex flex-col min-w-0 bg-white border border-border rounded-lg shadow-sm overflow-hidden relative">
-            {/* List Header */}
-            <div className="p-3 border-b border-border flex items-center justify-between bg-slate-50/50">
-              <div className="flex items-center gap-3">
-                <Checkbox id="select-all" />
-                <span className="text-sm text-muted-foreground">
-                  1 - {mockDebtors.length} de 86 clientes encontrados.
-                </span>
-              </div>
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <button className="p-1 hover:text-foreground">
-                  <ChevronsLeft className="w-4 h-4" />
-                </button>
-                <button className="p-1 hover:text-foreground">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button className="p-1 hover:text-foreground">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button className="p-1 hover:text-foreground">
-                  <ChevronsRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-2 flex justify-end gap-2 border-b border-border bg-slate-50/30">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs bg-primary text-white border-transparent hover:bg-primary/90"
-              >
-                Data do vencimento: do menor para o maior <ChevronDown className="w-3 h-3 ml-1" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs text-primary border-primary hover:bg-primary/5"
-              >
-                Tempo da dívida <ChevronDown className="w-3 h-3 ml-1" />
-              </Button>
-            </div>
-
-            {/* List Content */}
-            <ScrollArea className="flex-1 p-4 scrollbar-thin">
-              <div className="flex flex-col gap-4 max-w-3xl">
-                {mockDebtors.map((debtor) => (
-                  <DebtorCard
-                    key={debtor.id}
-                    debtor={debtor}
-                    isSelected={selectedDebtor?.id === debtor.id}
-                    onClick={() => setSelectedDebtor(debtor)}
-                  />
-                ))}
-              </div>
-            </ScrollArea>
+        <div className="flex-1 bg-white border border-border rounded-lg shadow-sm overflow-hidden flex flex-col">
+          <div className="overflow-auto flex-1">
+            <Table>
+              <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={
+                        selectedIds.length > 0 && selectedIds.length === filteredDebitos.length
+                      }
+                      onCheckedChange={handleSelectAll}
+                    />
+                  </TableHead>
+                  <TableHead>Contribuinte</TableHead>
+                  <TableHead>CPF/CNPJ</TableHead>
+                  <TableHead>Inscrição</TableHead>
+                  <TableHead>Tributo</TableHead>
+                  <TableHead>Exercício</TableHead>
+                  <TableHead className="text-right">Valor Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      Carregando débitos...
+                    </TableCell>
+                  </TableRow>
+                ) : filteredDebitos.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      Nenhum débito encontrado.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredDebitos.map((debito) => (
+                    <TableRow key={debito.IdGuia}>
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedIds.includes(debito.IdGuia)}
+                          onCheckedChange={(c) => handleSelectOne(debito.IdGuia, !!c)}
+                        />
+                      </TableCell>
+                      <TableCell className="font-medium">
+                        {debito.Contribuintes?.Nome || 'N/I'}
+                      </TableCell>
+                      <TableCell>{debito.Contribuintes?.CgcCpf || 'N/I'}</TableCell>
+                      <TableCell>{debito.Fisicos?.Inscricao || 'N/I'}</TableCell>
+                      <TableCell>{debito.Tributos?.Abreviacao || 'N/I'}</TableCell>
+                      <TableCell>{debito.ExercicioLancto}</TableCell>
+                      <TableCell className="text-right font-medium text-destructive">
+                        {formatCurrency(debito.VlrTotalGuia)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
-
-          {/* Right Sliding Panel */}
-          {selectedDebtor && (
-            <div className="ml-4 h-full hidden lg:block animate-in slide-in-from-right-8 duration-300">
-              <DebtorDetails debtor={selectedDebtor} onClose={() => setSelectedDebtor(null)} />
-            </div>
-          )}
         </div>
       </div>
-    </div>
-  )
-}
 
-function PhoneIcon(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-    </svg>
+      <Dialog open={isWalletDialogOpen} onOpenChange={setIsWalletDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Criar Nova Carteira</DialogTitle>
+            <DialogDescription>
+              Você está prestes a criar uma carteira com {selectedIds.length} débitos selecionados.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Nome da Carteira</Label>
+              <Input
+                placeholder="Ex: IPTU 2023 - Atraso Alto"
+                value={walletName}
+                onChange={(e) => setWalletName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Responsável</Label>
+              <Input
+                placeholder="Nome do operador"
+                value={walletResponsible}
+                onChange={(e) => setWalletResponsible(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Status Inicial</Label>
+              <Select value={walletStatus} onValueChange={setWalletStatus}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Ativa">Ativa</SelectItem>
+                  <SelectItem value="Em Espera">Em Espera</SelectItem>
+                  <SelectItem value="Pausada">Pausada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsWalletDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleCreateWallet} disabled={creatingWallet}>
+              {creatingWallet ? 'Criando...' : 'Confirmar e Criar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

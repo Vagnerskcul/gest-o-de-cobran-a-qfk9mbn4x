@@ -7,22 +7,40 @@ import Wallets from './pages/Wallets'
 import Ingestion from './pages/Ingestion'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
+import { AuthProvider, useAuth } from '@/hooks/use-auth'
+import { Login } from '@/components/Login'
+
+const AppRoutes = () => {
+  const { user, loading } = useAuth()
+
+  if (loading) return null
+
+  if (!user) {
+    return <Login />
+  }
+
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Index />} />
+        <Route path="/wallets" element={<Wallets />} />
+        <Route path="/ingestion" element={<Ingestion />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  )
+}
 
 const App = () => (
-  <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: false }}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner position="bottom-right" />
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Index />} />
-          <Route path="/wallets" element={<Wallets />} />
-          <Route path="/ingestion" element={<Ingestion />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-    </TooltipProvider>
-  </BrowserRouter>
+  <AuthProvider>
+    <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: false }}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner position="bottom-right" />
+        <AppRoutes />
+      </TooltipProvider>
+    </BrowserRouter>
+  </AuthProvider>
 )
 
 export default App

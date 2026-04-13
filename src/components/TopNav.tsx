@@ -7,11 +7,9 @@ export function TopNav() {
       <div className="flex items-center gap-3">
         {/* Logo Mock */}
         <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-primary font-bold shadow-sm">
-          A
+          GC
         </div>
-        <h1 className="font-semibold tracking-wide hidden sm:block">
-          ASSERTIVA <span className="opacity-90 font-medium">GESTÃO DE COBRANÇA</span>
-        </h1>
+        <h1 className="font-semibold tracking-wide hidden sm:block">GESTÃO DE COBRANÇA</h1>
       </div>
 
       <div className="flex items-center gap-4">
