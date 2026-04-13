@@ -1,5 +1,13 @@
-import { useState, useEffect } from 'react'
-import { Search, Plus, Filter } from 'lucide-react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import {
+  Search,
+  Plus,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -14,135 +22,190 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { WalletDialog } from '@/components/debitos/WalletDialog'
+import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
 export default function Index() {
   const [debitos, setDebitos] = useState<any[]>([])
-  const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
-  const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+
+  // Pagination & Summaries
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [totalRecords, setTotalRecords] = useState(0)
+  const [totalValue, setTotalValue] = useState(0)
+
+  // Filters & Search
+  const [searchType, setSearchType] = useState('nome')
+  const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false)
+  const [filters, setFilters] = useState<FiltersState>({
+    inscricao: '',
+    nome: '',
+    cgccpf: '',
+    crc: '',
+    tributo: '',
+    exercicio: '',
+    vlrMin: '',
+    vlrMax: '',
+  })
 
-  // Wallet Form
-  const [walletName, setWalletName] = useState('')
-  const [walletResponsible, setWalletResponsible] = useState('')
-  const [walletStatus, setWalletStatus] = useState('Ativa')
-  const [creatingWallet, setCreatingWallet] = useState(false)
-
+  const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
   const { toast } = useToast()
+
+  const buildQuery = useCallback(
+    (isSum = false) => {
+      const isFisicoSearch = searchType === 'inscricao' && !!searchTerm
+      const isContribuinteSearch = ['nome', 'cgccpf', 'crc'].includes(searchType) && !!searchTerm
+      const isTributoSearch = searchType === 'tributo' && !!searchTerm
+
+      const hasTributoFilter = !!filters.tributo || isTributoSearch
+      const hasFisicoFilter = !!filters.inscricao || isFisicoSearch
+      const hasContribuinteFilter =
+        !!filters.nome || !!filters.cgccpf || !!filters.crc || isContribuinteSearch
+
+      const tributosJoin = hasTributoFilter ? 'Tributos!inner' : 'Tributos'
+      const fisicosJoin = hasFisicoFilter || hasContribuinteFilter ? 'Fisicos!inner' : 'Fisicos'
+      const fisicoOutrosJoin = hasContribuinteFilter ? 'Fisico_outros!inner' : 'Fisico_outros'
+      const contribuintesJoin = hasContribuinteFilter ? 'Contribuintes!inner' : 'Contribuintes'
+
+      const selectFields = isSum
+        ? `VlrTotalGuia` +
+          (hasTributoFilter ? `, ${tributosJoin}(IdTributo)` : '') +
+          (hasFisicoFilter || hasContribuinteFilter
+            ? `, ${fisicosJoin}(IdFisico` +
+              (hasContribuinteFilter
+                ? `, ${fisicoOutrosJoin}(IdFisicoOutro, ${contribuintesJoin}(CRC))`
+                : '') +
+              ')'
+            : '')
+        : `
+        IdGuia, ExercicioLancto, VlrTotalGuia, IdOrigem,
+        ${tributosJoin} ( Abreviacao ),
+        ${fisicosJoin} ( IdFisico, Inscricao,
+          ${fisicoOutrosJoin} ( Crc, EhPrincipal, ${contribuintesJoin} ( CRC, Nome, CgcCpf ) )
+        )
+      `
+
+      let query = supabase
+        .from('Debitos_imoveis')
+        .select(selectFields, { count: isSum ? undefined : 'exact' })
+
+      if (filters.tributo) query = query.ilike('Tributos.Abreviacao', `%${filters.tributo}%`)
+      if (filters.inscricao) query = query.ilike('Fisicos.Inscricao', `%${filters.inscricao}%`)
+      if (filters.nome)
+        query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${filters.nome}%`)
+      if (filters.cgccpf)
+        query = query.ilike('Fisicos.Fisico_outros.Contribuintes.CgcCpf', `%${filters.cgccpf}%`)
+      if (filters.crc) query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', filters.crc)
+      if (filters.exercicio) query = query.eq('ExercicioLancto', filters.exercicio)
+      if (filters.vlrMin) query = query.gte('VlrTotalGuia', filters.vlrMin)
+      if (filters.vlrMax) query = query.lte('VlrTotalGuia', filters.vlrMax)
+
+      if (searchTerm) {
+        if (searchType === 'nome')
+          query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${searchTerm}%`)
+        if (searchType === 'cgccpf')
+          query = query.ilike('Fisicos.Fisico_outros.Contribuintes.CgcCpf', `%${searchTerm}%`)
+        if (searchType === 'crc')
+          query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', searchTerm)
+        if (searchType === 'inscricao') query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)
+        if (searchType === 'tributo') query = query.ilike('Tributos.Abreviacao', `%${searchTerm}%`)
+      }
+
+      return query
+    },
+    [filters, searchTerm, searchType],
+  )
+
+  const fetchDebitos = useCallback(async () => {
+    setLoading(true)
+    try {
+      let query = buildQuery(false)
+        .order('IdGuia', { ascending: false })
+        .range(page * pageSize, (page + 1) * pageSize - 1)
+      const { data, count, error } = await query
+      if (error) throw error
+
+      setDebitos(data || [])
+      setTotalRecords(count || 0)
+
+      const sumQuery = buildQuery(true)
+      const { data: sumData, error: sumError } = await sumQuery
+      if (sumError) throw sumError
+
+      setTotalValue(
+        sumData ? sumData.reduce((acc: number, curr: any) => acc + (curr.VlrTotalGuia || 0), 0) : 0,
+      )
+    } catch (err: any) {
+      toast({
+        title: 'Erro',
+        description: 'Erro ao carregar débitos: ' + err.message,
+        variant: 'destructive',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [buildQuery, page, pageSize, toast])
 
   useEffect(() => {
     fetchDebitos()
-  }, [])
+  }, [fetchDebitos])
 
-  const fetchDebitos = async () => {
-    setLoading(true)
-    const { data, error } = await supabase
-      .from('Debitos_imoveis')
-      .select(`
-        IdGuia,
-        ExercicioLancto,
-        VlrTotalGuia,
-        Tributos ( Abreviacao ),
-        Fisicos ( Inscricao ),
-        Contribuintes ( Nome, CgcCpf )
-      `)
-      .limit(100)
+  const mappedDebitos = useMemo(() => {
+    return debitos.map((d) => {
+      const fisicos = Array.isArray(d.Fisicos) ? d.Fisicos[0] : d.Fisicos
+      let principalCrc = null,
+        contribuinte = null
 
-    if (error) {
-      console.error(error)
-      toast({ title: 'Erro', description: 'Erro ao carregar débitos', variant: 'destructive' })
-    } else {
-      setDebitos(data || [])
-    }
-    setLoading(false)
-  }
+      if (fisicos && Array.isArray(fisicos.Fisico_outros)) {
+        let prin =
+          fisicos.Fisico_outros.find(
+            (f: any) => f.EhPrincipal && f.EhPrincipal.toUpperCase() === 'SIM',
+          ) || fisicos.Fisico_outros[0]
+        if (prin) {
+          principalCrc = prin.Crc
+          contribuinte = Array.isArray(prin.Contribuintes)
+            ? prin.Contribuintes[0]
+            : prin.Contribuintes
+        }
+      }
+
+      return {
+        IdGuia: d.IdGuia,
+        IdFisico: fisicos?.IdFisico,
+        Inscricao: fisicos?.Inscricao,
+        Tributo: Array.isArray(d.Tributos) ? d.Tributos[0]?.Abreviacao : d.Tributos?.Abreviacao,
+        Exercicio: d.ExercicioLancto,
+        Valor: d.VlrTotalGuia,
+        CRC: principalCrc,
+        Nome: contribuinte?.Nome || 'Desconhecido',
+        CgcCpf: contribuinte?.CgcCpf || 'N/I',
+      }
+    })
+  }, [debitos])
 
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(debitos.map((d) => d.IdGuia))
-    } else {
-      setSelectedIds([])
-    }
+    const visibleIds = mappedDebitos.map((d) => d.IdGuia)
+    if (checked) setSelectedIds(Array.from(new Set([...selectedIds, ...visibleIds])))
+    else setSelectedIds(selectedIds.filter((id) => !visibleIds.includes(id)))
   }
 
   const handleSelectOne = (id: number, checked: boolean) => {
-    if (checked) {
-      setSelectedIds((prev) => [...prev, id])
-    } else {
-      setSelectedIds((prev) => prev.filter((i) => i !== id))
-    }
+    if (checked) setSelectedIds((prev) => [...prev, id])
+    else setSelectedIds((prev) => prev.filter((i) => i !== id))
   }
 
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
-  }
-
-  const handleCreateWallet = async () => {
-    if (!walletName) {
-      toast({ title: 'Aviso', description: 'Informe o nome da carteira.', variant: 'destructive' })
-      return
-    }
-
-    setCreatingWallet(true)
-    const { data: wallet, error: walletError } = await supabase
-      .from('carteiras')
-      .insert({
-        nome: walletName,
-        responsavel: walletResponsible,
-        status: walletStatus,
-      })
-      .select()
-      .single()
-
-    if (walletError || !wallet) {
-      toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
-      setCreatingWallet(false)
-      return
-    }
-
-    const links = selectedIds.map((id) => ({
-      carteira_id: wallet.id,
-      debito_id: id,
-    }))
-
-    const { error: linksError } = await supabase.from('carteira_debitos').insert(links)
-
-    if (linksError) {
-      toast({ title: 'Erro', description: 'Erro ao vincular débitos.', variant: 'destructive' })
-    } else {
-      toast({ title: 'Sucesso', description: 'Carteira criada com sucesso!' })
-      setIsWalletDialogOpen(false)
-      setSelectedIds([])
-      setWalletName('')
-      setWalletResponsible('')
-    }
-    setCreatingWallet(false)
-  }
-
-  const filteredDebitos = debitos.filter((d) => {
-    if (!searchTerm) return true
-    const term = searchTerm.toLowerCase()
-    return (
-      d.Contribuintes?.Nome?.toLowerCase().includes(term) ||
-      d.Contribuintes?.CgcCpf?.toLowerCase().includes(term) ||
-      d.Fisicos?.Inscricao?.toLowerCase().includes(term)
-    )
-  })
+  const formatCurrency = (val: number) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
@@ -153,35 +216,81 @@ export default function Index() {
             Busque débitos no repositório e crie novas carteiras de cobrança.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button
-            className="bg-primary text-white"
-            disabled={selectedIds.length === 0}
-            onClick={() => setIsWalletDialogOpen(true)}
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Criar Carteira ({selectedIds.length})
-          </Button>
-        </div>
+        <Button
+          className="bg-primary text-white"
+          disabled={selectedIds.length === 0}
+          onClick={() => setIsWalletDialogOpen(true)}
+        >
+          <Plus className="w-4 h-4 mr-2" /> Criar Carteira ({selectedIds.length})
+        </Button>
       </div>
 
       <div className="flex-1 flex flex-col min-h-0 p-6 max-w-7xl mx-auto w-full">
         <div className="flex gap-2 mb-6">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative flex flex-1 items-center bg-white border border-input rounded-md shadow-sm">
+            <Select value={searchType} onValueChange={setSearchType}>
+              <SelectTrigger className="w-[140px] border-0 border-r rounded-r-none bg-slate-50 focus:ring-0">
+                <SelectValue placeholder="Buscar por" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nome">Nome</SelectItem>
+                <SelectItem value="cgccpf">CPF/CNPJ</SelectItem>
+                <SelectItem value="inscricao">Inscrição</SelectItem>
+                <SelectItem value="crc">CRC</SelectItem>
+                <SelectItem value="tributo">Tributo</SelectItem>
+              </SelectContent>
+            </Select>
             <Input
-              placeholder="Buscar por nome, CPF/CNPJ, inscrição..."
-              className="pl-9 bg-white"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Digite sua busca..."
+              className="border-0 rounded-l-none pl-3 focus-visible:ring-0 shadow-none"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setSearchTerm(searchInput)
+                  setPage(0)
+                }
+              }}
             />
           </div>
-          <Button variant="outline" className="bg-white">
+          <Button
+            onClick={() => {
+              setSearchTerm(searchInput)
+              setPage(0)
+            }}
+            className="bg-primary text-white shadow-sm"
+          >
+            <Search className="w-4 h-4 mr-2" /> Buscar
+          </Button>
+          <Button
+            variant="outline"
+            className="bg-white shadow-sm"
+            onClick={() => setIsFiltersOpen(true)}
+          >
             <Filter className="w-4 h-4 mr-2" /> Filtros Avançados
           </Button>
         </div>
 
         <div className="flex-1 bg-white border border-border rounded-lg shadow-sm overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between bg-slate-50 p-4 border-b border-border">
+            <div className="flex items-center gap-6">
+              <div className="flex flex-col">
+                <span className="text-xs text-muted-foreground uppercase font-semibold">
+                  Total de Registros
+                </span>
+                <span className="text-xl font-bold text-foreground">{totalRecords}</span>
+              </div>
+              <div className="w-px h-8 bg-border" />
+              <div className="flex flex-col">
+                <span className="text-xs text-muted-foreground uppercase font-semibold">
+                  Valor Total Filtrado
+                </span>
+                <span className="text-xl font-bold text-destructive">
+                  {formatCurrency(totalValue)}
+                </span>
+              </div>
+            </div>
+          </div>
           <div className="overflow-auto flex-1">
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10">
@@ -189,14 +298,17 @@ export default function Index() {
                   <TableHead className="w-12">
                     <Checkbox
                       checked={
-                        selectedIds.length > 0 && selectedIds.length === filteredDebitos.length
+                        mappedDebitos.length > 0 &&
+                        mappedDebitos.every((d) => selectedIds.includes(d.IdGuia))
                       }
                       onCheckedChange={handleSelectAll}
                     />
                   </TableHead>
+                  <TableHead>Id Físico</TableHead>
+                  <TableHead>Inscrição</TableHead>
+                  <TableHead>CRC</TableHead>
                   <TableHead>Contribuinte</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
-                  <TableHead>Inscrição</TableHead>
                   <TableHead>Tributo</TableHead>
                   <TableHead>Exercício</TableHead>
                   <TableHead className="text-right">Valor Total</TableHead>
@@ -205,18 +317,18 @@ export default function Index() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      Carregando débitos...
+                    <TableCell colSpan={9} className="text-center py-8">
+                      Carregando...
                     </TableCell>
                   </TableRow>
-                ) : filteredDebitos.length === 0 ? (
+                ) : mappedDebitos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center py-8">
                       Nenhum débito encontrado.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredDebitos.map((debito) => (
+                  mappedDebitos.map((debito) => (
                     <TableRow key={debito.IdGuia}>
                       <TableCell>
                         <Checkbox
@@ -224,15 +336,15 @@ export default function Index() {
                           onCheckedChange={(c) => handleSelectOne(debito.IdGuia, !!c)}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">
-                        {debito.Contribuintes?.Nome || 'N/I'}
-                      </TableCell>
-                      <TableCell>{debito.Contribuintes?.CgcCpf || 'N/I'}</TableCell>
-                      <TableCell>{debito.Fisicos?.Inscricao || 'N/I'}</TableCell>
-                      <TableCell>{debito.Tributos?.Abreviacao || 'N/I'}</TableCell>
-                      <TableCell>{debito.ExercicioLancto}</TableCell>
+                      <TableCell>{debito.IdFisico || 'N/I'}</TableCell>
+                      <TableCell>{debito.Inscricao || 'N/I'}</TableCell>
+                      <TableCell>{debito.CRC || 'N/I'}</TableCell>
+                      <TableCell className="font-medium">{debito.Nome}</TableCell>
+                      <TableCell>{debito.CgcCpf}</TableCell>
+                      <TableCell>{debito.Tributo || 'N/I'}</TableCell>
+                      <TableCell>{debito.Exercicio}</TableCell>
                       <TableCell className="text-right font-medium text-destructive">
-                        {formatCurrency(debito.VlrTotalGuia)}
+                        {formatCurrency(debito.Valor)}
                       </TableCell>
                     </TableRow>
                   ))
@@ -240,58 +352,97 @@ export default function Index() {
               </TableBody>
             </Table>
           </div>
+          <div className="flex items-center justify-between px-4 py-3 border-t bg-slate-50 border-border shrink-0">
+            <div className="text-sm text-muted-foreground flex-1">
+              {selectedIds.length} selecionados.
+            </div>
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">Linhas</span>
+                <Select
+                  value={`${pageSize}`}
+                  onValueChange={(v) => {
+                    setPageSize(Number(v))
+                    setPage(0)
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-[70px] bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent side="top">
+                    {[10, 20, 50, 100].map((s) => (
+                      <SelectItem key={s} value={`${s}`}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="text-sm font-medium">
+                Pág {page + 1} de {Math.max(1, Math.ceil(totalRecords / pageSize))}
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 bg-white"
+                  onClick={() => setPage(0)}
+                  disabled={page === 0}
+                >
+                  <ChevronsLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 bg-white"
+                  onClick={() => setPage((p) => p - 1)}
+                  disabled={page === 0}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 bg-white"
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page >= Math.ceil(totalRecords / pageSize) - 1}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 bg-white"
+                  onClick={() => setPage(Math.ceil(totalRecords / pageSize) - 1)}
+                  disabled={page >= Math.ceil(totalRecords / pageSize) - 1}
+                >
+                  <ChevronsRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <Dialog open={isWalletDialogOpen} onOpenChange={setIsWalletDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Criar Nova Carteira</DialogTitle>
-            <DialogDescription>
-              Você está prestes a criar uma carteira com {selectedIds.length} débitos selecionados.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Nome da Carteira</Label>
-              <Input
-                placeholder="Ex: IPTU 2023 - Atraso Alto"
-                value={walletName}
-                onChange={(e) => setWalletName(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Responsável</Label>
-              <Input
-                placeholder="Nome do operador"
-                value={walletResponsible}
-                onChange={(e) => setWalletResponsible(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Status Inicial</Label>
-              <Select value={walletStatus} onValueChange={setWalletStatus}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Ativa">Ativa</SelectItem>
-                  <SelectItem value="Em Espera">Em Espera</SelectItem>
-                  <SelectItem value="Pausada">Pausada</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsWalletDialogOpen(false)}>
-              Cancelar
-            </Button>
-            <Button onClick={handleCreateWallet} disabled={creatingWallet}>
-              {creatingWallet ? 'Criando...' : 'Confirmar e Criar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <WalletDialog
+        open={isWalletDialogOpen}
+        onOpenChange={setIsWalletDialogOpen}
+        selectedIds={selectedIds}
+        onSuccess={() => {
+          setIsWalletDialogOpen(false)
+          setSelectedIds([])
+          setPage(0)
+        }}
+      />
+      <AdvancedFiltersSheet
+        open={isFiltersOpen}
+        onOpenChange={setIsFiltersOpen}
+        filters={filters}
+        setFilters={(f) => {
+          setFilters(f)
+          setPage(0)
+        }}
+      />
     </div>
   )
 }

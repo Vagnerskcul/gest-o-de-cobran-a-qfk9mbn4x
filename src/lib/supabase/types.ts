@@ -9,6 +9,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      carteira_debitos: {
+        Row: {
+          carteira_id: string
+          debito_id: number
+        }
+        Insert: {
+          carteira_id: string
+          debito_id: number
+        }
+        Update: {
+          carteira_id?: string
+          debito_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'carteira_debitos_debito_id_fkey'
+            columns: ['debito_id']
+            isOneToOne: false
+            referencedRelation: 'Debitos_imoveis'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
+      carteiras: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          responsavel: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          responsavel?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          responsavel?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       Contribuintes: {
         Row: {
           CgcCpf: string | null
@@ -86,6 +140,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Tributos'
             referencedColumns: ['IdTributo']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdDevedor_fkey'
+            columns: ['IdDevedor']
+            isOneToOne: false
+            referencedRelation: 'Contribuintes'
+            referencedColumns: ['CRC']
           },
           {
             foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
@@ -420,12 +481,22 @@ export const Constants = {
 //   Abreviacao: text (nullable)
 //   Descricao: text (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: carteira_debitos
+//   carteira_id: uuid (not null)
+//   debito_id: bigint (not null)
+// Table: carteiras
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome: text (not null)
+//   responsavel: text (nullable)
+//   status: text (not null, default: 'Ativa'::text)
+//   created_at: timestamp with time zone (not null, default: now())
 
 // --- CONSTRAINTS ---
 // Table: Contribuintes
 //   PRIMARY KEY Contribuintes_pkey: PRIMARY KEY ("CRC")
 // Table: Debitos_imoveis
 //   FOREIGN KEY Debitos_imoveis_CodTributo_fkey: FOREIGN KEY ("CodTributo") REFERENCES "Tributos"("IdTributo")
+//   FOREIGN KEY Debitos_imoveis_IdDevedor_fkey: FOREIGN KEY ("IdDevedor") REFERENCES "Contribuintes"("CRC")
 //   FOREIGN KEY Debitos_imoveis_IdOrigem_fkey: FOREIGN KEY ("IdOrigem") REFERENCES "Fisicos"("IdFisico")
 //   PRIMARY KEY Debitos_imoveis_pkey: PRIMARY KEY ("IdGuia")
 // Table: Fisico_outros
@@ -436,14 +507,34 @@ export const Constants = {
 //   PRIMARY KEY Fisico_pkey: PRIMARY KEY ("IdFisico")
 // Table: Tributos
 //   PRIMARY KEY Tributos_pkey: PRIMARY KEY ("IdTributo")
+// Table: carteira_debitos
+//   FOREIGN KEY carteira_debitos_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
+//   FOREIGN KEY carteira_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
+// Table: carteiras
+//   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
 
-// --- WARNING: TABLES WITH RLS ENABLED BUT NO POLICIES ---
-// These tables have Row Level Security enabled but NO policies defined.
-// This means ALL queries (SELECT, INSERT, UPDATE, DELETE) will return ZERO rows
-// for non-superuser roles (including the anon and authenticated roles used by the app).
-// You MUST create RLS policies for these tables to allow data access.
-//   - Contribuintes
-//   - Debitos_imoveis
-//   - Fisico_outros
-//   - Fisicos
-//   - Tributos
+// --- ROW LEVEL SECURITY POLICIES ---
+// Table: Contribuintes
+//   Policy "authenticated_select_contribuintes" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+// Table: Debitos_imoveis
+//   Policy "authenticated_select_debitos" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+// Table: Fisico_outros
+//   Policy "authenticated_select_fisico_outros" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+// Table: Fisicos
+//   Policy "authenticated_select_fisicos" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+// Table: Tributos
+//   Policy "authenticated_select_tributos" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+// Table: carteira_debitos
+//   Policy "authenticated_all_carteira_debitos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: carteiras
+//   Policy "authenticated_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
