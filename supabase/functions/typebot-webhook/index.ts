@@ -122,6 +122,12 @@ Deno.serve(async (req: Request) => {
                     },
                   ],
                 },
+                // Dados adicionais para facilitar o mapeamento em ferramentas como Typebot / N8N
+                contribuinte: nome,
+                cadastro: cadastro,
+                endereco: endereco,
+                valor_a_pagar: formattedValue,
+                telefone: phoneDigits,
               })
             }
           }
@@ -131,20 +137,28 @@ Deno.serve(async (req: Request) => {
       console.log('Payloads para envio (Meta API / Typebot):', JSON.stringify(payloads, null, 2))
       messagesCount = payloads.length
 
-      // Aqui integraria com a API da Meta / Typebot enviando o array de payloads
-      /*
-      for(const payload of payloads) {
-        await fetch('https://graph.facebook.com/v23.0/..../messages', {
-          method: 'POST',
-          headers: { ... },
-          body: JSON.stringify(payload)
-        })
-      }
-      */
-    }
+      for (const payload of payloads) {
+        try {
+          const response = await fetch('https://viewer.cwmkt.com.br/ourinhos-zvnn0n0', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(payload),
+          })
 
-    // Simulando o tempo de processamento e resposta positiva
-    await new Promise((resolve) => setTimeout(resolve, 800))
+          const responseText = await response.text()
+          console.log(`Resposta do envio para ${payload.to}:`, response.status, responseText)
+
+          if (!response.ok) {
+            console.error(`Falha ao enviar mensagem para ${payload.to}. Status: ${response.status}`)
+          }
+        } catch (err) {
+          console.error(`Erro na requisição para ${payload.to}:`, err)
+        }
+      }
+    }
 
     // Atualiza a ação para concluída após o disparo
     await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
