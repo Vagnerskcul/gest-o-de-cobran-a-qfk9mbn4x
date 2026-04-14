@@ -164,7 +164,7 @@ export default function WalletDetails() {
   const handleQuickAction = (actionType: string, debito: any) => {
     setSelectedIds([debito.IdGuia])
     setDefaultActionType(actionType)
-    setActionDialogOpen(true)
+    setIsActionDialogOpen(true)
   }
 
   if (loading) {
@@ -201,7 +201,7 @@ export default function WalletDetails() {
             disabled={selectedIds.length === 0}
             onClick={() => {
               setDefaultActionType('')
-              setActionDialogOpen(true)
+              setIsActionDialogOpen(true)
             }}
           >
             <PlayCircle className="w-4 h-4 mr-2" /> Disparar Ação ({selectedIds.length})
@@ -395,7 +395,7 @@ export default function WalletDetails() {
                         onClick={() => {
                           setSelectedIds([debito.IdGuia])
                           setDefaultActionType('')
-                          setTimeout(() => setActionDialogOpen(true), 0)
+                          setTimeout(() => setIsActionDialogOpen(true), 0)
                         }}
                       >
                         <Calendar className="w-4 h-4" />
@@ -522,7 +522,7 @@ export default function WalletDetails() {
                         setDetailsOpen(false)
                         setSelectedIds([selectedDebitoDetail.IdGuia])
                         setDefaultActionType('WhatsApp')
-                        setTimeout(() => setActionDialogOpen(true), 150)
+                        setTimeout(() => setIsActionDialogOpen(true), 150)
                       }}
                     >
                       <MessageCircle className="w-3.5 h-3.5 mr-2" /> Falar
