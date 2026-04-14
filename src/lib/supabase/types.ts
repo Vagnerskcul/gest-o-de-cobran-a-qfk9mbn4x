@@ -9,6 +9,71 @@ export type Database = {
   }
   public: {
     Tables: {
+      acao_debitos: {
+        Row: {
+          acao_id: string
+          debito_id: number
+        }
+        Insert: {
+          acao_id: string
+          debito_id: number
+        }
+        Update: {
+          acao_id?: string
+          debito_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'acao_debitos_acao_id_fkey'
+            columns: ['acao_id']
+            isOneToOne: false
+            referencedRelation: 'acoes_carteira'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'acao_debitos_debito_id_fkey'
+            columns: ['debito_id']
+            isOneToOne: false
+            referencedRelation: 'Debitos_imoveis'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
+      acoes_carteira: {
+        Row: {
+          carteira_id: string | null
+          created_at: string
+          data_agendada: string | null
+          id: string
+          status: string
+          tipo_acao: string
+        }
+        Insert: {
+          carteira_id?: string | null
+          created_at?: string
+          data_agendada?: string | null
+          id?: string
+          status?: string
+          tipo_acao: string
+        }
+        Update: {
+          carteira_id?: string | null
+          created_at?: string
+          data_agendada?: string | null
+          id?: string
+          status?: string
+          tipo_acao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'acoes_carteira_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       carteira_debitos: {
         Row: {
           carteira_id: string
@@ -481,6 +546,16 @@ export const Constants = {
 //   Abreviacao: text (nullable)
 //   Descricao: text (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: acao_debitos
+//   acao_id: uuid (not null)
+//   debito_id: bigint (not null)
+// Table: acoes_carteira
+//   id: uuid (not null, default: gen_random_uuid())
+//   carteira_id: uuid (nullable)
+//   tipo_acao: text (not null)
+//   status: text (not null, default: 'Agendada'::text)
+//   data_agendada: timestamp with time zone (nullable)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: carteira_debitos
 //   carteira_id: uuid (not null)
 //   debito_id: bigint (not null)
@@ -507,6 +582,13 @@ export const Constants = {
 //   PRIMARY KEY Fisico_pkey: PRIMARY KEY ("IdFisico")
 // Table: Tributos
 //   PRIMARY KEY Tributos_pkey: PRIMARY KEY ("IdTributo")
+// Table: acao_debitos
+//   FOREIGN KEY acao_debitos_acao_id_fkey: FOREIGN KEY (acao_id) REFERENCES acoes_carteira(id) ON DELETE CASCADE
+//   FOREIGN KEY acao_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   PRIMARY KEY acao_debitos_pkey: PRIMARY KEY (acao_id, debito_id)
+// Table: acoes_carteira
+//   FOREIGN KEY acoes_carteira_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
+//   PRIMARY KEY acoes_carteira_pkey: PRIMARY KEY (id)
 // Table: carteira_debitos
 //   FOREIGN KEY carteira_debitos_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   FOREIGN KEY carteira_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
@@ -530,6 +612,14 @@ export const Constants = {
 // Table: Tributos
 //   Policy "authenticated_select_tributos" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
+// Table: acao_debitos
+//   Policy "authenticated_all_acao_debitos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: acoes_carteira
+//   Policy "authenticated_all_acoes_carteira" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 // Table: carteira_debitos
 //   Policy "authenticated_all_carteira_debitos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true

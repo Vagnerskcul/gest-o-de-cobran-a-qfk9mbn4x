@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -17,15 +17,18 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Checkbox } from '@/components/ui/checkbox'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
 
 interface ActionDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  selectedIds: number[]
+  selectedDebitos: any[]
   carteiraId: string
   onSuccess: () => void
+  defaultAction?: string
 }
 
 const acoes = [
@@ -43,14 +46,35 @@ const acoes = [
 export function ActionDialog({
   open,
   onOpenChange,
-  selectedIds,
+  selectedDebitos,
   carteiraId,
   onSuccess,
+  defaultAction,
 }: ActionDialogProps) {
   const [tipoAcao, setTipoAcao] = useState('')
+  const [execucao, setExecucao] = useState('imediato')
   const [dataAgendada, setDataAgendada] = useState('')
+  const [destinatarioBulk, setDestinatarioBulk] = useState('principal')
+  const [selectedContribuintes, setSelectedContribuintes] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
   const { toast } = useToast()
+
+  const isSingle = selectedDebitos.length === 1
+  const singleDebito = isSingle ? selectedDebitos[0] : null
+
+  useEffect(() => {
+    if (open) {
+      setTipoAcao(defaultAction || '')
+      setExecucao('imediato')
+      setDataAgendada('')
+      setDestinatarioBulk('principal')
+      if (isSingle && singleDebito) {
+        const princ = singleDebito.Principal?.Crc
+        if (princ) setSelectedContribuintes([princ])
+        else setSelectedContribuintes([])
+      }
+    }
+  }, [open, defaultAction, isSingle, singleDebito])
 
   const handleCreate = async () => {
     if (!tipoAcao) {
@@ -60,44 +84,69 @@ export function ActionDialog({
         variant: 'destructive',
       })
     }
-    if (!dataAgendada) {
+    if (execucao === 'agendado' && !dataAgendada) {
       return toast({
         title: 'Aviso',
-        description: 'Selecione a data e hora para a ação.',
+        description: 'Selecione a data e hora.',
+        variant: 'destructive',
+      })
+    }
+    if (isSingle && selectedContribuintes.length === 0) {
+      return toast({
+        title: 'Aviso',
+        description: 'Selecione ao menos um destinatário.',
         variant: 'destructive',
       })
     }
 
     setSaving(true)
     try {
-      // 1. Create Action
       const { data: action, error } = await supabase
         .from('acoes_carteira')
         .insert({
           carteira_id: carteiraId,
           tipo_acao: tipoAcao,
-          data_agendada: new Date(dataAgendada).toISOString(),
+          status: execucao === 'imediato' ? 'Processando' : 'Agendada',
+          data_agendada:
+            execucao === 'agendado'
+              ? new Date(dataAgendada).toISOString()
+              : new Date().toISOString(),
         })
         .select()
         .single()
 
       if (error || !action) throw error
 
-      // 2. Link Action to selected debts
-      const links = selectedIds.map((id) => ({ acao_id: action.id, debito_id: id }))
+      const links = selectedDebitos.map((d) => ({ acao_id: action.id, debito_id: d.IdGuia }))
       const { error: linksError } = await supabase.from('acao_debitos').insert(links)
 
       if (linksError) throw linksError
 
+      if (execucao === 'imediato') {
+        const { error: fnError } = await supabase.functions.invoke('typebot-webhook', {
+          body: {
+            actionId: action.id,
+            carteiraId,
+            selectedIds: selectedDebitos.map((d) => d.IdGuia),
+            destinatario: isSingle ? selectedContribuintes : destinatarioBulk,
+            tipoAcao,
+          },
+        })
+        if (fnError) console.error('Edge function error:', fnError)
+      }
+
       toast({
-        title: 'Ação Programada!',
-        description: `Ação de ${tipoAcao} agendada para ${selectedIds.length} débito(s).`,
+        title: 'Ação Registrada!',
+        description:
+          execucao === 'imediato'
+            ? `Disparo de ${tipoAcao} iniciado para ${selectedDebitos.length} débito(s).`
+            : `Ação de ${tipoAcao} agendada com sucesso.`,
       })
       onSuccess()
     } catch (err: any) {
       toast({
         title: 'Erro',
-        description: 'Falha ao programar ação: ' + err.message,
+        description: 'Falha ao registrar ação: ' + err.message,
         variant: 'destructive',
       })
     } finally {
@@ -107,14 +156,12 @@ export function ActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>Programar Ação</DialogTitle>
-          <DialogDescription>
-            Você selecionou {selectedIds.length} débito(s) para esta ação.
-          </DialogDescription>
+          <DialogDescription>{selectedDebitos.length} débito(s) selecionado(s).</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-4">
+        <div className="space-y-5 py-4">
           <div className="space-y-2">
             <Label>Tipo de Ação</Label>
             <Select value={tipoAcao} onValueChange={setTipoAcao}>
@@ -130,21 +177,87 @@ export function ActionDialog({
               </SelectContent>
             </Select>
           </div>
+
           <div className="space-y-2">
-            <Label>Data e Hora do Disparo</Label>
-            <Input
-              type="datetime-local"
-              value={dataAgendada}
-              onChange={(e) => setDataAgendada(e.target.value)}
-            />
+            <Label>Execução</Label>
+            <RadioGroup value={execucao} onValueChange={setExecucao} className="flex gap-4">
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="imediato" id="r1" />
+                <Label htmlFor="r1" className="cursor-pointer">
+                  Imediato
+                </Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="agendado" id="r2" />
+                <Label htmlFor="r2" className="cursor-pointer">
+                  Agendar
+                </Label>
+              </div>
+            </RadioGroup>
           </div>
+
+          {execucao === 'agendado' && (
+            <div className="space-y-2 animate-in fade-in zoom-in duration-200">
+              <Label>Data e Hora do Disparo</Label>
+              <Input
+                type="datetime-local"
+                value={dataAgendada}
+                onChange={(e) => setDataAgendada(e.target.value)}
+              />
+            </div>
+          )}
+
+          {isSingle && singleDebito ? (
+            <div className="space-y-2">
+              <Label>Destinatários (Vinculados)</Label>
+              <div className="space-y-2 border rounded-md p-3 max-h-40 overflow-y-auto bg-slate-50">
+                {singleDebito.Contribuintes.map((c: any) => (
+                  <div key={c.Crc} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`c-${c.Crc}`}
+                      checked={selectedContribuintes.includes(c.Crc)}
+                      onCheckedChange={(checked) => {
+                        if (checked) setSelectedContribuintes((prev) => [...prev, c.Crc])
+                        else setSelectedContribuintes((prev) => prev.filter((id) => id !== c.Crc))
+                      }}
+                    />
+                    <Label htmlFor={`c-${c.Crc}`} className="text-sm font-normal cursor-pointer">
+                      {c.Nome}{' '}
+                      {c.EhPrincipal === 'SIM' ? (
+                        <span className="text-emerald-600 font-medium">(Principal)</span>
+                      ) : (
+                        ''
+                      )}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label>Destinatários</Label>
+              <Select value={destinatarioBulk} onValueChange={setDestinatarioBulk}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="principal">Apenas Contribuinte Principal</SelectItem>
+                  <SelectItem value="todos">Todos os Contribuintes Vinculados</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
           <Button onClick={handleCreate} disabled={saving}>
-            {saving ? 'Salvando...' : 'Confirmar e Programar'}
+            {saving
+              ? 'Processando...'
+              : execucao === 'imediato'
+                ? 'Disparar Agora'
+                : 'Confirmar Agendamento'}
           </Button>
         </DialogFooter>
       </DialogContent>
