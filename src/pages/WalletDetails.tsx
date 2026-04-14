@@ -70,7 +70,7 @@ export default function WalletDetails() {
           Debitos_imoveis (
             IdGuia, ExercicioLancto, VlrTotalGuia, IdOrigem,
             Tributos ( Abreviacao ),
-            Fisicos ( IdFisico, Inscricao,
+            Fisicos ( IdFisico, Inscricao, ImovelEndereco,
               Fisico_outros ( Crc, EhPrincipal, Contribuintes ( CRC, Nome, CgcCpf, Telefones ) )
             )
           )

@@ -18,27 +18,136 @@ Deno.serve(async (req: Request) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
-    // Aqui integraria com a API da Meta / Typebot passando o payload com as variáveis do template
-    // Exemplo de Payload que será disparado pelo backend:
-    /*
-    const payload = {
-       messaging_product: "whatsapp",
-       recipient_type: "individual",
-       to: "55...",
-       type: "template",
-       template: { ... }
-    }
-    await fetch('https://graph.facebook.com/v23.0/..../messages', { ... })
-    */
+    let messagesCount = 0
 
-    // Simulando o tempo de processamento e resposta positiva da Meta/Typebot
+    if (tipoAcao === 'WhatsApp') {
+      const { data: debitosData, error: debitosError } = await supabase
+        .from('Debitos_imoveis')
+        .select(`
+          IdGuia,
+          VlrTotalGuia,
+          Fisicos (
+            Inscricao,
+            ImovelEndereco,
+            Fisico_outros (
+              Crc,
+              EhPrincipal,
+              Contribuintes (
+                CRC,
+                Nome,
+                Telefones
+              )
+            )
+          )
+        `)
+        .in('IdGuia', selectedIds)
+
+      if (debitosError) throw debitosError
+
+      const payloads = []
+
+      for (const debito of debitosData || []) {
+        const fisico = Array.isArray(debito.Fisicos) ? debito.Fisicos[0] : debito.Fisicos
+        if (!fisico) continue
+
+        const cadastro = fisico.Inscricao || 'N/I'
+        const endereco = fisico.ImovelEndereco || 'N/I'
+        const valor_a_pagar = debito.VlrTotalGuia || 0
+
+        const fisicoOutros = Array.isArray(fisico.Fisico_outros)
+          ? fisico.Fisico_outros
+          : fisico.Fisico_outros
+            ? [fisico.Fisico_outros]
+            : []
+
+        let alvos: any[] = []
+
+        if (Array.isArray(destinatario)) {
+          alvos = fisicoOutros.filter((fo: any) => destinatario.includes(fo.Crc))
+        } else if (destinatario === 'principal') {
+          alvos = fisicoOutros.filter((fo: any) => fo.EhPrincipal === 'SIM')
+          if (alvos.length === 0 && fisicoOutros.length > 0) alvos = [fisicoOutros[0]]
+        } else {
+          alvos = fisicoOutros
+        }
+
+        for (const alvo of alvos) {
+          const contribuinte = Array.isArray(alvo.Contribuintes)
+            ? alvo.Contribuintes[0]
+            : alvo.Contribuintes
+          if (!contribuinte) continue
+
+          const nome = contribuinte.Nome || 'Contribuinte'
+          const telefone = contribuinte.Telefones
+
+          if (telefone) {
+            let phoneDigits = telefone.replace(/\D/g, '')
+
+            // Adiciona o DDI do Brasil (55) caso o número tenha apenas o formato local (DDD + Número)
+            if (phoneDigits.length === 10 || phoneDigits.length === 11) {
+              phoneDigits = '55' + phoneDigits
+            }
+
+            if (phoneDigits.length >= 12) {
+              const formattedValue = new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              }).format(valor_a_pagar)
+
+              payloads.push({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to: phoneDigits,
+                type: 'template',
+                template: {
+                  name: 'cobranca_iptu_2025',
+                  language: {
+                    code: 'pt_BR',
+                  },
+                  components: [
+                    {
+                      type: 'body',
+                      parameters: [
+                        { type: 'text', text: nome },
+                        { type: 'text', text: cadastro },
+                        { type: 'text', text: endereco },
+                        { type: 'text', text: formattedValue },
+                      ],
+                    },
+                  ],
+                },
+              })
+            }
+          }
+        }
+      }
+
+      console.log('Payloads para envio (Meta API / Typebot):', JSON.stringify(payloads, null, 2))
+      messagesCount = payloads.length
+
+      // Aqui integraria com a API da Meta / Typebot enviando o array de payloads
+      /*
+      for(const payload of payloads) {
+        await fetch('https://graph.facebook.com/v23.0/..../messages', {
+          method: 'POST',
+          headers: { ... },
+          body: JSON.stringify(payload)
+        })
+      }
+      */
+    }
+
+    // Simulando o tempo de processamento e resposta positiva
     await new Promise((resolve) => setTimeout(resolve, 800))
 
-    // Atualiza a ação para concluída após o disparo imediato
+    // Atualiza a ação para concluída após o disparo
     await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
 
     return new Response(
-      JSON.stringify({ success: true, message: `Disparo via ${tipoAcao} processado com sucesso!` }),
+      JSON.stringify({
+        success: true,
+        message: `Disparo via ${tipoAcao} processado com sucesso! ${messagesCount} mensagem(ns) preparada(s).`,
+      }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 200,
