@@ -159,7 +159,16 @@ Deno.serve(async (req: Request) => {
       }
 
       messagesCount = payloads.length
-      const metaToken = Deno.env.get('META_API_TOKEN') || 'mock_or_missing_token'
+      let metaToken = Deno.env.get('META_API_TOKEN')
+
+      if (
+        !metaToken ||
+        metaToken === 'EAA_INSIRA_SEU_TOKEN_AQUI' ||
+        metaToken === 'mock_or_missing_token'
+      ) {
+        metaToken =
+          'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
+      }
 
       for (const p of payloads) {
         try {
