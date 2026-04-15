@@ -222,6 +222,64 @@ export type Database = {
           },
         ]
       }
+      disparos_meta: {
+        Row: {
+          acao_id: string | null
+          contribuinte_crc: number | null
+          created_at: string
+          debito_id: number | null
+          id: string
+          mensagem_erro: string | null
+          payload_enviado: Json | null
+          status: string
+          telefone_destino: string | null
+        }
+        Insert: {
+          acao_id?: string | null
+          contribuinte_crc?: number | null
+          created_at?: string
+          debito_id?: number | null
+          id?: string
+          mensagem_erro?: string | null
+          payload_enviado?: Json | null
+          status?: string
+          telefone_destino?: string | null
+        }
+        Update: {
+          acao_id?: string | null
+          contribuinte_crc?: number | null
+          created_at?: string
+          debito_id?: number | null
+          id?: string
+          mensagem_erro?: string | null
+          payload_enviado?: Json | null
+          status?: string
+          telefone_destino?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'disparos_meta_acao_id_fkey'
+            columns: ['acao_id']
+            isOneToOne: false
+            referencedRelation: 'acoes_carteira'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_meta_contribuinte_crc_fkey'
+            columns: ['contribuinte_crc']
+            isOneToOne: false
+            referencedRelation: 'Contribuintes'
+            referencedColumns: ['CRC']
+          },
+          {
+            foreignKeyName: 'disparos_meta_debito_id_fkey'
+            columns: ['debito_id']
+            isOneToOne: false
+            referencedRelation: 'Debitos_imoveis'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
       Fisico_outros: {
         Row: {
           Crc: number | null
@@ -565,6 +623,16 @@ export const Constants = {
 //   responsavel: text (nullable)
 //   status: text (not null, default: 'Ativa'::text)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: disparos_meta
+//   id: uuid (not null, default: gen_random_uuid())
+//   acao_id: uuid (nullable)
+//   debito_id: bigint (nullable)
+//   contribuinte_crc: bigint (nullable)
+//   telefone_destino: text (nullable)
+//   status: text (not null, default: 'Processando'::text)
+//   mensagem_erro: text (nullable)
+//   payload_enviado: jsonb (nullable)
+//   created_at: timestamp with time zone (not null, default: now())
 
 // --- CONSTRAINTS ---
 // Table: Contribuintes
@@ -595,6 +663,11 @@ export const Constants = {
 //   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
 // Table: carteiras
 //   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
+// Table: disparos_meta
+//   FOREIGN KEY disparos_meta_acao_id_fkey: FOREIGN KEY (acao_id) REFERENCES acoes_carteira(id) ON DELETE CASCADE
+//   FOREIGN KEY disparos_meta_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
+//   FOREIGN KEY disparos_meta_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   PRIMARY KEY disparos_meta_pkey: PRIMARY KEY (id)
 
 // --- ROW LEVEL SECURITY POLICIES ---
 // Table: Contribuintes
@@ -626,5 +699,9 @@ export const Constants = {
 //     WITH CHECK: true
 // Table: carteiras
 //   Policy "authenticated_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: disparos_meta
+//   Policy "authenticated_all_disparos_meta" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true

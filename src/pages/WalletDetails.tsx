@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   LayoutGrid,
   List,
+  Wand2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
