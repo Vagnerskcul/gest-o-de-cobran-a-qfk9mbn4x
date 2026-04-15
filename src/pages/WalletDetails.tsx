@@ -195,7 +195,17 @@ export default function WalletDetails() {
             Responsável: {wallet.responsavel || 'Não atribuído'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap justify-end">
+          <Button variant="outline" asChild>
+            <Link to={`/higienizacao?carteiraId=${id}`}>
+              <Wand2 className="w-4 h-4 mr-2" /> Higienizar Dados
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to={`/disparos?carteiraId=${id}`}>
+              <LayoutGrid className="w-4 h-4 mr-2" /> Acompanhar Disparos
+            </Link>
+          </Button>
           <Button
             className="bg-primary text-white"
             disabled={selectedIds.length === 0}

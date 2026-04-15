@@ -8,6 +8,9 @@ const corsHeaders = {
     'authorization, x-client-info, x-supabase-client-platform, apikey, content-type',
 }
 
+// Meta API config based on User setup
+const META_API_URL = 'https://graph.facebook.com/v23.0/952640177921655/messages'
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -51,6 +54,7 @@ Deno.serve(async (req: Request) => {
       if (debitosError) throw debitosError
 
       const payloads = []
+      const disparosLogs = []
 
       for (const debito of debitosData || []) {
         const fisico = Array.isArray(debito.Fisicos) ? debito.Fisicos[0] : debito.Fisicos
@@ -86,87 +90,135 @@ Deno.serve(async (req: Request) => {
           const nome = contribuinte.Nome || 'Contribuinte'
           const telefone = contribuinte.Telefones
 
-          if (telefone) {
-            let phoneDigits = telefone.replace(/\D/g, '')
+          if (!telefone || String(telefone).trim() === '') {
+            disparosLogs.push({
+              acao_id: actionId,
+              debito_id: debito.IdGuia,
+              contribuinte_crc: contribuinte.CRC,
+              telefone_destino: null,
+              status: 'Sem_Telefone',
+              mensagem_erro: 'Contribuinte sem telefone cadastrado',
+              payload_enviado: null,
+            })
+            continue
+          }
 
-            // Adiciona o DDI do Brasil (55) caso o número tenha apenas o formato local (DDD + Número)
-            if (phoneDigits.length === 10 || phoneDigits.length === 11) {
-              phoneDigits = '55' + phoneDigits
-            }
+          let phoneDigits = String(telefone).replace(/\D/g, '')
 
-            if (phoneDigits.length >= 12) {
-              const formattedValue = new Intl.NumberFormat('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              }).format(valor_a_pagar)
+          if (phoneDigits.length >= 10 && phoneDigits.length <= 11) {
+            phoneDigits = '55' + phoneDigits
+          }
 
-              payloads.push({
-                messaging_product: 'whatsapp',
-                recipient_type: 'individual',
-                to: phoneDigits,
-                type: 'template',
-                template: {
-                  name: 'cobranca_iptu_2025',
-                  language: {
-                    code: 'pt_BR',
-                  },
-                  components: [
-                    {
-                      type: 'body',
-                      parameters: [
-                        { type: 'text', text: nome },
-                        { type: 'text', text: cadastro },
-                        { type: 'text', text: endereco },
-                        { type: 'text', text: formattedValue },
-                      ],
-                    },
+          if (phoneDigits.length < 12 || phoneDigits.length > 13 || !phoneDigits.startsWith('55')) {
+            disparosLogs.push({
+              acao_id: actionId,
+              debito_id: debito.IdGuia,
+              contribuinte_crc: contribuinte.CRC,
+              telefone_destino: telefone,
+              status: 'Invalido',
+              mensagem_erro: 'Formato de telefone inválido para WhatsApp API',
+              payload_enviado: null,
+            })
+            continue
+          }
+
+          const formattedValue = new Intl.NumberFormat('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }).format(valor_a_pagar)
+
+          const payload = {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: phoneDigits,
+            type: 'template',
+            template: {
+              name: 'cobranca_iptu_2025',
+              language: { code: 'pt_BR' },
+              components: [
+                {
+                  type: 'body',
+                  parameters: [
+                    { type: 'text', parameter_name: 'contribuinte', text: nome },
+                    { type: 'text', parameter_name: 'cadastro', text: cadastro },
+                    { type: 'text', parameter_name: 'endereco', text: endereco },
+                    { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
                   ],
                 },
-                // Dados adicionais para facilitar o mapeamento em ferramentas como Typebot / N8N
-                contribuinte: nome,
-                cadastro: cadastro,
-                endereco: endereco,
-                valor_a_pagar: formattedValue,
-                telefone: phoneDigits,
-              })
-            }
+              ],
+            },
           }
+
+          payloads.push({
+            debito_id: debito.IdGuia,
+            contribuinte_crc: contribuinte.CRC,
+            telefone_destino: phoneDigits,
+            payload: payload,
+          })
         }
       }
 
-      console.log('Payloads para envio (Meta API / Typebot):', JSON.stringify(payloads, null, 2))
       messagesCount = payloads.length
+      const metaToken = Deno.env.get('META_API_TOKEN') || 'mock_or_missing_token'
 
-      for (const payload of payloads) {
+      for (const p of payloads) {
         try {
-          const response = await fetch('https://viewer.cwmkt.com.br/ourinhos-zvnn0n0', {
+          const response = await fetch(META_API_URL, {
             method: 'POST',
             headers: {
+              Authorization: `Bearer ${metaToken}`,
               'Content-Type': 'application/json',
-              Accept: 'application/json',
             },
-            body: JSON.stringify(payload),
+            body: JSON.stringify(p.payload),
           })
 
-          const responseText = await response.text()
-          console.log(`Resposta do envio para ${payload.to}:`, response.status, responseText)
+          const responseData = await response.json()
 
           if (!response.ok) {
-            console.error(`Falha ao enviar mensagem para ${payload.to}. Status: ${response.status}`)
+            disparosLogs.push({
+              acao_id: actionId,
+              debito_id: p.debito_id,
+              contribuinte_crc: p.contribuinte_crc,
+              telefone_destino: p.telefone_destino,
+              status: 'Erro',
+              mensagem_erro: responseData.error?.message || 'Erro na API da Meta',
+              payload_enviado: p.payload,
+            })
+          } else {
+            disparosLogs.push({
+              acao_id: actionId,
+              debito_id: p.debito_id,
+              contribuinte_crc: p.contribuinte_crc,
+              telefone_destino: p.telefone_destino,
+              status: 'Entregue',
+              mensagem_erro: null,
+              payload_enviado: p.payload,
+            })
           }
-        } catch (err) {
-          console.error(`Erro na requisição para ${payload.to}:`, err)
+        } catch (err: any) {
+          disparosLogs.push({
+            acao_id: actionId,
+            debito_id: p.debito_id,
+            contribuinte_crc: p.contribuinte_crc,
+            telefone_destino: p.telefone_destino,
+            status: 'Erro',
+            mensagem_erro: err.message,
+            payload_enviado: p.payload,
+          })
         }
+      }
+
+      if (disparosLogs.length > 0) {
+        await supabase.from('disparos_meta').insert(disparosLogs)
       }
     }
 
-    // Atualiza a ação para concluída após o disparo
     await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Disparo via ${tipoAcao} processado com sucesso! ${messagesCount} mensagem(ns) preparada(s).`,
+        message: `Disparo processado via API Meta! ${messagesCount} mensagens enviadas.`,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

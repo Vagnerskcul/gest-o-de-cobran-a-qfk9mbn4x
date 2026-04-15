@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react'
+import { useSearchParams, Link } from 'react-router-dom'
+import { supabase } from '@/lib/supabase/client'
+import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, PhoneOff } from 'lucide-react'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+
+export default function Disparos() {
+  const [searchParams] = useSearchParams()
+  const carteiraId = searchParams.get('carteiraId')
+  const [disparos, setDisparos] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function load() {
+      if (!carteiraId) return
+
+      const { data: acoes } = await supabase
+        .from('acoes_carteira')
+        .select('id')
+        .eq('carteira_id', carteiraId)
+
+      if (!acoes || acoes.length === 0) {
+        setLoading(false)
+        return
+      }
+
+      const acaoIds = acoes.map((a) => a.id)
+
+      const { data } = await supabase
+        .from('disparos_meta')
+        .select(`
+          *,
+          Contribuintes ( Nome, CgcCpf )
+        `)
+        .in('acao_id', acaoIds)
+        .order('created_at', { ascending: false })
+
+      setDisparos(data || [])
+      setLoading(false)
+    }
+    load()
+  }, [carteiraId])
+
+  const stats = {
+    total: disparos.length,
+    entregue: disparos.filter((d) => d.status === 'Entregue').length,
+    erro: disparos.filter((d) => d.status === 'Erro').length,
+    invalido: disparos.filter((d) => d.status === 'Invalido').length,
+    sem_telefone: disparos.filter((d) => d.status === 'Sem_Telefone').length,
+  }
+
+  if (loading) {
+    return <div className="p-8 text-center text-muted-foreground">Carregando disparos...</div>
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
+      <div className="bg-white border-b border-border p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <Link
+            to={carteiraId ? `/wallets/${carteiraId}` : '/wallets'}
+            className="inline-flex items-center text-sm font-medium text-primary hover:underline mb-2"
+          >
+            <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para a Carteira
+          </Link>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
+            Acompanhamento de Disparos
+          </h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Histórico de envio de mensagens via Meta API para os débitos desta carteira.
+          </p>
+        </div>
+      </div>
+
+      <div className="p-6 max-w-7xl mx-auto w-full flex-1 flex flex-col min-h-0">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 shrink-0">
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-muted-foreground uppercase font-semibold">
+              Total Processado
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.total}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-emerald-600 uppercase font-semibold flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Entregues
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.entregue}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-destructive uppercase font-semibold flex items-center gap-1">
+              <XCircle className="w-3.5 h-3.5" /> Com Erro
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.erro}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-amber-600 uppercase font-semibold flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5" /> Inválidos
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.invalido}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-slate-500 uppercase font-semibold flex items-center gap-1">
+              <PhoneOff className="w-3.5 h-3.5" /> Sem Telefone
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.sem_telefone}</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-auto">
+            <Table>
+              <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                <TableRow>
+                  <TableHead>Data/Hora</TableHead>
+                  <TableHead>Contribuinte</TableHead>
+                  <TableHead>CPF/CNPJ</TableHead>
+                  <TableHead>Telefone Destino</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Detalhes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {disparos.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
+                      Nenhum disparo encontrado para esta carteira.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  disparos.map((d) => (
+                    <TableRow key={d.id}>
+                      <TableCell className="text-xs">
+                        {new Date(d.created_at).toLocaleString('pt-BR')}
+                      </TableCell>
+                      <TableCell className="font-medium text-xs">
+                        {d.Contribuintes?.Nome || 'N/I'}
+                      </TableCell>
+                      <TableCell className="text-xs">{d.Contribuintes?.CgcCpf}</TableCell>
+                      <TableCell className="text-xs font-mono">
+                        {d.telefone_destino || '---'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={
+                            d.status === 'Entregue'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : d.status === 'Erro'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : d.status === 'Invalido'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : d.status === 'Sem_Telefone'
+                                    ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                    : ''
+                          }
+                        >
+                          {d.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell
+                        className="text-xs text-muted-foreground max-w-xs truncate"
+                        title={d.mensagem_erro || ''}
+                      >
+                        {d.mensagem_erro || 'Sucesso'}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
