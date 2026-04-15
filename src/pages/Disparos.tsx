@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, PhoneOff } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, PhoneOff, Loader2 } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -17,10 +17,13 @@ export default function Disparos() {
   const carteiraId = searchParams.get('carteiraId')
   const [disparos, setDisparos] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(
+    async (isSilent = false) => {
       if (!carteiraId) return
+      if (!isSilent) setLoading(true)
+      else setIsRefreshing(true)
 
       const { data: acoes } = await supabase
         .from('acoes_carteira')
@@ -28,7 +31,9 @@ export default function Disparos() {
         .eq('carteira_id', carteiraId)
 
       if (!acoes || acoes.length === 0) {
+        setDisparos([])
         setLoading(false)
+        setIsRefreshing(false)
         return
       }
 
@@ -37,20 +42,32 @@ export default function Disparos() {
       const { data } = await supabase
         .from('disparos_meta')
         .select(`
-          *,
-          Contribuintes ( Nome, CgcCpf )
-        `)
+        *,
+        Contribuintes ( Nome, CgcCpf )
+      `)
         .in('acao_id', acaoIds)
         .order('created_at', { ascending: false })
 
       setDisparos(data || [])
       setLoading(false)
-    }
+      setIsRefreshing(false)
+    },
+    [carteiraId],
+  )
+
+  useEffect(() => {
     load()
-  }, [carteiraId])
+    // Poll every 5 seconds to update processing status automatically
+    const intervalId = setInterval(() => {
+      load(true)
+    }, 5000)
+
+    return () => clearInterval(intervalId)
+  }, [load])
 
   const stats = {
     total: disparos.length,
+    processando: disparos.filter((d) => d.status === 'Processando').length,
     entregue: disparos.filter((d) => d.status === 'Entregue').length,
     erro: disparos.filter((d) => d.status === 'Erro').length,
     invalido: disparos.filter((d) => d.status === 'Invalido').length,
@@ -58,7 +75,11 @@ export default function Disparos() {
   }
 
   if (loading) {
-    return <div className="p-8 text-center text-muted-foreground">Carregando disparos...</div>
+    return (
+      <div className="p-8 text-center text-muted-foreground flex items-center justify-center gap-2">
+        <Loader2 className="animate-spin w-5 h-5" /> Carregando disparos...
+      </div>
+    )
   }
 
   return (
@@ -73,6 +94,9 @@ export default function Disparos() {
           </Link>
           <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
             Acompanhamento de Disparos
+            {isRefreshing && stats.processando > 0 && (
+              <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
+            )}
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
             Histórico de envio de mensagens via Meta API para os débitos desta carteira.
@@ -81,12 +105,18 @@ export default function Disparos() {
       </div>
 
       <div className="p-6 max-w-7xl mx-auto w-full flex-1 flex flex-col min-h-0">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 shrink-0">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6 shrink-0">
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-muted-foreground uppercase font-semibold">
-              Total Processado
+              Total Disparos
             </span>
             <span className="text-lg font-bold text-slate-800">{stats.total}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-blue-600 uppercase font-semibold flex items-center gap-1">
+              <Loader2 className="w-3.5 h-3.5" /> Processando
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.processando}</span>
           </div>
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-emerald-600 uppercase font-semibold flex items-center gap-1">
@@ -151,18 +181,26 @@ export default function Disparos() {
                         <Badge
                           variant="outline"
                           className={
-                            d.status === 'Entregue'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : d.status === 'Erro'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : d.status === 'Invalido'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                  : d.status === 'Sem_Telefone'
-                                    ? 'bg-slate-100 text-slate-700 border-slate-200'
-                                    : ''
+                            d.status === 'Processando'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 animate-pulse'
+                              : d.status === 'Entregue'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : d.status === 'Erro'
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : d.status === 'Invalido'
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                    : d.status === 'Sem_Telefone'
+                                      ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                      : ''
                           }
                         >
-                          {d.status}
+                          {d.status === 'Processando' ? (
+                            <span className="flex items-center gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" /> {d.status}
+                            </span>
+                          ) : (
+                            d.status
+                          )}
                         </Badge>
                       </TableCell>
                       <TableCell

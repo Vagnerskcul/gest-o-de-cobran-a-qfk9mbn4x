@@ -24,12 +24,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    // Using service role to update disparos reliably in background
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
     let messagesCount = 0
 
     if (tipoAcao === 'WhatsApp') {
+      // 1. Fetch Debitos data synchronously
       const { data: debitosData, error: debitosError } = await supabase
         .from('Debitos_imoveis')
         .select(`
@@ -53,9 +55,10 @@ Deno.serve(async (req: Request) => {
 
       if (debitosError) throw debitosError
 
-      const payloads = []
-      const disparosLogs = []
+      const payloadsToProcess: any[] = []
+      const disparosInitial: any[] = []
 
+      // 2. Prepare payloads and initial tracking records
       for (const debito of debitosData || []) {
         const fisico = Array.isArray(debito.Fisicos) ? debito.Fisicos[0] : debito.Fisicos
         if (!fisico) continue
@@ -87,147 +90,179 @@ Deno.serve(async (req: Request) => {
             : alvo.Contribuintes
           if (!contribuinte) continue
 
+          const uuid = crypto.randomUUID()
           const nome = contribuinte.Nome || 'Contribuinte'
           const telefone = contribuinte.Telefones
 
-          if (!telefone || String(telefone).trim() === '') {
-            disparosLogs.push({
-              acao_id: actionId,
-              debito_id: debito.IdGuia,
-              contribuinte_crc: contribuinte.CRC,
-              telefone_destino: null,
-              status: 'Sem_Telefone',
-              mensagem_erro: 'Contribuinte sem telefone cadastrado',
-              payload_enviado: null,
-            })
-            continue
-          }
-
-          let phoneDigits = String(telefone).replace(/\D/g, '')
-
-          if (phoneDigits.length >= 10 && phoneDigits.length <= 11) {
-            phoneDigits = '55' + phoneDigits
-          }
-
-          if (phoneDigits.length < 12 || phoneDigits.length > 13 || !phoneDigits.startsWith('55')) {
-            disparosLogs.push({
-              acao_id: actionId,
-              debito_id: debito.IdGuia,
-              contribuinte_crc: contribuinte.CRC,
-              telefone_destino: telefone,
-              status: 'Invalido',
-              mensagem_erro: 'Formato de telefone inválido para WhatsApp API',
-              payload_enviado: null,
-            })
-            continue
-          }
-
-          const formattedValue = new Intl.NumberFormat('pt-BR', {
-            style: 'currency',
-            currency: 'BRL',
-          }).format(valor_a_pagar)
-
-          const payload = {
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: phoneDigits,
-            type: 'template',
-            template: {
-              name: 'cobranca_iptu_2025',
-              language: { code: 'pt_BR' },
-              components: [
-                {
-                  type: 'body',
-                  parameters: [
-                    { type: 'text', parameter_name: 'contribuinte', text: nome },
-                    { type: 'text', parameter_name: 'cadastro', text: cadastro },
-                    { type: 'text', parameter_name: 'endereco', text: endereco },
-                    { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
-                  ],
-                },
-              ],
-            },
-          }
-
-          payloads.push({
+          disparosInitial.push({
+            id: uuid,
+            acao_id: actionId,
             debito_id: debito.IdGuia,
             contribuinte_crc: contribuinte.CRC,
-            telefone_destino: phoneDigits,
-            payload: payload,
+            telefone_destino: telefone || null,
+            status: 'Processando',
+            mensagem_erro: null,
+            payload_enviado: null,
+          })
+
+          payloadsToProcess.push({
+            id: uuid,
+            debito_id: debito.IdGuia,
+            contribuinte_crc: contribuinte.CRC,
+            telefone: telefone,
+            nome,
+            cadastro,
+            endereco,
+            valor_a_pagar,
           })
         }
       }
 
-      messagesCount = payloads.length
-      let metaToken = Deno.env.get('META_API_TOKEN')
+      messagesCount = disparosInitial.length
 
-      if (
-        !metaToken ||
-        metaToken === 'EAA_INSIRA_SEU_TOKEN_AQUI' ||
-        metaToken === 'mock_or_missing_token'
-      ) {
-        metaToken =
-          'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
+      // 3. Insert 'Processando' records immediately so the dashboard reflects the status right away
+      if (disparosInitial.length > 0) {
+        const CHUNK_SIZE = 1000
+        for (let i = 0; i < disparosInitial.length; i += CHUNK_SIZE) {
+          const chunk = disparosInitial.slice(i, i + CHUNK_SIZE)
+          const { error: insertError } = await supabase.from('disparos_meta').insert(chunk)
+          if (insertError) console.error('Error inserting initial logs:', insertError)
+        }
       }
 
-      for (const p of payloads) {
-        try {
-          const response = await fetch(META_API_URL, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${metaToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(p.payload),
-          })
+      await supabase.from('acoes_carteira').update({ status: 'Em Andamento' }).eq('id', actionId)
 
-          const responseData = await response.json()
+      // 4. Create the background worker logic
+      const processBackground = async () => {
+        let metaToken = Deno.env.get('META_API_TOKEN')
+        if (
+          !metaToken ||
+          metaToken === 'EAA_INSIRA_SEU_TOKEN_AQUI' ||
+          metaToken === 'mock_or_missing_token'
+        ) {
+          metaToken =
+            'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
+        }
 
-          if (!response.ok) {
-            disparosLogs.push({
-              acao_id: actionId,
-              debito_id: p.debito_id,
-              contribuinte_crc: p.contribuinte_crc,
-              telefone_destino: p.telefone_destino,
-              status: 'Erro',
-              mensagem_erro: responseData.error?.message || 'Erro na API da Meta',
-              payload_enviado: p.payload,
+        for (const item of payloadsToProcess) {
+          try {
+            if (!item.telefone || String(item.telefone).trim() === '') {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Sem_Telefone',
+                  mensagem_erro: 'Contribuinte sem telefone cadastrado',
+                })
+                .eq('id', item.id)
+              continue
+            }
+
+            let phoneDigits = String(item.telefone).replace(/\D/g, '')
+
+            if (phoneDigits.length >= 10 && phoneDigits.length <= 11) {
+              phoneDigits = '55' + phoneDigits
+            }
+
+            if (
+              phoneDigits.length < 12 ||
+              phoneDigits.length > 13 ||
+              !phoneDigits.startsWith('55')
+            ) {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Invalido',
+                  mensagem_erro: 'Formato de telefone inválido para WhatsApp API',
+                  telefone_destino: phoneDigits,
+                })
+                .eq('id', item.id)
+              continue
+            }
+
+            const formattedValue = new Intl.NumberFormat('pt-BR', {
+              style: 'currency',
+              currency: 'BRL',
+            }).format(item.valor_a_pagar)
+
+            const payload = {
+              messaging_product: 'whatsapp',
+              recipient_type: 'individual',
+              to: phoneDigits,
+              type: 'template',
+              template: {
+                name: 'cobranca_iptu_2025',
+                language: { code: 'pt_BR' },
+                components: [
+                  {
+                    type: 'body',
+                    parameters: [
+                      { type: 'text', parameter_name: 'contribuinte', text: item.nome },
+                      { type: 'text', parameter_name: 'cadastro', text: item.cadastro },
+                      { type: 'text', parameter_name: 'endereco', text: item.endereco },
+                      { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
+                    ],
+                  },
+                ],
+              },
+            }
+
+            const response = await fetch(META_API_URL, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${metaToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(payload),
             })
-          } else {
-            disparosLogs.push({
-              acao_id: actionId,
-              debito_id: p.debito_id,
-              contribuinte_crc: p.contribuinte_crc,
-              telefone_destino: p.telefone_destino,
-              status: 'Entregue',
-              mensagem_erro: null,
-              payload_enviado: p.payload,
-            })
+
+            const responseData = await response.json()
+
+            if (!response.ok) {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Erro',
+                  mensagem_erro: responseData.error?.message || 'Erro na API da Meta',
+                  payload_enviado: payload,
+                  telefone_destino: phoneDigits,
+                })
+                .eq('id', item.id)
+            } else {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Entregue',
+                  mensagem_erro: null,
+                  payload_enviado: payload,
+                  telefone_destino: phoneDigits,
+                })
+                .eq('id', item.id)
+            }
+          } catch (err: any) {
+            await supabase
+              .from('disparos_meta')
+              .update({
+                status: 'Erro',
+                mensagem_erro: err.message,
+              })
+              .eq('id', item.id)
           }
-        } catch (err: any) {
-          disparosLogs.push({
-            acao_id: actionId,
-            debito_id: p.debito_id,
-            contribuinte_crc: p.contribuinte_crc,
-            telefone_destino: p.telefone_destino,
-            status: 'Erro',
-            mensagem_erro: err.message,
-            payload_enviado: p.payload,
-          })
+
+          // Delay to respect rate limits of Meta API (20 req/s roughly safe)
+          await new Promise((resolve) => setTimeout(resolve, 50))
         }
+
+        await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
       }
 
-      if (disparosLogs.length > 0) {
-        await supabase.from('disparos_meta').insert(disparosLogs)
-      }
+      // 5. Execute processing asynchronously so the response can be returned instantly
+      processBackground().catch(console.error)
     }
-
-    await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Disparo processado via API Meta! ${messagesCount} mensagens enviadas.`,
+        message: `Processamento em lote iniciado! ${messagesCount} mensagens foram programadas e estão sendo enviadas em segundo plano.`,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
