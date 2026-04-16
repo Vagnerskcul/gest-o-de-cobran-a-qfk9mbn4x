@@ -104,7 +104,7 @@ export default function Disparos() {
         </div>
       </div>
 
-      <div className="p-6 max-w-7xl mx-auto w-full flex-1 flex flex-col min-h-0">
+      <div className="p-6 w-full flex-1 flex flex-col min-h-0">
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6 shrink-0">
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-muted-foreground uppercase font-semibold">

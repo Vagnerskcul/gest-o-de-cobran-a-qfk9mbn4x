@@ -209,7 +209,7 @@ export default function Higienizacao() {
         </div>
       </div>
 
-      <div className="p-6 max-w-7xl mx-auto w-full flex-1 flex flex-col min-h-0">
+      <div className="p-6 w-full flex-1 flex flex-col min-h-0">
         <Tabs defaultValue="correcoes" className="flex flex-col h-full">
           <TabsList className="grid w-full grid-cols-3 max-w-[600px] mb-4">
             <TabsTrigger value="correcoes">Correções Sugeridas</TabsTrigger>

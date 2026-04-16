@@ -33,10 +33,10 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
   }, [carteiraId])
 
   const exportCsv = () => {
-    let csv = 'CRC,CPF_CNPJ\n'
-    contribuintes.forEach((c) => (csv += `${c.CRC},"${c.CgcCpf || ''}"\n`))
+    let csv = 'CRC;CPF_CNPJ\n'
+    contribuintes.forEach((c) => (csv += `${c.CRC};"${c.CgcCpf || ''}"\n`))
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     a.download = `exportacao_${carteiraId}.csv`
     a.click()
   }
@@ -63,10 +63,11 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
       if (typeof result !== 'string') return
       const lines = result.split('\n').filter((l) => l.trim())
       if (lines.length > 0) {
-        const headers = lines[0].split(',').map((c) => c.replace(/^"|"$/g, '').trim())
+        const delimiter = lines[0].includes(';') ? ';' : ','
+        const headers = lines[0].split(delimiter).map((c) => c.replace(/^"|"$/g, '').trim())
         const rows = lines
           .slice(1)
-          .map((l) => l.split(',').map((c) => c.replace(/^"|"$/g, '').trim()))
+          .map((l) => l.split(delimiter).map((c) => c.replace(/^"|"$/g, '').trim()))
         setImportDialog({ process, headers, rows, file })
       }
     }

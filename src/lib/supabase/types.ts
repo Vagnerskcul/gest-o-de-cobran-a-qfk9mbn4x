@@ -455,6 +455,41 @@ export type Database = {
           },
         ]
       }
+      processos_enriquecimento: {
+        Row: {
+          carteira_id: string | null
+          created_at: string
+          id: string
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          carteira_id?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          carteira_id?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'processos_enriquecimento_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       Tributos: {
         Row: {
           Abreviacao: string | null
@@ -717,6 +752,13 @@ export const Constants = {
 //   detalhes: jsonb (nullable)
 //   user_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: processos_enriquecimento
+//   id: uuid (not null, default: gen_random_uuid())
+//   carteira_id: uuid (nullable)
+//   status: text (not null, default: 'Aguardando Importação'::text)
+//   user_id: uuid (nullable)
+//   created_at: timestamp with time zone (not null, default: now())
+//   updated_at: timestamp with time zone (not null, default: now())
 
 // --- CONSTRAINTS ---
 // Table: Contribuintes
@@ -760,6 +802,10 @@ export const Constants = {
 //   FOREIGN KEY logs_higienizacao_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY logs_higienizacao_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY logs_higienizacao_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+// Table: processos_enriquecimento
+//   FOREIGN KEY processos_enriquecimento_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
+//   PRIMARY KEY processos_enriquecimento_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY processos_enriquecimento_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 
 // --- ROW LEVEL SECURITY POLICIES ---
 // Table: Contribuintes
@@ -803,6 +849,10 @@ export const Constants = {
 //     WITH CHECK: true
 // Table: logs_higienizacao
 //   Policy "authenticated_all_logs_higienizacao" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: processos_enriquecimento
+//   Policy "authenticated_all_processos_enriquecimento" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 

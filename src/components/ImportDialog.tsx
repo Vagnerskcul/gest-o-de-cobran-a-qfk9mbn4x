@@ -103,7 +103,7 @@ export function ImportDialog({ dialog, contribuintes, onClose, onSuccess }: any)
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
+      <DialogContent className="max-w-[95vw] h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Mapear Colunas para Importação</DialogTitle>
           <DialogDescription>
