@@ -209,24 +209,27 @@ export default function Higienizacao() {
         </div>
       </div>
 
-      <div className="p-6 w-full flex-1 flex flex-col min-h-0">
-        <Tabs defaultValue="correcoes" className="flex flex-col h-full">
+      <div className="p-4 md:p-6 w-full flex-1 flex flex-col min-h-0">
+        <Tabs defaultValue="correcoes" className="flex flex-col h-full w-full">
           <TabsList className="grid w-full grid-cols-3 max-w-[600px] mb-4">
             <TabsTrigger value="correcoes">Correções Sugeridas</TabsTrigger>
             <TabsTrigger value="enriquecimento">Enriquecimento</TabsTrigger>
             <TabsTrigger value="historico">Histórico (Logs)</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="correcoes" className="flex-1 flex flex-col min-h-0">
-            <div className="flex justify-between items-center mb-4">
-              <p className="text-sm text-slate-600">
+          <TabsContent
+            value="correcoes"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+              <p className="text-sm text-slate-600 max-w-2xl">
                 O sistema identificou <strong>{suggestions.length}</strong> contatos legados que
                 podem ser convertidos para o novo formato normalizado (Fixo/Celular).
               </p>
               <Button
                 onClick={handleApplyCorrections}
                 disabled={selectedCrcs.length === 0}
-                className="bg-primary text-white"
+                className="bg-primary text-white whitespace-nowrap"
               >
                 Aplicar Selecionados ({selectedCrcs.length})
               </Button>
@@ -235,7 +238,7 @@ export default function Higienizacao() {
             <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
               <div className="flex-1 overflow-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                  <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                     <TableRow>
                       <TableHead className="w-12">
                         <Checkbox
@@ -247,9 +250,9 @@ export default function Higienizacao() {
                           }
                         />
                       </TableHead>
-                      <TableHead>Contribuinte</TableHead>
-                      <TableHead>Telefone Original</TableHead>
-                      <TableHead>Correção Sugerida (Tipo)</TableHead>
+                      <TableHead className="w-[40%]">Contribuinte</TableHead>
+                      <TableHead className="w-[30%]">Telefone Original</TableHead>
+                      <TableHead className="w-[30%]">Correção Sugerida (Tipo)</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -288,8 +291,11 @@ export default function Higienizacao() {
             </div>
           </TabsContent>
 
-          <TabsContent value="enriquecimento" className="flex-1 flex flex-col min-h-0">
-            <div className="bg-white p-6 rounded-lg border shadow-sm flex-1 flex flex-col min-h-0">
+          <TabsContent
+            value="enriquecimento"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            <div className="bg-white p-4 md:p-6 rounded-lg border shadow-sm flex-1 flex flex-col min-h-0 w-full">
               <EnriquecimentoManager
                 carteiraId={carteiraId}
                 contribuintes={contribuintes}
@@ -298,16 +304,19 @@ export default function Higienizacao() {
             </div>
           </TabsContent>
 
-          <TabsContent value="historico" className="flex-1 flex flex-col min-h-0">
-            <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+          <TabsContent
+            value="historico"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col w-full">
               <div className="flex-1 overflow-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                  <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                     <TableRow>
-                      <TableHead>Data</TableHead>
-                      <TableHead>Ação</TableHead>
-                      <TableHead>Contribuinte (CRC)</TableHead>
-                      <TableHead>Detalhes</TableHead>
+                      <TableHead className="w-[15%]">Data</TableHead>
+                      <TableHead className="w-[20%]">Ação</TableHead>
+                      <TableHead className="w-[15%]">Contribuinte (CRC)</TableHead>
+                      <TableHead className="w-[50%]">Detalhes</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

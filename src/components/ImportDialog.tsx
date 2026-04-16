@@ -103,27 +103,27 @@ export function ImportDialog({ dialog, contribuintes, onClose, onSuccess }: any)
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[95vw] h-[90vh] flex flex-col">
+      <DialogContent className="max-w-[98vw] w-[98vw] h-[95vh] max-h-[95vh] flex flex-col p-4 md:p-6">
         <DialogHeader>
           <DialogTitle>Mapear Colunas para Importação</DialogTitle>
           <DialogDescription>
             Relacione as colunas do CSV com os campos do sistema.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex-1 overflow-auto border rounded-md">
-          <Table>
-            <TableHeader className="bg-slate-50">
+        <div className="flex-1 overflow-auto border rounded-md w-full">
+          <Table className="w-full">
+            <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
               <TableRow>
-                <TableHead>Coluna CSV</TableHead>
-                <TableHead>Exemplo</TableHead>
-                <TableHead>Mapear Para</TableHead>
+                <TableHead className="w-[30%]">Coluna CSV</TableHead>
+                <TableHead className="w-[40%]">Exemplo (Linha 1)</TableHead>
+                <TableHead className="w-[30%]">Mapear Para</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {dialog.headers.map((h: string, i: number) => (
                 <TableRow key={i}>
                   <TableCell className="font-medium">{h}</TableCell>
-                  <TableCell className="text-muted-foreground truncate max-w-[200px]">
+                  <TableCell className="text-muted-foreground break-all max-w-[300px]">
                     {dialog.rows[0]?.[i] || '-'}
                   </TableCell>
                   <TableCell>

@@ -76,8 +76,8 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
   }
 
   return (
-    <div className="flex flex-col h-full gap-4">
-      <div className="flex justify-between items-center">
+    <div className="flex flex-col h-full gap-4 w-full">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h3 className="text-lg font-medium">Processos de Enriquecimento</h3>
           <p className="text-sm text-muted-foreground">
@@ -89,79 +89,83 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
         </Button>
       </div>
 
-      <div className="border rounded-md bg-white flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-slate-50">
-            <TableRow>
-              <TableHead>Data</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {processos.length === 0 && (
+      <div className="border rounded-md bg-white flex-1 flex flex-col min-h-0">
+        <div className="flex-1 overflow-auto">
+          <Table>
+            <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
               <TableRow>
-                <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                  Nenhum processo.
-                </TableCell>
+                <TableHead className="w-[25%]">Data</TableHead>
+                <TableHead className="w-[25%]">Status</TableHead>
+                <TableHead className="text-right w-[50%]">Ações</TableHead>
               </TableRow>
-            )}
-            {processos.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell className="text-sm">{new Date(p.created_at).toLocaleString()}</TableCell>
-                <TableCell>
-                  <Badge
-                    variant={
-                      p.status === 'Concluído'
-                        ? 'default'
-                        : p.status === 'Cancelado'
-                          ? 'destructive'
-                          : 'secondary'
-                    }
-                  >
-                    {p.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    {p.status === 'Aguardando Importação' && (
-                      <>
-                        <Button variant="outline" size="sm" onClick={exportCsv}>
-                          <Download className="w-4 h-4 mr-1" /> Exportar
-                        </Button>
-                        <div className="relative">
-                          <Button size="sm" variant="default" className="w-full">
-                            <Upload className="w-4 h-4 mr-1" /> Importar
+            </TableHeader>
+            <TableBody>
+              {processos.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
+                    Nenhum processo.
+                  </TableCell>
+                </TableRow>
+              )}
+              {processos.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="text-sm">
+                    {new Date(p.created_at).toLocaleString()}
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={
+                        p.status === 'Concluído'
+                          ? 'default'
+                          : p.status === 'Cancelado'
+                            ? 'destructive'
+                            : 'secondary'
+                      }
+                    >
+                      {p.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      {p.status === 'Aguardando Importação' && (
+                        <>
+                          <Button variant="outline" size="sm" onClick={exportCsv}>
+                            <Download className="w-4 h-4 mr-1" /> Exportar
                           </Button>
-                          <input
-                            type="file"
-                            accept=".csv"
-                            className="absolute inset-0 opacity-0 cursor-pointer"
-                            onChange={(e) => handleFileSelect(e, p)}
-                          />
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={async () => {
-                            await supabase
-                              .from('processos_enriquecimento')
-                              .update({ status: 'Cancelado' })
-                              .eq('id', p.id)
-                            loadProcessos()
-                          }}
-                          className="text-destructive"
-                        >
-                          <XCircle className="w-4 h-4 mr-1" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                          <div className="relative">
+                            <Button size="sm" variant="default" className="w-full">
+                              <Upload className="w-4 h-4 mr-1" /> Importar
+                            </Button>
+                            <input
+                              type="file"
+                              accept=".csv"
+                              className="absolute inset-0 opacity-0 cursor-pointer"
+                              onChange={(e) => handleFileSelect(e, p)}
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await supabase
+                                .from('processos_enriquecimento')
+                                .update({ status: 'Cancelado' })
+                                .eq('id', p.id)
+                              loadProcessos()
+                            }}
+                            className="text-destructive"
+                          >
+                            <XCircle className="w-4 h-4 mr-1" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {importDialog && (
