@@ -8,6 +8,7 @@ import WalletDetails from './pages/WalletDetails'
 import Ingestion from './pages/Ingestion'
 import Disparos from './pages/Disparos'
 import Higienizacao from './pages/Higienizacao'
+import Configuracoes from './pages/Configuracoes'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
@@ -31,6 +32,7 @@ const AppRoutes = () => {
         <Route path="/ingestion" element={<Ingestion />} />
         <Route path="/disparos" element={<Disparos />} />
         <Route path="/higienizacao" element={<Higienizacao />} />
+        <Route path="/configuracoes" element={<Configuracoes />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

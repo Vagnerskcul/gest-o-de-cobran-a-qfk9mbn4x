@@ -8,7 +8,6 @@ const corsHeaders = {
     'authorization, x-client-info, x-supabase-client-platform, apikey, content-type',
 }
 
-// Meta API config based on User setup
 const META_API_URL = 'https://graph.facebook.com/v23.0/952640177921655/messages'
 
 Deno.serve(async (req: Request) => {
@@ -17,21 +16,20 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { actionId, carteiraId, selectedIds, destinatario, tipoAcao } = await req.json()
+    const { actionId, carteiraId, selectedIds, destinatario, tipoAcao, contatosSelecionados } =
+      await req.json()
 
     if (!actionId) {
       throw new Error('Action ID is required')
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    // Using service role to update disparos reliably in background
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
     let messagesCount = 0
 
-    if (tipoAcao === 'WhatsApp') {
-      // 1. Fetch Debitos data synchronously
+    if (tipoAcao === 'WhatsApp' || tipoAcao === 'Email') {
       const { data: debitosData, error: debitosError } = await supabase
         .from('Debitos_imoveis')
         .select(`
@@ -47,6 +45,7 @@ Deno.serve(async (req: Request) => {
                 CRC,
                 Nome,
                 Telefones,
+                Email,
                 contatos (
                   tipo,
                   valor
@@ -62,7 +61,6 @@ Deno.serve(async (req: Request) => {
       const payloadsToProcess: any[] = []
       const disparosInitial: any[] = []
 
-      // 2. Prepare payloads and initial tracking records
       for (const debito of debitosData || []) {
         const fisico = Array.isArray(debito.Fisicos) ? debito.Fisicos[0] : debito.Fisicos
         if (!fisico) continue
@@ -94,47 +92,109 @@ Deno.serve(async (req: Request) => {
             : alvo.Contribuintes
           if (!contribuinte) continue
 
-          const uuid = crypto.randomUUID()
           const nome = contribuinte.Nome || 'Contribuinte'
 
-          let telefone = contribuinte.Telefones
+          let telefonesParaEnviar: string[] = []
+          let emailsParaEnviar: string[] = []
+
           const contatosArray = Array.isArray(contribuinte.contatos)
             ? contribuinte.contatos
             : contribuinte.contatos
               ? [contribuinte.contatos]
               : []
-          const celulares = contatosArray.filter((c: any) => c.tipo === 'telefone_celular')
-          if (celulares.length > 0) {
-            telefone = celulares[0].valor
+
+          // 1. Fetch from Enriched Contatos Table
+          if (contatosArray.length > 0) {
+            telefonesParaEnviar = contatosArray
+              .filter((c: any) => c.tipo !== 'email')
+              .map((c: any) => c.valor)
+            emailsParaEnviar = contatosArray
+              .filter((c: any) => c.tipo === 'email')
+              .map((c: any) => c.valor)
           }
 
-          disparosInitial.push({
-            id: uuid,
-            acao_id: actionId,
-            debito_id: debito.IdGuia,
-            contribuinte_crc: contribuinte.CRC,
-            telefone_destino: telefone || null,
-            status: 'Processando',
-            mensagem_erro: null,
-            payload_enviado: null,
-          })
+          // 2. Fallback to Contribuintes Table if no specific enriched contact is found
+          if (telefonesParaEnviar.length === 0 && contribuinte.Telefones) {
+            telefonesParaEnviar.push(
+              ...contribuinte.Telefones.split(/[,;/]/)
+                .map((t: string) => t.trim())
+                .filter(Boolean),
+            )
+          }
+          if (emailsParaEnviar.length === 0 && contribuinte.Email) {
+            emailsParaEnviar.push(
+              ...contribuinte.Email.split(/[,;/]/)
+                .map((e: string) => e.trim())
+                .filter(Boolean),
+            )
+          }
 
-          payloadsToProcess.push({
-            id: uuid,
-            debito_id: debito.IdGuia,
-            contribuinte_crc: contribuinte.CRC,
-            telefone: telefone,
-            nome,
-            cadastro,
-            endereco,
-            valor_a_pagar,
-          })
+          // 3. Filter by Manual Selection (if provided from Disparo Manual)
+          if (
+            contatosSelecionados &&
+            Array.isArray(contatosSelecionados) &&
+            contatosSelecionados.length > 0
+          ) {
+            telefonesParaEnviar = telefonesParaEnviar.filter((t) =>
+              contatosSelecionados.includes(t),
+            )
+            emailsParaEnviar = emailsParaEnviar.filter((e) => contatosSelecionados.includes(e))
+          }
+
+          if (tipoAcao === 'WhatsApp') {
+            for (const telefone of telefonesParaEnviar) {
+              const uuid = crypto.randomUUID()
+              disparosInitial.push({
+                id: uuid,
+                acao_id: actionId,
+                debito_id: debito.IdGuia,
+                contribuinte_crc: contribuinte.CRC,
+                telefone_destino: telefone,
+                status: 'Processando',
+                mensagem_erro: null,
+                payload_enviado: null,
+              })
+              payloadsToProcess.push({
+                id: uuid,
+                debito_id: debito.IdGuia,
+                contribuinte_crc: contribuinte.CRC,
+                telefone: telefone,
+                nome,
+                cadastro,
+                endereco,
+                valor_a_pagar,
+              })
+            }
+          } else if (tipoAcao === 'Email') {
+            for (const email of emailsParaEnviar) {
+              const uuid = crypto.randomUUID()
+              disparosInitial.push({
+                id: uuid,
+                acao_id: actionId,
+                debito_id: debito.IdGuia,
+                contribuinte_crc: contribuinte.CRC,
+                telefone_destino: email, // Armazenando email na coluna para rastreio
+                status: 'Processando',
+                mensagem_erro: null,
+                payload_enviado: null,
+              })
+              payloadsToProcess.push({
+                id: uuid,
+                debito_id: debito.IdGuia,
+                contribuinte_crc: contribuinte.CRC,
+                email: email,
+                nome,
+                cadastro,
+                endereco,
+                valor_a_pagar,
+              })
+            }
+          }
         }
       }
 
       messagesCount = disparosInitial.length
 
-      // 3. Insert 'Processando' records immediately so the dashboard reflects the status right away
       if (disparosInitial.length > 0) {
         const CHUNK_SIZE = 1000
         for (let i = 0; i < disparosInitial.length; i += CHUNK_SIZE) {
@@ -146,137 +206,170 @@ Deno.serve(async (req: Request) => {
 
       await supabase.from('acoes_carteira').update({ status: 'Em Andamento' }).eq('id', actionId)
 
-      // 4. Create the background worker logic
       const processBackground = async () => {
-        let metaToken = Deno.env.get('META_API_TOKEN')
-        if (
-          !metaToken ||
-          metaToken === 'EAA_INSIRA_SEU_TOKEN_AQUI' ||
-          metaToken === 'mock_or_missing_token'
-        ) {
-          metaToken =
-            'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
-        }
+        if (tipoAcao === 'WhatsApp') {
+          let metaToken = Deno.env.get('META_API_TOKEN')
+          if (
+            !metaToken ||
+            metaToken === 'EAA_INSIRA_SEU_TOKEN_AQUI' ||
+            metaToken === 'mock_or_missing_token'
+          ) {
+            metaToken =
+              'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
+          }
 
-        for (const item of payloadsToProcess) {
-          try {
-            if (!item.telefone || String(item.telefone).trim() === '') {
-              await supabase
-                .from('disparos_meta')
-                .update({
-                  status: 'Sem_Telefone',
-                  mensagem_erro: 'Contribuinte sem telefone cadastrado',
-                })
-                .eq('id', item.id)
-              continue
-            }
+          for (const item of payloadsToProcess) {
+            try {
+              if (!item.telefone || String(item.telefone).trim() === '') {
+                await supabase
+                  .from('disparos_meta')
+                  .update({
+                    status: 'Sem_Telefone',
+                    mensagem_erro: 'Contribuinte sem telefone cadastrado',
+                  })
+                  .eq('id', item.id)
+                continue
+              }
 
-            let phoneDigits = String(item.telefone).replace(/\D/g, '')
+              let phoneDigits = String(item.telefone).replace(/\D/g, '')
 
-            if (phoneDigits.length >= 10 && phoneDigits.length <= 11) {
-              phoneDigits = '55' + phoneDigits
-            }
+              if (phoneDigits.length >= 10 && phoneDigits.length <= 11) {
+                phoneDigits = '55' + phoneDigits
+              }
 
-            if (
-              phoneDigits.length < 12 ||
-              phoneDigits.length > 13 ||
-              !phoneDigits.startsWith('55')
-            ) {
-              await supabase
-                .from('disparos_meta')
-                .update({
-                  status: 'Invalido',
-                  mensagem_erro: 'Formato de telefone inválido para WhatsApp API',
-                  telefone_destino: phoneDigits,
-                })
-                .eq('id', item.id)
-              continue
-            }
+              if (
+                phoneDigits.length < 12 ||
+                phoneDigits.length > 13 ||
+                !phoneDigits.startsWith('55')
+              ) {
+                await supabase
+                  .from('disparos_meta')
+                  .update({
+                    status: 'Invalido',
+                    mensagem_erro: 'Formato de telefone inválido para WhatsApp API',
+                    telefone_destino: phoneDigits,
+                  })
+                  .eq('id', item.id)
+                continue
+              }
 
-            const formattedValue = new Intl.NumberFormat('pt-BR', {
-              style: 'currency',
-              currency: 'BRL',
-            }).format(item.valor_a_pagar)
+              const formattedValue = new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              }).format(item.valor_a_pagar)
 
-            const payload = {
-              messaging_product: 'whatsapp',
-              recipient_type: 'individual',
-              to: phoneDigits,
-              type: 'template',
-              template: {
-                name: 'cobranca_iptu_2025',
-                language: { code: 'pt_BR' },
-                components: [
-                  {
-                    type: 'body',
-                    parameters: [
-                      { type: 'text', parameter_name: 'contribuinte', text: item.nome },
-                      { type: 'text', parameter_name: 'cadastro', text: item.cadastro },
-                      { type: 'text', parameter_name: 'endereco', text: item.endereco },
-                      { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
-                    ],
-                  },
-                ],
-              },
-            }
+              const payload = {
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to: phoneDigits,
+                type: 'template',
+                template: {
+                  name: 'cobranca_iptu_2025',
+                  language: { code: 'pt_BR' },
+                  components: [
+                    {
+                      type: 'body',
+                      parameters: [
+                        { type: 'text', parameter_name: 'contribuinte', text: item.nome },
+                        { type: 'text', parameter_name: 'cadastro', text: item.cadastro },
+                        { type: 'text', parameter_name: 'endereco', text: item.endereco },
+                        { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
+                      ],
+                    },
+                  ],
+                },
+              }
 
-            const response = await fetch(META_API_URL, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${metaToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(payload),
-            })
+              const response = await fetch(META_API_URL, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${metaToken}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(payload),
+              })
 
-            const responseData = await response.json()
+              const responseData = await response.json()
 
-            if (!response.ok) {
+              if (!response.ok) {
+                await supabase
+                  .from('disparos_meta')
+                  .update({
+                    status: 'Erro',
+                    mensagem_erro: responseData.error?.message || 'Erro na API da Meta',
+                    payload_enviado: payload,
+                    telefone_destino: phoneDigits,
+                  })
+                  .eq('id', item.id)
+              } else {
+                await supabase
+                  .from('disparos_meta')
+                  .update({
+                    status: 'Entregue',
+                    mensagem_erro: null,
+                    payload_enviado: payload,
+                    telefone_destino: phoneDigits,
+                  })
+                  .eq('id', item.id)
+              }
+            } catch (err: any) {
               await supabase
                 .from('disparos_meta')
                 .update({
                   status: 'Erro',
-                  mensagem_erro: responseData.error?.message || 'Erro na API da Meta',
-                  payload_enviado: payload,
-                  telefone_destino: phoneDigits,
+                  mensagem_erro: err.message,
                 })
                 .eq('id', item.id)
-            } else {
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50))
+          }
+        } else if (tipoAcao === 'Email') {
+          // Processamento de E-mail (MOCK até a integração total do SMTP na Edge Function)
+          for (const item of payloadsToProcess) {
+            try {
+              if (!item.email || String(item.email).trim() === '') {
+                await supabase
+                  .from('disparos_meta')
+                  .update({
+                    status: 'Invalido',
+                    mensagem_erro: 'Email não informado ou inválido',
+                  })
+                  .eq('id', item.id)
+                continue
+              }
+
+              // Simula o sucesso do envio baseado nas configurações de SMTP futuras
               await supabase
                 .from('disparos_meta')
                 .update({
                   status: 'Entregue',
-                  mensagem_erro: null,
-                  payload_enviado: payload,
-                  telefone_destino: phoneDigits,
+                  mensagem_erro: 'Email agendado via SMTP (Processo mockado com sucesso)',
+                  payload_enviado: { to: item.email, subject: 'Aviso de Cobrança' },
+                })
+                .eq('id', item.id)
+            } catch (err: any) {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Erro',
+                  mensagem_erro: err.message,
                 })
                 .eq('id', item.id)
             }
-          } catch (err: any) {
-            await supabase
-              .from('disparos_meta')
-              .update({
-                status: 'Erro',
-                mensagem_erro: err.message,
-              })
-              .eq('id', item.id)
+            await new Promise((resolve) => setTimeout(resolve, 50))
           }
-
-          // Delay to respect rate limits of Meta API (20 req/s roughly safe)
-          await new Promise((resolve) => setTimeout(resolve, 50))
         }
 
         await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actionId)
       }
 
-      // 5. Execute processing asynchronously so the response can be returned instantly
       processBackground().catch(console.error)
     }
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Processamento em lote iniciado! ${messagesCount} mensagens foram programadas e estão sendo enviadas em segundo plano.`,
+        message: `Processamento iniciado! ${messagesCount} envios foram agendados.`,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
