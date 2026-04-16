@@ -59,7 +59,9 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
     if (!file) return
     const reader = new FileReader()
     reader.onload = (evt) => {
-      const lines = (evt.target?.result as string).split('\n').filter((l) => l.trim())
+      const result = evt.target?.result
+      if (typeof result !== 'string') return
+      const lines = result.split('\n').filter((l) => l.trim())
       if (lines.length > 0) {
         const headers = lines[0].split(',').map((c) => c.replace(/^"|"$/g, '').trim())
         const rows = lines
