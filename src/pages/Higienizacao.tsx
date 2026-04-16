@@ -15,34 +15,67 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/hooks/use-toast'
 
-function getSuggestion(tel: string | null) {
-  if (!tel || typeof tel !== 'string') return null
-  const digits = tel.replace(/\D/g, '')
-  if (digits.length === 0) return null
+function parsePhones(str: string | null) {
+  if (!str) return []
+  const digits = str.replace(/\D/g, '')
+  const phones: { type: string; val: string }[] = []
+  let current = digits
 
-  if (digits.length >= 20) {
-    const half = Math.floor(digits.length / 2)
-    return digits.slice(0, half) + ' ; ' + digits.slice(half)
+  let attempts = 0
+  while (current.length > 0 && attempts < 10) {
+    attempts++
+
+    // 11 digits: DDD (2) + 9 + 8 digits
+    const match11 = current.match(/^([1-9]{2}9[0-9]{8})(.*)$/)
+    if (match11) {
+      phones.push({ type: 'telefone_celular', val: match11[1] })
+      current = match11[2]
+      continue
+    }
+    // 10 digits: DDD (2) + [2-8] + 7 digits
+    const match10 = current.match(/^([1-9]{2}[2-8][0-9]{7})(.*)$/)
+    if (match10) {
+      phones.push({ type: 'telefone_fixo', val: match10[1] })
+      current = match10[2]
+      continue
+    }
+    // 9 digits: 9 + 8 digits -> assume DDD 14
+    const match9 = current.match(/^(9[0-9]{8})(.*)$/)
+    if (match9) {
+      phones.push({ type: 'telefone_celular', val: '14' + match9[1] })
+      current = match9[2]
+      continue
+    }
+    // 8 digits: [2-8] + 7 digits -> assume DDD 14
+    const match8 = current.match(/^([2-8][0-9]{7})(.*)$/)
+    if (match8) {
+      phones.push({ type: 'telefone_fixo', val: '14' + match8[1] })
+      current = match8[2]
+      continue
+    }
+    break
   }
-
-  if (digits.length === 8) return '149' + digits
-  if (digits.length === 9) return '14' + digits
-
-  if (digits.length === 10 && digits.startsWith('14')) {
-    return '149' + digits.slice(2)
-  }
-
-  return null
+  return phones
 }
 
 export default function Higienizacao() {
   const [searchParams] = useSearchParams()
   const carteiraId = searchParams.get('carteiraId')
   const [contribuintes, setContribuintes] = useState<any[]>([])
+  const [logs, setLogs] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
   const [importing, setImporting] = useState(false)
   const { toast } = useToast()
+
+  const loadLogs = async () => {
+    const { data } = await supabase
+      .from('logs_higienizacao')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100)
+    setLogs(data || [])
+  }
 
   const loadData = async () => {
     if (!carteiraId) return
@@ -54,7 +87,7 @@ export default function Higienizacao() {
         Debitos_imoveis (
           Fisicos (
             Fisico_outros (
-              Contribuintes ( CRC, Nome, Telefones, Email, CgcCpf )
+              Contribuintes ( CRC, Nome, Telefones, Email, CgcCpf, contatos (id, tipo, valor) )
             )
           )
         )
@@ -85,6 +118,7 @@ export default function Higienizacao() {
     })
 
     setContribuintes(Array.from(uniqueMap.values()))
+    await loadLogs()
     setLoading(false)
   }
 
@@ -95,8 +129,24 @@ export default function Higienizacao() {
   const suggestions = useMemo(() => {
     return contribuintes
       .map((c) => {
-        const sg = getSuggestion(c.Telefones)
-        return sg ? { ...c, sugestao: sg } : null
+        const parsed = parsePhones(c.Telefones)
+        if (parsed.length > 0) {
+          const existingVals = (Array.isArray(c.contatos) ? c.contatos : []).map(
+            (ct: any) => ct.valor,
+          )
+          const newParsed = parsed.filter((p) => !existingVals.includes(p.val))
+
+          if (newParsed.length > 0) {
+            return {
+              ...c,
+              parsed: newParsed,
+              sugestaoStr: newParsed
+                .map((p) => `${p.val} (${p.type === 'telefone_fixo' ? 'Fixo' : 'Celular'})`)
+                .join(' ; '),
+            }
+          }
+        }
+        return null
       })
       .filter(Boolean)
   }, [contribuintes])
@@ -105,9 +155,26 @@ export default function Higienizacao() {
     if (selectedCrcs.length === 0) return
 
     const updates = suggestions.filter((s) => selectedCrcs.includes(s.CRC))
+    const { data: userData } = await supabase.auth.getUser()
 
     for (const u of updates) {
-      await supabase.from('Contribuintes').update({ Telefones: u.sugestao }).eq('CRC', u.CRC)
+      for (const p of u.parsed) {
+        await supabase.from('contatos').insert({
+          contribuinte_crc: u.CRC,
+          tipo: p.type,
+          valor: p.val,
+          principal: p === u.parsed[0],
+        })
+      }
+
+      await supabase.from('logs_higienizacao').insert({
+        contribuinte_crc: u.CRC,
+        acao: 'correcao_manual',
+        detalhes: { original: u.Telefones, parsed: u.parsed },
+        user_id: userData?.user?.id,
+      })
+
+      await supabase.from('Contribuintes').update({ Telefones: null }).eq('CRC', u.CRC)
     }
 
     toast({ title: 'Sucesso', description: `${updates.length} correções aplicadas.` })
@@ -115,20 +182,28 @@ export default function Higienizacao() {
     loadData()
   }
 
-  const handleExport = () => {
-    const faltantes = contribuintes.filter(
-      (c) => !c.Telefones || c.Telefones.trim() === '' || !c.Email || c.Email.trim() === '',
-    )
-    let csv = 'CRC,Nome,CgcCpf,Telefones,Email\n'
-    faltantes.forEach((c) => {
-      csv += `${c.CRC},"${c.Nome || ''}","${c.CgcCpf || ''}","${c.Telefones || ''}","${c.Email || ''}"\n`
+  const handleExport = async () => {
+    const { data: userData } = await supabase.auth.getUser()
+    let csv = 'CRC,CPF_CNPJ\n'
+    contribuintes.forEach((c) => {
+      csv += `${c.CRC},"${c.CgcCpf || ''}"\n`
     })
+
+    // Remove empty id insert since it auto-generates, just pass other fields
+    await supabase.from('logs_higienizacao').insert({
+      acao: 'exportacao_enriquecimento',
+      detalhes: { carteira_id: carteiraId, total_registros: contribuintes.length },
+      user_id: userData?.user?.id,
+    })
+
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
     a.download = `exportacao_enriquecimento_${carteiraId}.csv`
     a.click()
+
+    loadLogs()
   }
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -136,36 +211,55 @@ export default function Higienizacao() {
     if (!file) return
 
     setImporting(true)
+    const { data: userData } = await supabase.auth.getUser()
     const reader = new FileReader()
     reader.onload = async (evt) => {
       try {
         const text = evt.target?.result as string
         const lines = text.split('\n')
-        const updates = []
+        let count = 0
 
         for (let i = 1; i < lines.length; i++) {
           if (!lines[i].trim()) continue
           const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim())
-          if (cols.length >= 1 && cols[0]) {
+          if (cols.length >= 2 && cols[0]) {
             const crc = parseInt(cols[0])
             if (!isNaN(crc)) {
-              const tels = [cols[1], cols[2], cols[3]].filter(Boolean).join(' ; ')
-              const emails = [cols[4], cols[5], cols[6]].filter(Boolean).join(' ; ')
-              if (tels || emails) updates.push({ crc, tels, emails })
+              const newContatos: any[] = []
+              for (let j = 1; j < cols.length; j++) {
+                const val = cols[j]
+                if (!val) continue
+                if (val.includes('@')) {
+                  newContatos.push({ tipo: 'email', val })
+                } else {
+                  const p = parsePhones(val)
+                  p.forEach((x) => newContatos.push({ tipo: x.type, val: x.val }))
+                }
+              }
+
+              if (newContatos.length > 0) {
+                count++
+                for (const nc of newContatos) {
+                  await supabase.from('contatos').insert({
+                    contribuinte_crc: crc,
+                    tipo: nc.tipo,
+                    valor: nc.val,
+                  })
+                }
+                await supabase.from('logs_higienizacao').insert({
+                  contribuinte_crc: crc,
+                  acao: 'importacao_enriquecimento',
+                  detalhes: { adicionados: newContatos },
+                  user_id: userData?.user?.id,
+                })
+              }
             }
           }
         }
 
-        for (const u of updates) {
-          await supabase
-            .from('Contribuintes')
-            .update({ Telefones: u.tels, Email: u.emails })
-            .eq('CRC', u.crc)
-        }
-
         toast({
           title: 'Importação concluída',
-          description: `${updates.length} cadastros atualizados com sucesso.`,
+          description: `${count} contribuintes enriquecidos com sucesso.`,
         })
         loadData()
       } catch (err) {
@@ -203,24 +297,24 @@ export default function Higienizacao() {
             Higienização e Enriquecimento
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            Identifique e corrija inconsistências nos contatos ou importe dados enriquecidos de
-            bases externas.
+            Corrija dados e mantenha o histórico de enriquecimento da base normalizada.
           </p>
         </div>
       </div>
 
       <div className="p-6 max-w-7xl mx-auto w-full flex-1 flex flex-col min-h-0">
         <Tabs defaultValue="correcoes" className="flex flex-col h-full">
-          <TabsList className="grid w-full grid-cols-2 max-w-md mb-4">
+          <TabsList className="grid w-full grid-cols-3 max-w-[600px] mb-4">
             <TabsTrigger value="correcoes">Correções Sugeridas</TabsTrigger>
-            <TabsTrigger value="enriquecimento">Enriquecimento de Dados</TabsTrigger>
+            <TabsTrigger value="enriquecimento">Enriquecimento</TabsTrigger>
+            <TabsTrigger value="historico">Histórico (Logs)</TabsTrigger>
           </TabsList>
 
           <TabsContent value="correcoes" className="flex-1 flex flex-col min-h-0">
             <div className="flex justify-between items-center mb-4">
               <p className="text-sm text-slate-600">
-                O sistema identificou <strong>{suggestions.length}</strong> telefones com padrões
-                incorretos (ex: telefones duplos, sem DDD 14 ou sem o dígito 9).
+                O sistema identificou <strong>{suggestions.length}</strong> contatos legados que
+                podem ser convertidos para o novo formato normalizado (Fixo/Celular).
               </p>
               <Button
                 onClick={handleApplyCorrections}
@@ -234,7 +328,7 @@ export default function Higienizacao() {
             <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
               <div className="flex-1 overflow-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50 sticky top-0">
+                  <TableHeader className="bg-slate-50 sticky top-0 z-10">
                     <TableRow>
                       <TableHead className="w-12">
                         <Checkbox
@@ -248,7 +342,7 @@ export default function Higienizacao() {
                       </TableHead>
                       <TableHead>Contribuinte</TableHead>
                       <TableHead>Telefone Original</TableHead>
-                      <TableHead>Correção Sugerida</TableHead>
+                      <TableHead>Correção Sugerida (Tipo)</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -272,9 +366,11 @@ export default function Higienizacao() {
                             />
                           </TableCell>
                           <TableCell className="font-medium text-xs">{s.Nome}</TableCell>
-                          <TableCell className="text-xs text-destructive">{s.Telefones}</TableCell>
+                          <TableCell className="text-xs text-destructive break-all max-w-[200px]">
+                            {s.Telefones}
+                          </TableCell>
                           <TableCell className="text-xs text-emerald-600 font-bold">
-                            {s.sugestao}
+                            {s.sugestaoStr}
                           </TableCell>
                         </TableRow>
                       ))
@@ -293,19 +389,19 @@ export default function Higienizacao() {
                   Exportar e Importar Contatos
                 </h3>
                 <p className="text-slate-500 text-sm mb-6">
-                  Exporte os cadastros que possuem dados incompletos para buscar em outras bases.
-                  Depois, importe um arquivo CSV contendo os novos dados para enriquecer sua
-                  carteira. O CSV importado deve seguir o padrão:{' '}
-                  <code>CRC, Tel1, Tel2, Tel3, Email1, Email2, Email3</code>.
+                  Exporte os cadastros para enriquecimento. O arquivo gerado conterá apenas CRC e
+                  CPF/CNPJ. Depois, importe um arquivo CSV contendo os novos dados para enriquecer
+                  sua carteira. O CSV importado deve seguir o padrão:{' '}
+                  <code>CRC, Contato1, Contato2, Contato3...</code>.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4 justify-center">
                   <Button variant="outline" className="w-full sm:w-auto" onClick={handleExport}>
-                    <Download className="w-4 h-4 mr-2" /> Exportar Faltantes
+                    <Download className="w-4 h-4 mr-2" /> Exportar para Enriquecimento
                   </Button>
                   <div className="relative w-full sm:w-auto">
                     <Button className="w-full bg-primary" disabled={importing}>
                       <Upload className="w-4 h-4 mr-2" />{' '}
-                      {importing ? 'Importando...' : 'Importar Enriquecimento'}
+                      {importing ? 'Importando...' : 'Importar Retorno'}
                     </Button>
                     <input
                       type="file"
@@ -316,6 +412,51 @@ export default function Higienizacao() {
                     />
                   </div>
                 </div>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="historico" className="flex-1 flex flex-col min-h-0">
+            <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+              <div className="flex-1 overflow-auto">
+                <Table>
+                  <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                    <TableRow>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Ação</TableHead>
+                      <TableHead>Contribuinte (CRC)</TableHead>
+                      <TableHead>Detalhes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {logs.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
+                          Nenhum registro de higienização encontrado.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      logs.map((log) => (
+                        <TableRow key={log.id}>
+                          <TableCell className="text-xs whitespace-nowrap">
+                            {new Date(log.created_at).toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-xs font-medium">
+                            {log.acao === 'exportacao_enriquecimento' && 'Exportação'}
+                            {log.acao === 'importacao_enriquecimento' && 'Importação'}
+                            {log.acao === 'correcao_manual' && 'Correção'}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {log.contribuinte_crc || 'Geral'}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {JSON.stringify(log.detalhes)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
               </div>
             </div>
           </TabsContent>

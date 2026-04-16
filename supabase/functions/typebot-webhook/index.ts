@@ -46,7 +46,11 @@ Deno.serve(async (req: Request) => {
               Contribuintes (
                 CRC,
                 Nome,
-                Telefones
+                Telefones,
+                contatos (
+                  tipo,
+                  valor
+                )
               )
             )
           )
@@ -92,7 +96,17 @@ Deno.serve(async (req: Request) => {
 
           const uuid = crypto.randomUUID()
           const nome = contribuinte.Nome || 'Contribuinte'
-          const telefone = contribuinte.Telefones
+
+          let telefone = contribuinte.Telefones
+          const contatosArray = Array.isArray(contribuinte.contatos)
+            ? contribuinte.contatos
+            : contribuinte.contatos
+              ? [contribuinte.contatos]
+              : []
+          const celulares = contatosArray.filter((c: any) => c.tipo === 'telefone_celular')
+          if (celulares.length > 0) {
+            telefone = celulares[0].valor
+          }
 
           disparosInitial.push({
             id: uuid,
