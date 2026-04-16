@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { ArrowLeft, Upload, Download, Wand2 } from 'lucide-react'
+import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -182,100 +183,6 @@ export default function Higienizacao() {
     loadData()
   }
 
-  const handleExport = async () => {
-    const { data: userData } = await supabase.auth.getUser()
-    let csv = 'CRC,CPF_CNPJ\n'
-    contribuintes.forEach((c) => {
-      csv += `${c.CRC},"${c.CgcCpf || ''}"\n`
-    })
-
-    // Remove empty id insert since it auto-generates, just pass other fields
-    await supabase.from('logs_higienizacao').insert({
-      acao: 'exportacao_enriquecimento',
-      detalhes: { carteira_id: carteiraId, total_registros: contribuintes.length },
-      user_id: userData?.user?.id,
-    })
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `exportacao_enriquecimento_${carteiraId}.csv`
-    a.click()
-
-    loadLogs()
-  }
-
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setImporting(true)
-    const { data: userData } = await supabase.auth.getUser()
-    const reader = new FileReader()
-    reader.onload = async (evt) => {
-      try {
-        const text = evt.target?.result as string
-        const lines = text.split('\n')
-        let count = 0
-
-        for (let i = 1; i < lines.length; i++) {
-          if (!lines[i].trim()) continue
-          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim())
-          if (cols.length >= 2 && cols[0]) {
-            const crc = parseInt(cols[0])
-            if (!isNaN(crc)) {
-              const newContatos: any[] = []
-              for (let j = 1; j < cols.length; j++) {
-                const val = cols[j]
-                if (!val) continue
-                if (val.includes('@')) {
-                  newContatos.push({ tipo: 'email', val })
-                } else {
-                  const p = parsePhones(val)
-                  p.forEach((x) => newContatos.push({ tipo: x.type, val: x.val }))
-                }
-              }
-
-              if (newContatos.length > 0) {
-                count++
-                for (const nc of newContatos) {
-                  await supabase.from('contatos').insert({
-                    contribuinte_crc: crc,
-                    tipo: nc.tipo,
-                    valor: nc.val,
-                  })
-                }
-                await supabase.from('logs_higienizacao').insert({
-                  contribuinte_crc: crc,
-                  acao: 'importacao_enriquecimento',
-                  detalhes: { adicionados: newContatos },
-                  user_id: userData?.user?.id,
-                })
-              }
-            }
-          }
-        }
-
-        toast({
-          title: 'Importação concluída',
-          description: `${count} contribuintes enriquecidos com sucesso.`,
-        })
-        loadData()
-      } catch (err) {
-        toast({
-          title: 'Erro',
-          description: 'Falha ao processar o arquivo.',
-          variant: 'destructive',
-        })
-      } finally {
-        setImporting(false)
-        if (e.target) e.target.value = ''
-      }
-    }
-    reader.readAsText(file)
-  }
-
   if (loading)
     return (
       <div className="p-8 text-center text-muted-foreground">
@@ -381,38 +288,13 @@ export default function Higienizacao() {
             </div>
           </TabsContent>
 
-          <TabsContent value="enriquecimento" className="flex-1 flex flex-col">
-            <div className="bg-white p-8 rounded-lg border shadow-sm flex flex-col items-center justify-center text-center gap-6 h-full">
-              <div className="max-w-md">
-                <Wand2 className="w-12 h-12 mx-auto text-primary mb-4 opacity-80" />
-                <h3 className="text-xl font-bold text-slate-800 mb-2">
-                  Exportar e Importar Contatos
-                </h3>
-                <p className="text-slate-500 text-sm mb-6">
-                  Exporte os cadastros para enriquecimento. O arquivo gerado conterá apenas CRC e
-                  CPF/CNPJ. Depois, importe um arquivo CSV contendo os novos dados para enriquecer
-                  sua carteira. O CSV importado deve seguir o padrão:{' '}
-                  <code>CRC, Contato1, Contato2, Contato3...</code>.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                  <Button variant="outline" className="w-full sm:w-auto" onClick={handleExport}>
-                    <Download className="w-4 h-4 mr-2" /> Exportar para Enriquecimento
-                  </Button>
-                  <div className="relative w-full sm:w-auto">
-                    <Button className="w-full bg-primary" disabled={importing}>
-                      <Upload className="w-4 h-4 mr-2" />{' '}
-                      {importing ? 'Importando...' : 'Importar Retorno'}
-                    </Button>
-                    <input
-                      type="file"
-                      accept=".csv"
-                      className="absolute inset-0 opacity-0 cursor-pointer"
-                      onChange={handleImport}
-                      disabled={importing}
-                    />
-                  </div>
-                </div>
-              </div>
+          <TabsContent value="enriquecimento" className="flex-1 flex flex-col min-h-0">
+            <div className="bg-white p-6 rounded-lg border shadow-sm flex-1 flex flex-col min-h-0">
+              <EnriquecimentoManager
+                carteiraId={carteiraId}
+                contribuintes={contribuintes}
+                onLogAdded={loadLogs}
+              />
             </div>
           </TabsContent>
 
