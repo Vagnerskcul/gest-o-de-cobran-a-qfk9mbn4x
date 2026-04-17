@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Upload, Download, Wand2 } from 'lucide-react'
+import { ArrowLeft, Upload, Download, Wand2, Loader2 } from 'lucide-react'
 import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -79,10 +79,13 @@ export default function Higienizacao() {
   }
 
   const loadData = async () => {
-    if (!carteiraId) return
+    if (!carteiraId) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('carteira_debitos')
       .select(`
         Debitos_imoveis (
@@ -94,6 +97,15 @@ export default function Higienizacao() {
         )
       `)
       .eq('carteira_id', carteiraId)
+
+    if (error) {
+      console.error('Erro ao carregar dados:', error)
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível carregar os dados para higienização.',
+        variant: 'destructive',
+      })
+    }
 
     const uniqueMap = new Map()
     data?.forEach((cd: any) => {
@@ -185,10 +197,25 @@ export default function Higienizacao() {
 
   if (loading)
     return (
-      <div className="p-8 text-center text-muted-foreground">
-        Carregando dados para higienização...
+      <div className="flex h-full items-center justify-center text-muted-foreground">
+        <Loader2 className="w-6 h-6 animate-spin mr-2" /> Carregando dados...
       </div>
     )
+
+  if (!carteiraId) {
+    return (
+      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB]">
+        <Wand2 className="w-12 h-12 mb-4 text-slate-300" />
+        <h3 className="text-lg font-medium text-slate-700">Nenhuma Carteira Selecionada</h3>
+        <p className="text-sm text-slate-500 mb-4">
+          Acesse a página de carteiras e selecione uma para higienizar.
+        </p>
+        <Button asChild>
+          <Link to="/wallets">Ir para Carteiras</Link>
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">

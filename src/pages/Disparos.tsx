@@ -21,7 +21,10 @@ export default function Disparos() {
 
   const load = useCallback(
     async (isSilent = false) => {
-      if (!carteiraId) return
+      if (!carteiraId) {
+        setLoading(false)
+        return
+      }
       if (!isSilent) setLoading(true)
       else setIsRefreshing(true)
 
@@ -39,7 +42,7 @@ export default function Disparos() {
 
       const acaoIds = acoes.map((a) => a.id)
 
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('disparos_meta')
         .select(`
         *,
@@ -47,6 +50,10 @@ export default function Disparos() {
       `)
         .in('acao_id', acaoIds)
         .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Erro ao carregar disparos:', error)
+      }
 
       setDisparos(data || [])
       setLoading(false)
@@ -76,8 +83,26 @@ export default function Disparos() {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-muted-foreground flex items-center justify-center gap-2">
-        <Loader2 className="animate-spin w-5 h-5" /> Carregando disparos...
+      <div className="flex h-full items-center justify-center text-muted-foreground">
+        <Loader2 className="animate-spin w-6 h-6 mr-2" /> Carregando disparos...
+      </div>
+    )
+  }
+
+  if (!carteiraId) {
+    return (
+      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB]">
+        <AlertCircle className="w-12 h-12 mb-4 text-slate-300" />
+        <h3 className="text-lg font-medium text-slate-700">Nenhuma Carteira Selecionada</h3>
+        <p className="text-sm text-slate-500 mb-4">
+          Acesse a página de carteiras e selecione uma para acompanhar os disparos.
+        </p>
+        <Link
+          to="/wallets"
+          className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+        >
+          Ir para Carteiras
+        </Link>
       </div>
     )
   }

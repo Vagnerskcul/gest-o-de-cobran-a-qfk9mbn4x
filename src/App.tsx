@@ -9,6 +9,8 @@ import Ingestion from './pages/Ingestion'
 import Disparos from './pages/Disparos'
 import Higienizacao from './pages/Higienizacao'
 import Configuracoes from './pages/Configuracoes'
+import EmailTemplates from './pages/EmailTemplates'
+import WhatsAppTemplates from './pages/WhatsAppTemplates'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
@@ -33,6 +35,8 @@ const AppRoutes = () => {
         <Route path="/disparos" element={<Disparos />} />
         <Route path="/higienizacao" element={<Higienizacao />} />
         <Route path="/configuracoes" element={<Configuracoes />} />
+        <Route path="/templates/email" element={<EmailTemplates />} />
+        <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

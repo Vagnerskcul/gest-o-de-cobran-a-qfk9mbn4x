@@ -128,6 +128,45 @@ export type Database = {
         }
         Relationships: []
       }
+      configuracoes_smtp: {
+        Row: {
+          created_at: string
+          from_email: string
+          from_name: string
+          host: string
+          id: string
+          password: string
+          port: number
+          secure: boolean
+          updated_at: string
+          user_email: string
+        }
+        Insert: {
+          created_at?: string
+          from_email?: string
+          from_name?: string
+          host?: string
+          id?: string
+          password?: string
+          port?: number
+          secure?: boolean
+          updated_at?: string
+          user_email?: string
+        }
+        Update: {
+          created_at?: string
+          from_email?: string
+          from_name?: string
+          host?: string
+          id?: string
+          password?: string
+          port?: number
+          secure?: boolean
+          updated_at?: string
+          user_email?: string
+        }
+        Relationships: []
+      }
       contatos: {
         Row: {
           contribuinte_crc: number
@@ -728,6 +767,17 @@ export const Constants = {
 //   responsavel: text (nullable)
 //   status: text (not null, default: 'Ativa'::text)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: configuracoes_smtp
+//   id: uuid (not null, default: gen_random_uuid())
+//   host: text (not null, default: ''::text)
+//   port: integer (not null, default: 587)
+//   secure: boolean (not null, default: true)
+//   user_email: text (not null, default: ''::text)
+//   password: text (not null, default: ''::text)
+//   from_name: text (not null, default: ''::text)
+//   from_email: text (not null, default: ''::text)
+//   created_at: timestamp with time zone (not null, default: now())
+//   updated_at: timestamp with time zone (not null, default: now())
 // Table: contatos
 //   id: uuid (not null, default: gen_random_uuid())
 //   contribuinte_crc: bigint (not null)
@@ -789,6 +839,8 @@ export const Constants = {
 //   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
 // Table: carteiras
 //   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
+// Table: configuracoes_smtp
+//   PRIMARY KEY configuracoes_smtp_pkey: PRIMARY KEY (id)
 // Table: contatos
 //   FOREIGN KEY contatos_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY contatos_pkey: PRIMARY KEY (id)
@@ -839,6 +891,10 @@ export const Constants = {
 //   Policy "authenticated_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
+// Table: configuracoes_smtp
+//   Policy "authenticated_all_configuracoes_smtp" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 // Table: contatos
 //   Policy "authenticated_all_contatos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
@@ -857,5 +913,7 @@ export const Constants = {
 //     WITH CHECK: true
 
 // --- INDEXES ---
+// Table: configuracoes_smtp
+//   CREATE UNIQUE INDEX single_smtp_config ON public.configuracoes_smtp USING btree ((1))
 // Table: contatos
 //   CREATE INDEX idx_contatos_crc ON public.contatos USING btree (contribuinte_crc)
