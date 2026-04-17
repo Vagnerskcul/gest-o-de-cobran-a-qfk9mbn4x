@@ -3,6 +3,13 @@ import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, PhoneOff, Loader2 } from 'lucide-react'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Table,
   TableBody,
   TableCell,
@@ -18,6 +25,17 @@ export default function Disparos() {
   const [disparos, setDisparos] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
+
+  useEffect(() => {
+    if (!carteiraId) {
+      supabase
+        .from('carteiras')
+        .select('id, nome')
+        .order('created_at', { ascending: false })
+        .then(({ data }) => setCarteirasOpts(data || []))
+    }
+  }, [carteiraId])
 
   const load = useCallback(
     async (isSilent = false) => {
@@ -91,18 +109,27 @@ export default function Disparos() {
 
   if (!carteiraId) {
     return (
-      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB]">
+      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB] p-6">
         <AlertCircle className="w-12 h-12 mb-4 text-slate-300" />
-        <h3 className="text-lg font-medium text-slate-700">Nenhuma Carteira Selecionada</h3>
-        <p className="text-sm text-slate-500 mb-4">
-          Acesse a página de carteiras e selecione uma para acompanhar os disparos.
+        <h3 className="text-lg font-medium text-slate-700 mb-2">Selecione uma Carteira</h3>
+        <p className="text-sm text-slate-500 mb-6 text-center max-w-md">
+          Escolha uma das carteiras disponíveis para acompanhar o histórico e os status dos disparos
+          de mensagens.
         </p>
-        <Link
-          to="/wallets"
-          className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-        >
-          Ir para Carteiras
-        </Link>
+        <div className="w-full max-w-xs">
+          <Select onValueChange={(val) => (window.location.href = `/disparos?carteiraId=${val}`)}>
+            <SelectTrigger>
+              <SelectValue placeholder="Selecionar Carteira..." />
+            </SelectTrigger>
+            <SelectContent>
+              {carteirasOpts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     )
   }

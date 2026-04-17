@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Loader2, Send } from 'lucide-react'
+import { ArrowLeft, Loader2, Send, ListChecks } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -11,23 +11,24 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { DisparoManualModal } from '@/components/DisparoManualModal'
+import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
   const [carteira, setCarteira] = useState<any>(null)
   const [debitos, setDebitos] = useState<any[]>([])
+  const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
 
   const loadData = useCallback(async () => {
     if (!id) return
     setLoading(true)
 
-    // Load wallet info
     const { data: cartData } = await supabase.from('carteiras').select('*').eq('id', id).single()
     setCarteira(cartData)
 
-    // Load debts directly tied to wallet
     const { data: cartDebitos } = await supabase
       .from('carteira_debitos')
       .select(`
@@ -85,6 +86,22 @@ export default function WalletDetails() {
     loadData()
   }, [loadData])
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedDebitos(debitos.map((d) => d.debito_id))
+    } else {
+      setSelectedDebitos([])
+    }
+  }
+
+  const handleSelectOne = (id: number, checked: boolean) => {
+    if (checked) {
+      setSelectedDebitos((prev) => [...prev, id])
+    } else {
+      setSelectedDebitos((prev) => prev.filter((x) => x !== id))
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center bg-[#F9FAFB]">
@@ -107,13 +124,18 @@ export default function WalletDetails() {
             {carteira?.nome || 'Detalhes da Carteira'}
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            Visualize os débitos desta carteira e inicie disparos manuais personalizados.
+            Visualize os débitos desta carteira e inicie disparos em lote ou manuais.
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <DisparoLoteModal
+            carteiraId={id!}
+            selectedIds={selectedDebitos}
+            onSuccess={() => setSelectedDebitos([])}
+          />
           <Link to={`/disparos?carteiraId=${id}`}>
             <Button variant="secondary" className="bg-white">
-              <Send className="w-4 h-4 mr-2" /> Histórico de Disparos
+              <Send className="w-4 h-4 mr-2" /> Histórico
             </Button>
           </Link>
         </div>
@@ -125,24 +147,41 @@ export default function WalletDetails() {
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                 <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={
+                        selectedDebitos.length > 0 && selectedDebitos.length === debitos.length
+                      }
+                      onCheckedChange={(c) => handleSelectAll(!!c)}
+                    />
+                  </TableHead>
                   <TableHead className="w-[100px]">ID Guia</TableHead>
                   <TableHead>Inscrição</TableHead>
                   <TableHead>Contribuinte</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead className="text-right w-[180px]">Ações</TableHead>
+                  <TableHead className="text-right w-[200px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {debitos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
+                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
                       Nenhum débito encontrado nesta carteira.
                     </TableCell>
                   </TableRow>
                 ) : (
                   debitos.map((d) => (
-                    <TableRow key={d.debito_id}>
+                    <TableRow
+                      key={d.debito_id}
+                      className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50/50' : ''}
+                    >
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedDebitos.includes(d.debito_id)}
+                          onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
+                        />
+                      </TableCell>
                       <TableCell className="font-mono text-xs">{d.debito_id}</TableCell>
                       <TableCell className="font-mono text-xs">{d.inscricao}</TableCell>
                       <TableCell
@@ -159,16 +198,30 @@ export default function WalletDetails() {
                         }).format(d.valor)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {d.crc ? (
-                          <DisparoManualModal
-                            debitoId={d.debito_id!}
-                            carteiraId={id!}
-                            contribuinteCrc={d.crc}
-                            contribuinteNome={d.nome}
-                          />
-                        ) : (
-                          <span className="text-xs text-muted-foreground italic">Sem CRC</span>
-                        )}
+                        <div className="flex justify-end gap-2">
+                          <Link to={`/regua?carteiraId=${id}&debitoId=${d.debito_id}`}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 bg-white px-2"
+                              title="Régua de Cobrança"
+                            >
+                              <ListChecks className="w-4 h-4 text-slate-600" />
+                            </Button>
+                          </Link>
+                          {d.crc ? (
+                            <DisparoManualModal
+                              debitoId={d.debito_id!}
+                              carteiraId={id!}
+                              contribuinteCrc={d.crc}
+                              contribuinteNome={d.nome}
+                            />
+                          ) : (
+                            <span className="text-xs text-muted-foreground italic self-center px-2">
+                              Sem CRC
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))

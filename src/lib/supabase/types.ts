@@ -354,6 +354,39 @@ export type Database = {
           },
         ]
       }
+      email_templates: {
+        Row: {
+          assunto: string
+          cabecalho_url: string | null
+          corpo: string
+          created_at: string
+          id: string
+          nome: string
+          rodape_assinatura: string | null
+          tem_anexo: boolean | null
+        }
+        Insert: {
+          assunto: string
+          cabecalho_url?: string | null
+          corpo: string
+          created_at?: string
+          id?: string
+          nome: string
+          rodape_assinatura?: string | null
+          tem_anexo?: boolean | null
+        }
+        Update: {
+          assunto?: string
+          cabecalho_url?: string | null
+          corpo?: string
+          created_at?: string
+          id?: string
+          nome?: string
+          rodape_assinatura?: string | null
+          tem_anexo?: boolean | null
+        }
+        Relationships: []
+      }
       Fisico_outros: {
         Row: {
           Crc: number | null
@@ -529,6 +562,24 @@ export type Database = {
           },
         ]
       }
+      tipos_mensagem: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+        }
+        Relationships: []
+      }
       Tributos: {
         Row: {
           Abreviacao: string | null
@@ -549,6 +600,38 @@ export type Database = {
           IdTributo?: number
         }
         Relationships: []
+      }
+      whatsapp_templates: {
+        Row: {
+          created_at: string
+          id: string
+          nome_meta: string
+          tipo_id: string | null
+          variaveis: Json | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome_meta: string
+          tipo_id?: string | null
+          variaveis?: Json | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome_meta?: string
+          tipo_id?: string | null
+          variaveis?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'whatsapp_templates_tipo_id_fkey'
+            columns: ['tipo_id']
+            isOneToOne: false
+            referencedRelation: 'tipos_mensagem'
+            referencedColumns: ['id']
+          },
+        ]
       }
     }
     Views: {
@@ -795,6 +878,15 @@ export const Constants = {
 //   mensagem_erro: text (nullable)
 //   payload_enviado: jsonb (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: email_templates
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome: text (not null)
+//   assunto: text (not null)
+//   corpo: text (not null)
+//   cabecalho_url: text (nullable)
+//   rodape_assinatura: text (nullable)
+//   tem_anexo: boolean (nullable, default: false)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: logs_higienizacao
 //   id: uuid (not null, default: gen_random_uuid())
 //   contribuinte_crc: bigint (nullable)
@@ -809,6 +901,16 @@ export const Constants = {
 //   user_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
 //   updated_at: timestamp with time zone (not null, default: now())
+// Table: tipos_mensagem
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome: text (not null)
+//   created_at: timestamp with time zone (not null, default: now())
+// Table: whatsapp_templates
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome_meta: text (not null)
+//   variaveis: jsonb (nullable, default: '[]'::jsonb)
+//   tipo_id: uuid (nullable)
+//   created_at: timestamp with time zone (not null, default: now())
 
 // --- CONSTRAINTS ---
 // Table: Contribuintes
@@ -850,6 +952,8 @@ export const Constants = {
 //   FOREIGN KEY disparos_meta_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   FOREIGN KEY disparos_meta_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY disparos_meta_pkey: PRIMARY KEY (id)
+// Table: email_templates
+//   PRIMARY KEY email_templates_pkey: PRIMARY KEY (id)
 // Table: logs_higienizacao
 //   FOREIGN KEY logs_higienizacao_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY logs_higienizacao_pkey: PRIMARY KEY (id)
@@ -858,6 +962,11 @@ export const Constants = {
 //   FOREIGN KEY processos_enriquecimento_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY processos_enriquecimento_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY processos_enriquecimento_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+// Table: tipos_mensagem
+//   PRIMARY KEY tipos_mensagem_pkey: PRIMARY KEY (id)
+// Table: whatsapp_templates
+//   PRIMARY KEY whatsapp_templates_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY whatsapp_templates_tipo_id_fkey: FOREIGN KEY (tipo_id) REFERENCES tipos_mensagem(id) ON DELETE SET NULL
 
 // --- ROW LEVEL SECURITY POLICIES ---
 // Table: Contribuintes
@@ -903,12 +1012,24 @@ export const Constants = {
 //   Policy "authenticated_all_disparos_meta" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
+// Table: email_templates
+//   Policy "authenticated_all_email_templates" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 // Table: logs_higienizacao
 //   Policy "authenticated_all_logs_higienizacao" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 // Table: processos_enriquecimento
 //   Policy "authenticated_all_processos_enriquecimento" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: tipos_mensagem
+//   Policy "authenticated_all_tipos_mensagem" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: whatsapp_templates
+//   Policy "authenticated_all_whatsapp_templates" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 

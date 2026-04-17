@@ -6,6 +6,13 @@ import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Table,
   TableBody,
   TableCell,
@@ -68,6 +75,17 @@ export default function Higienizacao() {
   const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
   const [importing, setImporting] = useState(false)
   const { toast } = useToast()
+  const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
+
+  useEffect(() => {
+    if (!carteiraId) {
+      supabase
+        .from('carteiras')
+        .select('id, nome')
+        .order('created_at', { ascending: false })
+        .then(({ data }) => setCarteirasOpts(data || []))
+    }
+  }, [carteiraId])
 
   const loadLogs = async () => {
     const { data } = await supabase
@@ -204,15 +222,29 @@ export default function Higienizacao() {
 
   if (!carteiraId) {
     return (
-      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB]">
+      <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB] p-6">
         <Wand2 className="w-12 h-12 mb-4 text-slate-300" />
-        <h3 className="text-lg font-medium text-slate-700">Nenhuma Carteira Selecionada</h3>
-        <p className="text-sm text-slate-500 mb-4">
-          Acesse a página de carteiras e selecione uma para higienizar.
+        <h3 className="text-lg font-medium text-slate-700 mb-2">Selecione uma Carteira</h3>
+        <p className="text-sm text-slate-500 mb-6 text-center max-w-md">
+          Escolha uma das carteiras disponíveis para iniciar o processo de higienização e
+          enriquecimento de dados.
         </p>
-        <Button asChild>
-          <Link to="/wallets">Ir para Carteiras</Link>
-        </Button>
+        <div className="w-full max-w-xs">
+          <Select
+            onValueChange={(val) => (window.location.href = `/higienizacao?carteiraId=${val}`)}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Selecionar Carteira..." />
+            </SelectTrigger>
+            <SelectContent>
+              {carteirasOpts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     )
   }
