@@ -527,6 +527,51 @@ export type Database = {
           },
         ]
       }
+      ocorrencias_debito: {
+        Row: {
+          carteira_id: string | null
+          created_at: string
+          debito_id: number
+          descricao: string
+          etapa: string
+          id: string
+          user_id: string | null
+        }
+        Insert: {
+          carteira_id?: string | null
+          created_at?: string
+          debito_id: number
+          descricao: string
+          etapa: string
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          carteira_id?: string | null
+          created_at?: string
+          debito_id?: number
+          descricao?: string
+          etapa?: string
+          id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ocorrencias_debito_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ocorrencias_debito_debito_id_fkey'
+            columns: ['debito_id']
+            isOneToOne: false
+            referencedRelation: 'Debitos_imoveis'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
       processos_enriquecimento: {
         Row: {
           carteira_id: string | null
@@ -894,6 +939,14 @@ export const Constants = {
 //   detalhes: jsonb (nullable)
 //   user_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: ocorrencias_debito
+//   id: uuid (not null, default: gen_random_uuid())
+//   debito_id: bigint (not null)
+//   carteira_id: uuid (nullable)
+//   etapa: text (not null)
+//   descricao: text (not null)
+//   user_id: uuid (nullable)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: processos_enriquecimento
 //   id: uuid (not null, default: gen_random_uuid())
 //   carteira_id: uuid (nullable)
@@ -958,6 +1011,11 @@ export const Constants = {
 //   FOREIGN KEY logs_higienizacao_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY logs_higienizacao_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY logs_higienizacao_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+// Table: ocorrencias_debito
+//   FOREIGN KEY ocorrencias_debito_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
+//   FOREIGN KEY ocorrencias_debito_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   PRIMARY KEY ocorrencias_debito_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY ocorrencias_debito_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 // Table: processos_enriquecimento
 //   FOREIGN KEY processos_enriquecimento_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY processos_enriquecimento_pkey: PRIMARY KEY (id)
@@ -1018,6 +1076,10 @@ export const Constants = {
 //     WITH CHECK: true
 // Table: logs_higienizacao
 //   Policy "authenticated_all_logs_higienizacao" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: ocorrencias_debito
+//   Policy "authenticated_all_ocorrencias_debito" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 // Table: processos_enriquecimento

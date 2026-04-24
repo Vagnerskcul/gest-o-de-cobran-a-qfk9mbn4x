@@ -1,7 +1,16 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, PhoneOff, Loader2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  PhoneOff,
+  Loader2,
+  Layers,
+  RefreshCw,
+} from 'lucide-react'
 import {
   Select,
   SelectContent,
@@ -18,11 +27,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 
 export default function Disparos() {
   const [searchParams] = useSearchParams()
   const carteiraId = searchParams.get('carteiraId')
   const [disparos, setDisparos] = useState<any[]>([])
+  const [acoes, setAcoes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
@@ -46,19 +58,22 @@ export default function Disparos() {
       if (!isSilent) setLoading(true)
       else setIsRefreshing(true)
 
-      const { data: acoes } = await supabase
+      const { data: acoesData } = await supabase
         .from('acoes_carteira')
-        .select('id')
+        .select('*')
         .eq('carteira_id', carteiraId)
+        .order('created_at', { ascending: false })
 
-      if (!acoes || acoes.length === 0) {
+      setAcoes(acoesData || [])
+
+      if (!acoesData || acoesData.length === 0) {
         setDisparos([])
         setLoading(false)
         setIsRefreshing(false)
         return
       }
 
-      const acaoIds = acoes.map((a) => a.id)
+      const acaoIds = acoesData.map((a) => a.id)
 
       const { data, error } = await supabase
         .from('disparos_meta')
@@ -89,6 +104,20 @@ export default function Disparos() {
 
     return () => clearInterval(intervalId)
   }, [load])
+
+  const handleRetomarLote = async (acaoId: string) => {
+    try {
+      toast.loading('Iniciando retomada...', { id: `resume-${acaoId}` })
+      const { error } = await supabase.functions.invoke('typebot-webhook', {
+        body: { retryActionId: acaoId },
+      })
+      if (error) throw error
+      toast.success('Retomada de lote iniciada com sucesso!', { id: `resume-${acaoId}` })
+      load(true)
+    } catch (err: any) {
+      toast.error('Erro ao retomar lote', { id: `resume-${acaoId}`, description: err.message })
+    }
+  }
 
   const stats = {
     total: disparos.length,
@@ -156,7 +185,63 @@ export default function Disparos() {
         </div>
       </div>
 
-      <div className="p-6 w-full flex-1 flex flex-col min-h-0">
+      <div className="p-6 w-full flex-1 flex flex-col min-h-0 overflow-y-auto">
+        {acoes.length > 0 && (
+          <div className="mb-6 shrink-0">
+            <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-slate-500" /> Lotes de Disparo
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {acoes.map((acao) => {
+                const acaoDisparos = disparos.filter((d) => d.acao_id === acao.id)
+                const proc = acaoDisparos.filter((d) => d.status === 'Processando').length
+                const total = acaoDisparos.length
+
+                return (
+                  <div
+                    key={acao.id}
+                    className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col"
+                  >
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <span className="text-xs font-semibold text-primary">{acao.tipo_acao}</span>
+                        <div className="text-xs text-muted-foreground">
+                          {new Date(acao.created_at).toLocaleString('pt-BR')}
+                        </div>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={
+                          acao.status === 'Concluída'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }
+                      >
+                        {acao.status}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-sm mt-auto pt-2">
+                      <span className="text-slate-600 font-medium text-xs">
+                        Progresso: {total - proc} / {total}
+                      </span>
+                      {proc > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 hover:bg-blue-50 hover:text-blue-700"
+                          onClick={() => handleRetomarLote(acao.id)}
+                        >
+                          <RefreshCw className="w-3 h-3" /> Retomar ({proc})
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6 shrink-0">
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-muted-foreground uppercase font-semibold">
@@ -196,8 +281,11 @@ export default function Disparos() {
           </div>
         </div>
 
-        <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
-          <div className="flex-1 overflow-auto">
+        <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2 shrink-0 mt-2">
+          Histórico de Envios
+        </h3>
+        <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden flex flex-col flex-1 min-h-[400px]">
+          <div className="flex-1 overflow-auto relative">
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10">
                 <TableRow>
