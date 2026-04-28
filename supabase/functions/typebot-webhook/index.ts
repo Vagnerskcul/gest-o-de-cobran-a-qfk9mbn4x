@@ -340,6 +340,15 @@ Deno.serve(async (req: Request) => {
           }
           prin = prin || fisicoOutros[0]
           alvos = prin ? [prin] : []
+        } else if (destinatario === 'todos_ativos') {
+          alvos = fisicoOutros.filter((fo: any) => !fo.DtSaida)
+        } else if (destinatario === 'todos_com_saida') {
+          const exercicio = debito.ExercicioLancto
+          alvos = fisicoOutros.filter((fo: any) => {
+            if (!fo.DtSaida) return true
+            if (exercicio && new Date(fo.DtSaida).getFullYear() >= exercicio) return true
+            return false
+          })
         } else {
           alvos = fisicoOutros
         }

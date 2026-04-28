@@ -27,7 +27,9 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email'>('WhatsApp')
-  const [destinatario, setDestinatario] = useState<'principal' | 'todos'>('principal')
+  const [destinatario, setDestinatario] = useState<
+    'principal' | 'todos_ativos' | 'todos_com_saida'
+  >('principal')
   const navigate = useNavigate()
 
   const handleDisparar = async () => {
@@ -81,7 +83,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
           <Layers className="w-4 h-4" /> Disparo em Lote ({selectedIds.length})
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>Disparo em Lote</DialogTitle>
           <DialogDescription>
@@ -108,23 +110,38 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
           <div className="space-y-3">
             <Label>Regra de Destinatários</Label>
             <RadioGroup defaultValue="principal" onValueChange={(v) => setDestinatario(v as any)}>
-              <div className="flex items-center space-x-2 border p-3 rounded-md">
-                <RadioGroupItem value="principal" id="r-principal" />
-                <Label htmlFor="r-principal" className="flex flex-col cursor-pointer">
-                  <span>Apenas Contato Principal</span>
-                  <span className="text-xs text-muted-foreground font-normal">
-                    Envia apenas para o contato marcado como principal do débito.
-                  </span>
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2 border p-3 rounded-md">
-                <RadioGroupItem value="todos" id="r-todos" />
-                <Label htmlFor="r-todos" className="flex flex-col cursor-pointer">
-                  <span>Todos os Contatos</span>
-                  <span className="text-xs text-muted-foreground font-normal">
-                    Envia para todos os contatos vinculados aos contribuintes do débito.
-                  </span>
-                </Label>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem value="principal" id="r-principal" className="mt-1" />
+                  <Label htmlFor="r-principal" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">Apenas Contato Principal</span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Envia apenas para o titular atual principal do débito (ou titular recente do
+                      mesmo exercício).
+                    </span>
+                  </Label>
+                </div>
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem value="todos_ativos" id="r-todos-ativos" className="mt-1" />
+                  <Label htmlFor="r-todos-ativos" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">
+                      Todos os Contribuintes Ativos
+                    </span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Envia para todos os contatos ativos vinculados (sem data de saída registrada).
+                    </span>
+                  </Label>
+                </div>
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem value="todos_com_saida" id="r-todos-com-saida" className="mt-1" />
+                  <Label htmlFor="r-todos-com-saida" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">Ativos + Saídas no Exercício</span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Envia para os ativos e também para aqueles que saíram após o lançamento do
+                      tributo (ex: a partir de 01/01 do ano do débito).
+                    </span>
+                  </Label>
+                </div>
               </div>
             </RadioGroup>
           </div>
