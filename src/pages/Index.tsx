@@ -61,6 +61,8 @@ export default function Index() {
     bairro: '',
     loteamento: '',
     matricula: '',
+    quadra: '',
+    lotes: '',
   })
 
   const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
@@ -69,9 +71,16 @@ export default function Index() {
   const buildQuery = useCallback(
     (isSum = false, allocatedIds: number[] = []) => {
       const isFisicoSearch =
-        ['inscricao', 'endereco', 'cep', 'bairro', 'loteamento', 'matricula'].includes(
-          searchType,
-        ) && !!searchTerm
+        [
+          'inscricao',
+          'endereco',
+          'cep',
+          'bairro',
+          'loteamento',
+          'matricula',
+          'quadra',
+          'lotes',
+        ].includes(searchType) && !!searchTerm
       const isContribuinteSearch = ['nome', 'cgccpf', 'crc'].includes(searchType) && !!searchTerm
       const isTributoSearch = searchType === 'tributo' && !!searchTerm
 
@@ -83,6 +92,8 @@ export default function Index() {
         !!filters.bairro ||
         !!filters.loteamento ||
         !!filters.matricula ||
+        !!filters.quadra ||
+        !!filters.lotes ||
         isFisicoSearch
       const hasContribuinteFilter =
         !!filters.nome || !!filters.cgccpf || !!filters.crc || isContribuinteSearch
@@ -104,9 +115,13 @@ export default function Index() {
             : '')
         : `
         IdGuia, ExercicioLancto, VlrTotalGuia, IdOrigem,
-        ${tributosJoin} ( Abreviacao ),
-        ${fisicosJoin} ( IdFisico, Inscricao,
-          ${fisicoOutrosJoin} ( Crc, EhPrincipal, ${contribuintesJoin} ( CRC, Nome, CgcCpf ) )
+        ${tributosJoin} ( * ),
+        ${fisicosJoin} ( 
+          *,
+          ${fisicoOutrosJoin} ( 
+            *,
+            ${contribuintesJoin} ( * ) 
+          )
         )
       `
 
@@ -122,6 +137,8 @@ export default function Index() {
       if (filters.loteamento)
         query = query.ilike('Fisicos.ImovelLoteamento', `%${filters.loteamento}%`)
       if (filters.matricula) query = query.ilike('Fisicos.Matricula', `%${filters.matricula}%`)
+      if (filters.quadra) query = query.ilike('Fisicos.ImovelQuadra', `%${filters.quadra}%`)
+      if (filters.lotes) query = query.ilike('Fisicos.ImovelLotes', `%${filters.lotes}%`)
       if (filters.nome)
         query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${filters.nome}%`)
       if (filters.cgccpf)
@@ -146,6 +163,8 @@ export default function Index() {
         if (searchType === 'loteamento')
           query = query.ilike('Fisicos.ImovelLoteamento', `%${searchTerm}%`)
         if (searchType === 'matricula') query = query.ilike('Fisicos.Matricula', `%${searchTerm}%`)
+        if (searchType === 'quadra') query = query.ilike('Fisicos.ImovelQuadra', `%${searchTerm}%`)
+        if (searchType === 'lotes') query = query.ilike('Fisicos.ImovelLotes', `%${searchTerm}%`)
         if (searchType === 'tributo') query = query.ilike('Tributos.Abreviacao', `%${searchTerm}%`)
       }
 
@@ -198,26 +217,28 @@ export default function Index() {
   const mappedDebitos = useMemo(() => {
     return debitos.map((d) => {
       const fisicos = Array.isArray(d.Fisicos) ? d.Fisicos[0] : d.Fisicos
-      let principalCrc = null,
-        contribuinte = null
+      let principalCrc = null
+      let contribuinte = null
 
       if (fisicos && fisicos.Fisico_outros) {
-        const foArray = Array.isArray(fisicos.Fisico_outros)
-          ? fisicos.Fisico_outros
-          : [fisicos.Fisico_outros]
+        const foArray = (
+          Array.isArray(fisicos.Fisico_outros) ? fisicos.Fisico_outros : [fisicos.Fisico_outros]
+        ).filter(Boolean)
+
         let prin =
-          foArray.find((f: any) => f.EhPrincipal && f.EhPrincipal.toUpperCase() === 'SIM') ||
-          foArray[0]
+          foArray.find(
+            (f: any) => f.EhPrincipal && String(f.EhPrincipal).toUpperCase() === 'SIM',
+          ) || foArray[0]
+
         if (prin) {
-          principalCrc = prin.Crc || prin.CRC
-          contribuinte = Array.isArray(prin.Contribuintes)
-            ? prin.Contribuintes[0]
-            : prin.Contribuintes
+          principalCrc = prin.Crc ?? prin.CRC ?? null
+          const conts = prin.Contribuintes || prin.contribuintes || null
+          contribuinte = Array.isArray(conts) ? conts[0] : conts
         }
       }
       return {
         IdGuia: d.IdGuia,
-        IdFisico: fisicos?.IdFisico,
+        IdFisico: fisicos?.IdFisico || d.IdOrigem,
         Inscricao: fisicos?.Inscricao,
         Tributo: Array.isArray(d.Tributos) ? d.Tributos[0]?.Abreviacao : d.Tributos?.Abreviacao,
         Exercicio: d.ExercicioLancto,
@@ -279,6 +300,8 @@ export default function Index() {
                 <SelectItem value="bairro">Bairro</SelectItem>
                 <SelectItem value="loteamento">Loteamento</SelectItem>
                 <SelectItem value="matricula">Matrícula</SelectItem>
+                <SelectItem value="quadra">Quadra</SelectItem>
+                <SelectItem value="lotes">Lotes</SelectItem>
               </SelectContent>
             </Select>
             <Input

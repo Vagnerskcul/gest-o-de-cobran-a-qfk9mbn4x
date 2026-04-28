@@ -25,6 +25,8 @@ export interface FiltersState {
   bairro?: string
   loteamento?: string
   matricula?: string
+  quadra?: string
+  lotes?: string
 }
 
 interface Props {
@@ -60,6 +62,8 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
       bairro: '',
       loteamento: '',
       matricula: '',
+      quadra: '',
+      lotes: '',
     }
     setTemp(empty)
     setFilters(empty)
@@ -108,6 +112,18 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
                 placeholder="Matrícula"
                 value={temp.matricula || ''}
                 onChange={(e) => setTemp({ ...temp, matricula: e.target.value })}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Quadra"
+                value={temp.quadra || ''}
+                onChange={(e) => setTemp({ ...temp, quadra: e.target.value })}
+              />
+              <Input
+                placeholder="Lotes"
+                value={temp.lotes || ''}
+                onChange={(e) => setTemp({ ...temp, lotes: e.target.value })}
               />
             </div>
           </div>
