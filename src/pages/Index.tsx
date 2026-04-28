@@ -225,10 +225,29 @@ export default function Index() {
           Array.isArray(fisicos.Fisico_outros) ? fisicos.Fisico_outros : [fisicos.Fisico_outros]
         ).filter(Boolean)
 
-        let prin =
-          foArray.find(
-            (f: any) => f.EhPrincipal && String(f.EhPrincipal).toUpperCase() === 'SIM',
-          ) || foArray[0]
+        const exercicio = d.ExercicioLancto
+        const isPrincipalFlag = (val: any) =>
+          val && ['S', 'SIM'].includes(String(val).toUpperCase().trim())
+
+        let prin = foArray.find((f: any) => isPrincipalFlag(f.EhPrincipal) && !f.DtSaida)
+        if (!prin) prin = foArray.find((f: any) => !f.DtSaida)
+        if (!prin && exercicio) {
+          prin = foArray.find((f: any) => {
+            if (f.DtSaida && isPrincipalFlag(f.EhPrincipal)) {
+              return new Date(f.DtSaida).getFullYear() >= exercicio
+            }
+            return false
+          })
+        }
+        if (!prin && exercicio) {
+          prin = foArray.find((f: any) => {
+            if (f.DtSaida) {
+              return new Date(f.DtSaida).getFullYear() >= exercicio
+            }
+            return false
+          })
+        }
+        prin = prin || foArray[0]
 
         if (prin) {
           principalCrc = prin.Crc ?? prin.CRC ?? null

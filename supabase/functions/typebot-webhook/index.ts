@@ -268,6 +268,7 @@ Deno.serve(async (req: Request) => {
         .from('Debitos_imoveis')
         .select(`
           IdGuia,
+          ExercicioLancto,
           VlrTotalGuia,
           Fisicos (
             Inscricao,
@@ -275,6 +276,7 @@ Deno.serve(async (req: Request) => {
             Fisico_outros (
               Crc,
               EhPrincipal,
+              DtSaida,
               Contribuintes (
                 CRC,
                 Nome,
@@ -314,8 +316,30 @@ Deno.serve(async (req: Request) => {
         if (Array.isArray(destinatario)) {
           alvos = fisicoOutros.filter((fo: any) => destinatario.includes(fo.Crc))
         } else if (destinatario === 'principal') {
-          alvos = fisicoOutros.filter((fo: any) => fo.EhPrincipal === 'SIM')
-          if (alvos.length === 0 && fisicoOutros.length > 0) alvos = [fisicoOutros[0]]
+          const exercicio = debito.ExercicioLancto
+          const isPrincipalFlag = (val: any) =>
+            val && ['S', 'SIM'].includes(String(val).toUpperCase().trim())
+
+          let prin = fisicoOutros.find((fo: any) => isPrincipalFlag(fo.EhPrincipal) && !fo.DtSaida)
+          if (!prin) prin = fisicoOutros.find((fo: any) => !fo.DtSaida)
+          if (!prin && exercicio) {
+            prin = fisicoOutros.find((fo: any) => {
+              if (fo.DtSaida && isPrincipalFlag(fo.EhPrincipal)) {
+                return new Date(fo.DtSaida).getFullYear() >= exercicio
+              }
+              return false
+            })
+          }
+          if (!prin && exercicio) {
+            prin = fisicoOutros.find((fo: any) => {
+              if (fo.DtSaida) {
+                return new Date(fo.DtSaida).getFullYear() >= exercicio
+              }
+              return false
+            })
+          }
+          prin = prin || fisicoOutros[0]
+          alvos = prin ? [prin] : []
         } else {
           alvos = fisicoOutros
         }

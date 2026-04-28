@@ -35,11 +35,13 @@ export default function WalletDetails() {
         debito_id,
         Debitos_imoveis (
           IdGuia,
+          ExercicioLancto,
           VlrTotalGuia,
           Fisicos (
             Inscricao,
             Fisico_outros (
               EhPrincipal,
+              DtSaida,
               Contribuintes (
                 CRC,
                 Nome,
@@ -61,8 +63,32 @@ export default function WalletDetails() {
             ? [fisico?.Fisico_outros]
             : []
 
-        const principal =
-          fisicoOutros.find((fo: any) => fo.EhPrincipal === 'SIM') || fisicoOutros[0]
+        const exercicio = debito?.ExercicioLancto
+        const isPrincipalFlag = (val: any) =>
+          val && ['S', 'SIM'].includes(String(val).toUpperCase().trim())
+
+        let principal = fisicoOutros.find(
+          (fo: any) => isPrincipalFlag(fo.EhPrincipal) && !fo.DtSaida,
+        )
+        if (!principal) principal = fisicoOutros.find((fo: any) => !fo.DtSaida)
+        if (!principal && exercicio) {
+          principal = fisicoOutros.find((fo: any) => {
+            if (fo.DtSaida && isPrincipalFlag(fo.EhPrincipal)) {
+              return new Date(fo.DtSaida).getFullYear() >= exercicio
+            }
+            return false
+          })
+        }
+        if (!principal && exercicio) {
+          principal = fisicoOutros.find((fo: any) => {
+            if (fo.DtSaida) {
+              return new Date(fo.DtSaida).getFullYear() >= exercicio
+            }
+            return false
+          })
+        }
+        principal = principal || fisicoOutros[0]
+
         const contribuinte = Array.isArray(principal?.Contribuintes)
           ? principal?.Contribuintes[0]
           : principal?.Contribuintes
