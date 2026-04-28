@@ -1,6 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import nodemailer from 'nodemailer'
+import nodemailer from 'npm:nodemailer@6.9.13'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -32,6 +32,45 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, supabaseKey)
 
     const processBackground = async (payloads: any[], tipo: string, acaoId: string) => {
+      const { data: acao } = (await supabase
+        .from('acoes_carteira')
+        .select('tipo_acao, template_id')
+        .eq('id', acaoId)
+        .single()) as any
+      const tplId = acao?.template_id
+
+      let templateWpp = null
+      let templateEmail = null
+      let templateSms = null
+
+      if (tipo === 'WhatsApp' && tplId) {
+        const { data } = await supabase
+          .from('whatsapp_templates')
+          .select('*')
+          .eq('id', tplId)
+          .single()
+        templateWpp = data
+      } else if (tipo === 'Email' && tplId) {
+        const { data } = await supabase.from('email_templates').select('*').eq('id', tplId).single()
+        templateEmail = data
+      } else if (tipo === 'SMS' && tplId) {
+        const { data } = await supabase.from('sms_templates').select('*').eq('id', tplId).single()
+        templateSms = data
+      }
+
+      const replaceVars = (text: string, item: any) => {
+        if (!text) return ''
+        const formattedValue = new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }).format(item.valor_a_pagar || 0)
+        return text
+          .replace(/\{\{nome\}\}/g, item.nome || '')
+          .replace(/\{\{cadastro\}\}/g, item.cadastro || '')
+          .replace(/\{\{endereco\}\}/g, item.endereco || '')
+          .replace(/\{\{valor_a_pagar\}\}/g, formattedValue)
+      }
+
       if (tipo === 'WhatsApp') {
         let metaToken = Deno.env.get('META_API_TOKEN')
         if (
@@ -42,6 +81,14 @@ Deno.serve(async (req: Request) => {
           metaToken =
             'EAAcAfo3lycIBQ1FEh8nSqzYxNh2Tlfgl4G3ZB1rlyRpa8CWJoF7EZBV8aV2Amsfo2y7sfWM2qbZA2AZB81neWxWuIOGWiIijhoWl8iJBccBq7YExhTQAVlA1DTNu0MoJZBS583nFwbC0khTDyWg5w3alzQvILNdv8AoTJaCaN1H1bTiFuIbugE8kwc9WoygZDZD'
         }
+
+        const templateName = templateWpp ? templateWpp.nome_meta : 'cobranca_iptu_2025'
+        const variaveis = templateWpp?.variaveis || [
+          'contribuinte',
+          'cadastro',
+          'endereco',
+          'valor_a_pagar',
+        ]
 
         for (const item of payloads) {
           try {
@@ -78,10 +125,18 @@ Deno.serve(async (req: Request) => {
               continue
             }
 
-            const formattedValue = new Intl.NumberFormat('pt-BR', {
-              style: 'currency',
-              currency: 'BRL',
-            }).format(item.valor_a_pagar)
+            const parameters = variaveis.map((v: string) => {
+              let text = ''
+              if (v === 'contribuinte' || v === 'nome') text = item.nome
+              else if (v === 'cadastro') text = item.cadastro
+              else if (v === 'endereco') text = item.endereco
+              else if (v === 'valor_a_pagar')
+                text = new Intl.NumberFormat('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                }).format(item.valor_a_pagar || 0)
+              return { type: 'text', parameter_name: v, text: text || 'N/I' }
+            })
 
             const payload = {
               messaging_product: 'whatsapp',
@@ -89,17 +144,12 @@ Deno.serve(async (req: Request) => {
               to: phoneDigits,
               type: 'template',
               template: {
-                name: 'cobranca_iptu_2025',
+                name: templateName,
                 language: { code: 'pt_BR' },
                 components: [
                   {
                     type: 'body',
-                    parameters: [
-                      { type: 'text', parameter_name: 'contribuinte', text: item.nome },
-                      { type: 'text', parameter_name: 'cadastro', text: item.cadastro },
-                      { type: 'text', parameter_name: 'endereco', text: item.endereco },
-                      { type: 'text', parameter_name: 'valor_a_pagar', text: formattedValue },
-                    ],
+                    parameters: parameters,
                   },
                 ],
               },
@@ -178,15 +228,24 @@ Deno.serve(async (req: Request) => {
             }
 
             if (transporter && smtpConfig) {
-              const formattedValue = new Intl.NumberFormat('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              }).format(item.valor_a_pagar)
-              const mailOptions = {
-                from: `"${smtpConfig.from_name}" <${smtpConfig.from_email}>`,
-                to: item.email,
-                subject: 'Aviso de Cobrança',
-                html: `
+              let htmlCorpo = ''
+              let assunto = 'Aviso de Cobrança'
+
+              if (templateEmail) {
+                assunto = replaceVars(templateEmail.assunto, item)
+                htmlCorpo = `
+                  <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                    ${templateEmail.cabecalho_url ? `<img src="${templateEmail.cabecalho_url}" style="max-width: 100%; display: block; margin-bottom: 20px;" />` : ''}
+                    <div style="color: #333; margin-top: 20px; white-space: pre-wrap; font-size: 14px; line-height: 1.5;">${replaceVars(templateEmail.corpo, item)}</div>
+                    ${templateEmail.rodape_assinatura ? `<div style="margin-top: 30px; font-size: 12px; color: #666; white-space: pre-wrap; border-top: 1px solid #eee; padding-top: 20px;">${replaceVars(templateEmail.rodape_assinatura, item)}</div>` : ''}
+                  </div>
+                `
+              } else {
+                const formattedValue = new Intl.NumberFormat('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                }).format(item.valor_a_pagar || 0)
+                htmlCorpo = `
                   <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
                     <h2 style="color: #333;">Aviso de Cobrança</h2>
                     <p>Olá <strong>${item.nome}</strong>,</p>
@@ -199,7 +258,14 @@ Deno.serve(async (req: Request) => {
                     <p>Por favor, regularize sua situação o mais breve possível para evitar maiores encargos.</p>
                     <p style="color: #666; font-size: 12px; margin-top: 30px;">Esta é uma mensagem automática, por favor não responda.</p>
                   </div>
-                `,
+                `
+              }
+
+              const mailOptions = {
+                from: `"${smtpConfig.from_name}" <${smtpConfig.from_email}>`,
+                to: item.email,
+                subject: assunto,
+                html: htmlCorpo,
               }
 
               await transporter.sendMail(mailOptions)
@@ -251,10 +317,16 @@ Deno.serve(async (req: Request) => {
             const formattedValue = new Intl.NumberFormat('pt-BR', {
               style: 'currency',
               currency: 'BRL',
-            }).format(item.valor_a_pagar)
+            }).format(item.valor_a_pagar || 0)
+            let smsMessage = `Aviso de Cobrança: Débito de ${formattedValue} para o imóvel Inscr. ${item.cadastro}. Regularize sua situação.`
+
+            if (templateSms) {
+              smsMessage = replaceVars(templateSms.texto, item)
+            }
+
             const payload = {
               to: item.telefone,
-              message: `Aviso de Cobrança: Débito de ${formattedValue} para o imóvel Inscr. ${item.cadastro}. Regularize sua situação.`,
+              message: smsMessage,
             }
 
             await supabase

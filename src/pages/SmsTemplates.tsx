@@ -20,7 +20,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog'
-import { ArrowLeft, Plus, MessageSquare, Trash2, Loader2 } from 'lucide-react'
+import { ArrowLeft, Plus, MessageSquare, Trash2, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function SmsTemplates() {
@@ -28,6 +28,7 @@ export default function SmsTemplates() {
   const [loading, setLoading] = useState(true)
   const [openTemplate, setOpenTemplate] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const [formTemplate, setFormTemplate] = useState({ nome: '', texto: '' })
 
@@ -47,21 +48,43 @@ export default function SmsTemplates() {
     loadData()
   }, [])
 
+  const handleNew = () => {
+    setEditingId(null)
+    setFormTemplate({ nome: '', texto: '' })
+    setOpenTemplate(true)
+  }
+
+  const openEdit = (t: any) => {
+    setEditingId(t.id)
+    setFormTemplate({ nome: t.nome, texto: t.texto })
+    setOpenTemplate(true)
+  }
+
   const handleSave = async () => {
     if (!formTemplate.nome || !formTemplate.texto) {
       toast.error('Preencha os campos obrigatórios.')
       return
     }
     setSaving(true)
-    const { error } = await supabase.from('sms_templates').insert(formTemplate)
+
+    let error
+    if (editingId) {
+      const res = await supabase.from('sms_templates').update(formTemplate).eq('id', editingId)
+      error = res.error
+    } else {
+      const res = await supabase.from('sms_templates').insert(formTemplate)
+      error = res.error
+    }
+
     setSaving(false)
 
     if (error) {
       toast.error('Erro ao salvar template.')
     } else {
-      toast.success('Template cadastrado com sucesso!')
+      toast.success(
+        editingId ? 'Template atualizado com sucesso!' : 'Template cadastrado com sucesso!',
+      )
       setOpenTemplate(false)
-      setFormTemplate({ nome: '', texto: '' })
       loadData()
     }
   }
@@ -90,7 +113,7 @@ export default function SmsTemplates() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={() => setOpenTemplate(true)}>
+          <Button onClick={handleNew}>
             <Plus className="w-4 h-4 mr-2" /> Novo Template
           </Button>
         </div>
@@ -131,14 +154,24 @@ export default function SmsTemplates() {
                           </p>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(t.id)}
-                            className="text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEdit(t)}
+                              className="text-primary hover:bg-primary/10"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDelete(t.id)}
+                              className="text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))
@@ -153,9 +186,11 @@ export default function SmsTemplates() {
       <Dialog open={openTemplate} onOpenChange={setOpenTemplate}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Novo Template de SMS</DialogTitle>
+            <DialogTitle>
+              {editingId ? 'Editar Template de SMS' : 'Novo Template de SMS'}
+            </DialogTitle>
             <DialogDescription>
-              Crie um texto curto para disparo via provedor de SMS.
+              Crie ou altere um texto curto para disparo via provedor de SMS.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -172,7 +207,7 @@ export default function SmsTemplates() {
               <Label>Texto da Mensagem</Label>
               <textarea
                 className="flex min-h-[100px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                placeholder="Evite textos muito longos..."
+                placeholder="Evite textos muito longos. Você pode usar {{nome}}, {{cadastro}}, {{valor_a_pagar}}..."
                 value={formTemplate.texto}
                 onChange={(e) => setFormTemplate({ ...formTemplate, texto: e.target.value })}
               />

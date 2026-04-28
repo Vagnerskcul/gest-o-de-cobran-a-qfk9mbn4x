@@ -128,6 +128,33 @@ export type Database = {
         }
         Relationships: []
       }
+      configuracoes_sms: {
+        Row: {
+          created_at: string
+          id: string
+          numero_origem: string
+          provedor: string
+          token: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          numero_origem?: string
+          provedor?: string
+          token?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          numero_origem?: string
+          provedor?: string
+          token?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       configuracoes_smtp: {
         Row: {
           created_at: string
@@ -600,6 +627,27 @@ export type Database = {
           },
         ]
       }
+      sms_templates: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          texto?: string
+        }
+        Relationships: []
+      }
       tipos_mensagem: {
         Row: {
           created_at: string
@@ -644,6 +692,7 @@ export type Database = {
           created_at: string
           id: string
           nome_meta: string
+          texto_completo: string | null
           tipo_id: string | null
           variaveis: Json | null
         }
@@ -651,6 +700,7 @@ export type Database = {
           created_at?: string
           id?: string
           nome_meta: string
+          texto_completo?: string | null
           tipo_id?: string | null
           variaveis?: Json | null
         }
@@ -658,6 +708,7 @@ export type Database = {
           created_at?: string
           id?: string
           nome_meta?: string
+          texto_completo?: string | null
           tipo_id?: string | null
           variaveis?: Json | null
         }
@@ -888,6 +939,13 @@ export const Constants = {
 //   responsavel: text (nullable)
 //   status: text (not null, default: 'Ativa'::text)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: configuracoes_sms
+//   id: uuid (not null, default: gen_random_uuid())
+//   provedor: text (not null, default: ''::text)
+//   token: text (not null, default: ''::text)
+//   numero_origem: text (not null, default: ''::text)
+//   created_at: timestamp with time zone (not null, default: now())
+//   updated_at: timestamp with time zone (not null, default: now())
 // Table: configuracoes_smtp
 //   id: uuid (not null, default: gen_random_uuid())
 //   host: text (not null, default: ''::text)
@@ -947,6 +1005,11 @@ export const Constants = {
 //   user_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
 //   updated_at: timestamp with time zone (not null, default: now())
+// Table: sms_templates
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome: text (not null)
+//   texto: text (not null)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: tipos_mensagem
 //   id: uuid (not null, default: gen_random_uuid())
 //   nome: text (not null)
@@ -957,6 +1020,7 @@ export const Constants = {
 //   variaveis: jsonb (nullable, default: '[]'::jsonb)
 //   tipo_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+//   texto_completo: text (nullable)
 
 // --- CONSTRAINTS ---
 // Table: Contribuintes
@@ -986,6 +1050,8 @@ export const Constants = {
 //   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
 // Table: carteiras
 //   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
+// Table: configuracoes_sms
+//   PRIMARY KEY configuracoes_sms_pkey: PRIMARY KEY (id)
 // Table: configuracoes_smtp
 //   PRIMARY KEY configuracoes_smtp_pkey: PRIMARY KEY (id)
 // Table: contatos
@@ -1012,6 +1078,8 @@ export const Constants = {
 //   FOREIGN KEY processos_enriquecimento_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY processos_enriquecimento_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY processos_enriquecimento_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+// Table: sms_templates
+//   PRIMARY KEY sms_templates_pkey: PRIMARY KEY (id)
 // Table: tipos_mensagem
 //   PRIMARY KEY tipos_mensagem_pkey: PRIMARY KEY (id)
 // Table: whatsapp_templates
@@ -1050,6 +1118,10 @@ export const Constants = {
 //   Policy "authenticated_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
+// Table: configuracoes_sms
+//   Policy "authenticated_all_configuracoes_sms" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 // Table: configuracoes_smtp
 //   Policy "authenticated_all_configuracoes_smtp" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
@@ -1076,6 +1148,10 @@ export const Constants = {
 //     WITH CHECK: true
 // Table: processos_enriquecimento
 //   Policy "authenticated_all_processos_enriquecimento" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: sms_templates
+//   Policy "authenticated_all_sms_templates" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 // Table: tipos_mensagem

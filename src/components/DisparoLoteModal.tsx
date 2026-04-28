@@ -1,17 +1,25 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogTrigger,
-  DialogFooter,
-} from '@/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetTrigger,
+  SheetFooter,
+} from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase/client'
 import { Loader2, Send, MessageSquare, Mail, Layers } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,10 +38,45 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   const [destinatario, setDestinatario] = useState<
     'principal' | 'todos_ativos' | 'todos_com_saida'
   >('principal')
+
+  const [templates, setTemplates] = useState<any[]>([])
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('')
+  const [isScheduled, setIsScheduled] = useState(false)
+  const [scheduledDate, setScheduledDate] = useState('')
+
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (open) {
+      loadTemplates()
+    } else {
+      setSelectedTemplate('')
+      setIsScheduled(false)
+      setScheduledDate('')
+    }
+  }, [open, tipoDisparo])
+
+  const loadTemplates = async () => {
+    let table = ''
+    if (tipoDisparo === 'WhatsApp') table = 'whatsapp_templates'
+    else if (tipoDisparo === 'Email') table = 'email_templates'
+    else if (tipoDisparo === 'SMS') table = 'sms_templates'
+
+    const { data } = await supabase.from(table as any).select('*')
+    setTemplates(data || [])
+    setSelectedTemplate('')
+  }
 
   const handleDisparar = async () => {
     if (selectedIds.length === 0) return
+    if (!selectedTemplate) {
+      toast.error('Selecione um modelo de mensagem.')
+      return
+    }
+    if (isScheduled && !scheduledDate) {
+      toast.error('Informe a data e hora do agendamento.')
+      return
+    }
 
     setSending(true)
     try {
@@ -42,8 +85,10 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
         .insert({
           carteira_id: carteiraId,
           tipo_acao: tipoDisparo,
-          status: 'Em Andamento',
-        })
+          status: isScheduled ? 'Agendada' : 'Em Andamento',
+          data_agendada: isScheduled ? scheduledDate : null,
+          template_id: selectedTemplate,
+        } as any)
         .select()
         .single()
 
@@ -53,19 +98,20 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
       const { error: adError } = await supabase.from('acao_debitos').insert(acaoDebitos)
       if (adError) console.error(adError)
 
-      const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
-        body: {
-          actionId: acao.id,
-          carteiraId,
-          selectedIds,
-          tipoAcao: tipoDisparo,
-          destinatario: destinatario,
-        },
-      })
+      if (!isScheduled) {
+        const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
+          body: {
+            actionId: acao.id,
+            carteiraId,
+            selectedIds,
+            tipoAcao: tipoDisparo,
+            destinatario: destinatario,
+          },
+        })
+        if (funcError) throw funcError
+      }
 
-      if (funcError) throw funcError
-
-      toast.success(`Disparo em lote (${selectedIds.length} débitos) iniciado!`)
+      toast.success(`Disparo em lote agendado com sucesso! (${selectedIds.length} débitos)`)
       setOpen(false)
       if (onSuccess) onSuccess()
       navigate(`/disparos?carteiraId=${carteiraId}`)
@@ -77,22 +123,22 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
         <Button disabled={selectedIds.length === 0} className="gap-2 bg-primary">
           <Layers className="w-4 h-4" /> Disparo em Lote ({selectedIds.length})
         </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>Disparo em Lote</DialogTitle>
-          <DialogDescription>
+      </SheetTrigger>
+      <SheetContent className="sm:max-w-[500px] overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Disparo em Lote</SheetTitle>
+          <SheetDescription>
             Você selecionou <span className="font-bold text-foreground">{selectedIds.length}</span>{' '}
             débitos para envio.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
 
-        <div className="py-4 space-y-6">
+        <div className="py-6 space-y-6">
           <div className="space-y-3">
             <Label>Canal de Envio</Label>
             <Tabs defaultValue="WhatsApp" onValueChange={(v) => setTipoDisparo(v as any)}>
@@ -110,7 +156,28 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
             </Tabs>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3 pt-2">
+            <Label>Modelo de Mensagem</Label>
+            <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione um modelo..." />
+              </SelectTrigger>
+              <SelectContent>
+                {templates.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.nome || t.nome_meta}
+                  </SelectItem>
+                ))}
+                {templates.length === 0 && (
+                  <SelectItem value="none" disabled>
+                    Nenhum modelo cadastrado
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-3 pt-2">
             <Label>Regra de Destinatários</Label>
             <RadioGroup defaultValue="principal" onValueChange={(v) => setDestinatario(v as any)}>
               <div className="flex flex-col gap-2">
@@ -119,8 +186,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
                   <Label htmlFor="r-principal" className="flex flex-col cursor-pointer">
                     <span className="font-medium text-slate-800">Apenas Contato Principal</span>
                     <span className="text-xs text-muted-foreground font-normal mt-0.5">
-                      Envia apenas para o titular atual principal do débito (ou titular recente do
-                      mesmo exercício).
+                      Envia apenas para o titular atual principal do débito.
                     </span>
                   </Label>
                 </div>
@@ -131,7 +197,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
                       Todos os Contribuintes Ativos
                     </span>
                     <span className="text-xs text-muted-foreground font-normal mt-0.5">
-                      Envia para todos os contatos ativos vinculados (sem data de saída registrada).
+                      Envia para todos os contatos ativos vinculados.
                     </span>
                   </Label>
                 </div>
@@ -140,30 +206,64 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
                   <Label htmlFor="r-todos-com-saida" className="flex flex-col cursor-pointer">
                     <span className="font-medium text-slate-800">Ativos + Saídas no Exercício</span>
                     <span className="text-xs text-muted-foreground font-normal mt-0.5">
-                      Envia para os ativos e também para aqueles que saíram após o lançamento do
-                      tributo (ex: a partir de 01/01 do ano do débito).
+                      Envia também para proprietários antigos ligados ao exercício do tributo.
                     </span>
                   </Label>
                 </div>
               </div>
             </RadioGroup>
           </div>
+
+          <div className="space-y-3 pt-4 border-t border-border">
+            <Label>Momento do Envio</Label>
+            <RadioGroup
+              value={isScheduled ? 'agendar' : 'imediato'}
+              onValueChange={(v) => setIsScheduled(v === 'agendar')}
+              className="flex flex-col gap-2"
+            >
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="imediato" id="r-imediato-lote" />
+                <Label htmlFor="r-imediato-lote" className="cursor-pointer">
+                  Enviar Imediatamente
+                </Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="agendar" id="r-agendar-lote" />
+                <Label htmlFor="r-agendar-lote" className="cursor-pointer">
+                  Agendar Envio
+                </Label>
+              </div>
+            </RadioGroup>
+
+            {isScheduled && (
+              <div className="mt-3 space-y-1.5 bg-slate-50 p-3 rounded border border-border">
+                <Label className="text-xs">Data e Hora</Label>
+                <Input
+                  type="datetime-local"
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={sending}>
-            Cancelar
-          </Button>
-          <Button onClick={handleDisparar} disabled={sending}>
-            {sending ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4 mr-2" />
-            )}
-            Confirmar Disparos
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <SheetFooter>
+          <div className="flex justify-end gap-2 w-full pt-4 border-t">
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={sending}>
+              Cancelar
+            </Button>
+            <Button onClick={handleDisparar} disabled={sending || !selectedTemplate}>
+              {sending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4 mr-2" />
+              )}
+              Confirmar Disparos
+            </Button>
+          </div>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

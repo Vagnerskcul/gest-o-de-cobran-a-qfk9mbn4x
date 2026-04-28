@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogTrigger,
-  DialogFooter,
-} from '@/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetTrigger,
+  SheetFooter,
+} from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -135,7 +135,8 @@ export function DisparoManualModal({
           tipo_acao: defaultTab,
           status: isScheduled ? 'Agendada' : 'Em Andamento',
           data_agendada: isScheduled ? scheduledDate : null,
-        })
+          template_id: selectedTemplate,
+        } as any)
         .select()
         .single()
 
@@ -186,22 +187,22 @@ export function DisparoManualModal({
     )
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-[450px]">
-        <DialogHeader>
-          <DialogTitle>Configurar Envio - {defaultTab}</DialogTitle>
-          <DialogDescription>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>{trigger}</SheetTrigger>
+      <SheetContent className="sm:max-w-[450px] overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Configurar Envio - {defaultTab}</SheetTitle>
+          <SheetDescription>
             Contribuinte: <span className="font-semibold text-slate-800">{contribuinteNome}</span>
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
 
         {loading ? (
           <div className="flex justify-center p-8">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="py-4 space-y-5">
+          <div className="py-6 space-y-6">
             <div className="bg-slate-50 border border-border p-3 rounded-lg">
               <div className="flex items-center justify-between mb-2 border-b border-border pb-2">
                 <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
@@ -301,23 +302,25 @@ export function DisparoManualModal({
           </div>
         )}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={sending}>
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleDisparar}
-            disabled={sending || selectedContatos.length === 0 || !selectedTemplate}
-          >
-            {sending ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4 mr-2" />
-            )}
-            {isScheduled ? 'Agendar' : 'Confirmar Disparo'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <SheetFooter>
+          <div className="flex justify-end gap-2 w-full pt-4 border-t">
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={sending}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleDisparar}
+              disabled={sending || selectedContatos.length === 0 || !selectedTemplate}
+            >
+              {sending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4 mr-2" />
+              )}
+              {isScheduled ? 'Agendar' : 'Confirmar Disparo'}
+            </Button>
+          </div>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

@@ -27,7 +27,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ArrowLeft, Plus, MessageCircle, Trash2, Loader2, DownloadCloud, Tags } from 'lucide-react'
+import {
+  ArrowLeft,
+  Plus,
+  MessageCircle,
+  Trash2,
+  Loader2,
+  DownloadCloud,
+  Tags,
+  Pencil,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 
@@ -38,6 +47,7 @@ export default function WhatsAppTemplates() {
   const [openTemplate, setOpenTemplate] = useState(false)
   const [openTipo, setOpenTipo] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const [formTemplate, setFormTemplate] = useState({
     nome_meta: '',
@@ -86,6 +96,23 @@ export default function WhatsAppTemplates() {
     }
   }
 
+  const handleNewTemplate = () => {
+    setEditingId(null)
+    setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '', texto_completo: '' })
+    setOpenTemplate(true)
+  }
+
+  const openEdit = (t: any) => {
+    setEditingId(t.id)
+    setFormTemplate({
+      nome_meta: t.nome_meta,
+      variaveis_str: (t.variaveis || []).join(', '),
+      tipo_id: t.tipo_id || '',
+      texto_completo: t.texto_completo || '',
+    })
+    setOpenTemplate(true)
+  }
+
   const handleSaveTemplate = async () => {
     if (!formTemplate.nome_meta || !formTemplate.tipo_id) {
       toast.error('Preencha os campos obrigatórios.')
@@ -97,20 +124,31 @@ export default function WhatsAppTemplates() {
       .map((v) => v.trim())
       .filter(Boolean)
 
-    const { error } = await supabase.from('whatsapp_templates').insert({
+    const payload = {
       nome_meta: formTemplate.nome_meta,
       tipo_id: formTemplate.tipo_id,
       variaveis,
       texto_completo: formTemplate.texto_completo,
-    })
+    }
+
+    let error
+    if (editingId) {
+      const res = await supabase.from('whatsapp_templates').update(payload).eq('id', editingId)
+      error = res.error
+    } else {
+      const res = await supabase.from('whatsapp_templates').insert(payload)
+      error = res.error
+    }
+
     setSaving(false)
 
     if (error) {
       toast.error('Erro ao salvar template.')
     } else {
-      toast.success('Template importado com sucesso!')
+      toast.success(
+        editingId ? 'Template atualizado com sucesso!' : 'Template importado com sucesso!',
+      )
       setOpenTemplate(false)
-      setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '', texto_completo: '' })
       loadData()
     }
   }
@@ -126,6 +164,7 @@ export default function WhatsAppTemplates() {
     setLoading(true)
     await new Promise((r) => setTimeout(r, 1500))
     toast.success('Templates sincronizados e listados para cadastro.')
+    setEditingId(null)
     setFormTemplate({
       ...formTemplate,
       nome_meta: 'cobranca_iptu_2025',
@@ -161,7 +200,7 @@ export default function WhatsAppTemplates() {
           <Button onClick={handleSimulateSync} variant="secondary">
             <DownloadCloud className="w-4 h-4 mr-2" /> Sincronizar Meta
           </Button>
-          <Button onClick={() => setOpenTemplate(true)}>
+          <Button onClick={handleNewTemplate}>
             <Plus className="w-4 h-4 mr-2" /> Importação Manual
           </Button>
         </div>
@@ -223,14 +262,24 @@ export default function WhatsAppTemplates() {
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDeleteTemplate(t.id)}
-                            className="text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEdit(t)}
+                              className="text-primary hover:bg-primary/10"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDeleteTemplate(t.id)}
+                              className="text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))
@@ -245,10 +294,8 @@ export default function WhatsAppTemplates() {
       <Dialog open={openTemplate} onOpenChange={setOpenTemplate}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Importar Template da Meta</DialogTitle>
-            <DialogDescription>
-              Cadastre o nome exato do template aprovado no WhatsApp Manager.
-            </DialogDescription>
+            <DialogTitle>{editingId ? 'Editar Template' : 'Importar Template da Meta'}</DialogTitle>
+            <DialogDescription>Gerencie o template aprovado no WhatsApp Manager.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="space-y-2">
@@ -319,7 +366,7 @@ export default function WhatsAppTemplates() {
               disabled={saving || !formTemplate.tipo_id || !formTemplate.nome_meta}
             >
               {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Importar Template
+              {editingId ? 'Salvar Alterações' : 'Importar Template'}
             </Button>
           </DialogFooter>
         </DialogContent>

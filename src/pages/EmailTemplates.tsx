@@ -21,7 +21,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { ArrowLeft, Plus, Mail, Trash2, Loader2, Paperclip, Image as ImageIcon } from 'lucide-react'
+import {
+  ArrowLeft,
+  Plus,
+  Mail,
+  Trash2,
+  Loader2,
+  Paperclip,
+  Image as ImageIcon,
+  Pencil,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function EmailTemplates() {
@@ -29,6 +38,7 @@ export default function EmailTemplates() {
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -57,6 +67,32 @@ export default function EmailTemplates() {
     loadTemplates()
   }, [])
 
+  const handleNew = () => {
+    setEditingId(null)
+    setFormData({
+      nome: '',
+      assunto: '',
+      corpo: '',
+      cabecalho_url: '',
+      rodape_assinatura: '',
+      tem_anexo: false,
+    })
+    setOpen(true)
+  }
+
+  const openEdit = (t: any) => {
+    setEditingId(t.id)
+    setFormData({
+      nome: t.nome,
+      assunto: t.assunto,
+      corpo: t.corpo,
+      cabecalho_url: t.cabecalho_url || '',
+      rodape_assinatura: t.rodape_assinatura || '',
+      tem_anexo: t.tem_anexo || false,
+    })
+    setOpen(true)
+  }
+
   const handleSave = async () => {
     if (!formData.nome || !formData.assunto || !formData.corpo) {
       toast.error('Preencha os campos obrigatórios (Nome, Assunto, Corpo).')
@@ -64,18 +100,19 @@ export default function EmailTemplates() {
     }
     setSaving(true)
     try {
-      const { error } = await supabase.from('email_templates').insert(formData)
-      if (error) throw error
-      toast.success('Modelo salvo com sucesso!')
+      if (editingId) {
+        const { error } = await supabase
+          .from('email_templates')
+          .update(formData)
+          .eq('id', editingId)
+        if (error) throw error
+        toast.success('Modelo atualizado com sucesso!')
+      } else {
+        const { error } = await supabase.from('email_templates').insert(formData)
+        if (error) throw error
+        toast.success('Modelo salvo com sucesso!')
+      }
       setOpen(false)
-      setFormData({
-        nome: '',
-        assunto: '',
-        corpo: '',
-        cabecalho_url: '',
-        rodape_assinatura: '',
-        tem_anexo: false,
-      })
       loadTemplates()
     } catch (err: any) {
       toast.error('Erro ao salvar modelo', { description: err.message })
@@ -109,10 +146,10 @@ export default function EmailTemplates() {
             Modelos de E-mail
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            Crie e gerencie os templates de e-mail com assunto, corpo, imagens e assinaturas.
+            Crie e edite os templates de e-mail com assunto, corpo, imagens e assinaturas.
           </p>
         </div>
-        <Button onClick={() => setOpen(true)} className="whitespace-nowrap">
+        <Button onClick={handleNew} className="whitespace-nowrap">
           <Plus className="w-4 h-4 mr-2" /> Novo Modelo
         </Button>
       </div>
@@ -160,14 +197,24 @@ export default function EmailTemplates() {
                           )}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(t.id)}
-                            className="text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEdit(t)}
+                              className="text-primary hover:bg-primary/10"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDelete(t.id)}
+                              className="text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))
@@ -182,7 +229,9 @@ export default function EmailTemplates() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Novo Modelo de E-mail</DialogTitle>
+            <DialogTitle>
+              {editingId ? 'Editar Modelo de E-mail' : 'Novo Modelo de E-mail'}
+            </DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-2 gap-4">
