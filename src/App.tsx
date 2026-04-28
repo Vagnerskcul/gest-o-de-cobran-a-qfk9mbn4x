@@ -11,6 +11,7 @@ import Higienizacao from './pages/Higienizacao'
 import Configuracoes from './pages/Configuracoes'
 import EmailTemplates from './pages/EmailTemplates'
 import WhatsAppTemplates from './pages/WhatsAppTemplates'
+import SmsTemplates from './pages/SmsTemplates'
 import ReguaCobranca from './pages/ReguaCobranca'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
@@ -38,6 +39,7 @@ const AppRoutes = () => {
         <Route path="/configuracoes" element={<Configuracoes />} />
         <Route path="/templates/email" element={<EmailTemplates />} />
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
+        <Route path="/templates/sms" element={<SmsTemplates />} />
         <Route path="/regua" element={<ReguaCobranca />} />
         <Route path="*" element={<NotFound />} />
       </Route>

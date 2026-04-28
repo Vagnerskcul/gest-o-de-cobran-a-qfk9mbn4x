@@ -28,28 +28,63 @@ export default function Configuracoes() {
     from_email: '',
   })
 
+  const [smsData, setSmsData] = useState({
+    provedor: '',
+    token: '',
+    numero_origem: '',
+  })
+
+  const [savingSms, setSavingSms] = useState(false)
+
   useEffect(() => {
     loadConfig()
   }, [])
 
   const loadConfig = async () => {
     try {
-      const { data, error } = await supabase.from('configuracoes_smtp').select('*').maybeSingle()
-      if (data) {
+      const { data: smtp } = await supabase.from('configuracoes_smtp').select('*').maybeSingle()
+      if (smtp) {
         setFormData({
-          host: data.host,
-          port: data.port,
-          secure: data.secure,
-          user_email: data.user_email,
-          password: data.password,
-          from_name: data.from_name,
-          from_email: data.from_email,
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.secure,
+          user_email: smtp.user_email,
+          password: smtp.password,
+          from_name: smtp.from_name,
+          from_email: smtp.from_email,
+        })
+      }
+
+      const { data: sms } = await supabase.from('configuracoes_sms').select('*').maybeSingle()
+      if (sms) {
+        setSmsData({
+          provedor: sms.provedor,
+          token: sms.token,
+          numero_origem: sms.numero_origem,
         })
       }
     } catch (err) {
-      console.error('Error loading SMTP config:', err)
+      console.error('Error loading configs:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleSaveSms = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingSms(true)
+    try {
+      const { data: existing } = await supabase.from('configuracoes_sms').select('id').maybeSingle()
+      if (existing?.id) {
+        await supabase.from('configuracoes_sms').update(smsData).eq('id', existing.id)
+      } else {
+        await supabase.from('configuracoes_sms').insert(smsData)
+      }
+      toast.success('Configurações de SMS salvas!')
+    } catch (err: any) {
+      toast.error('Erro ao salvar SMS', { description: err.message })
+    } finally {
+      setSavingSms(false)
     }
   }
 
@@ -212,7 +247,79 @@ export default function Configuracoes() {
           </Card>
         </form>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+        <form onSubmit={handleSaveSms} className="mt-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-purple-600"
+                >
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                </svg>
+                Servidor de SMS
+              </CardTitle>
+              <CardDescription>
+                Configure o provedor para realizar o disparo de mensagens SMS.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="provedor">Provedor</Label>
+                  <Input
+                    id="provedor"
+                    placeholder="Ex: Twilio, Zenvia"
+                    value={smsData.provedor}
+                    onChange={(e) => setSmsData({ ...smsData, provedor: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="numero_origem">Número de Origem</Label>
+                  <Input
+                    id="numero_origem"
+                    placeholder="+5511999999999"
+                    value={smsData.numero_origem}
+                    onChange={(e) => setSmsData({ ...smsData, numero_origem: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="token">Token / API Key</Label>
+                  <Input
+                    id="token"
+                    type="password"
+                    placeholder="••••••••"
+                    value={smsData.token}
+                    onChange={(e) => setSmsData({ ...smsData, token: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+            </CardContent>
+            <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 p-4">
+              <Button type="submit" disabled={savingSms}>
+                {savingSms ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4 mr-2" />
+                )}
+                Salvar Configurações de SMS
+              </Button>
+            </CardFooter>
+          </Card>
+        </form>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -267,9 +374,37 @@ export default function Configuracoes() {
                 Importe e categorize as mensagens aprovadas na Meta API.
               </CardDescription>
             </CardHeader>
-            <CardFooter>
+            <CardFooter className="mt-auto">
               <Button variant="outline" className="w-full" asChild>
                 <a href="/templates/whatsapp">Configurar WhatsApp</a>
+              </Button>
+            </CardFooter>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-purple-600"
+                >
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                </svg>
+                Modelos de SMS
+              </CardTitle>
+              <CardDescription>Gerencie os textos para disparos curtos de SMS.</CardDescription>
+            </CardHeader>
+            <CardFooter className="mt-auto">
+              <Button variant="outline" className="w-full" asChild>
+                <a href="/templates/sms">Configurar SMS</a>
               </Button>
             </CardFooter>
           </Card>

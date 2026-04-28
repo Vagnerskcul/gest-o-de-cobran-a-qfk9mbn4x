@@ -11,7 +11,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase/client'
 import { Loader2, Send, Phone, Mail, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,7 +31,7 @@ interface DisparoManualModalProps {
   contribuinteCrc: number
   contribuinteNome: string
   trigger?: React.ReactNode
-  defaultTab?: 'WhatsApp' | 'Email' | 'SMS'
+  defaultTab: 'WhatsApp' | 'Email' | 'SMS'
 }
 
 export function DisparoManualModal({
@@ -32,134 +40,125 @@ export function DisparoManualModal({
   contribuinteCrc,
   contribuinteNome,
   trigger,
-  defaultTab = 'WhatsApp',
+  defaultTab,
 }: DisparoManualModalProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
-  const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email' | 'SMS'>(defaultTab)
-  const [telefones, setTelefones] = useState<string[]>([])
-  const [emails, setEmails] = useState<string[]>([])
+
+  const [contatosDisponiveis, setContatosDisponiveis] = useState<string[]>([])
   const [selectedContatos, setSelectedContatos] = useState<string[]>([])
+
+  const [templates, setTemplates] = useState<any[]>([])
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('')
+
+  const [isScheduled, setIsScheduled] = useState(false)
+  const [scheduledDate, setScheduledDate] = useState('')
+
   const navigate = useNavigate()
 
   useEffect(() => {
     if (open) {
-      loadContatos()
-      setTipoDisparo(defaultTab)
+      loadData()
     } else {
       setSelectedContatos([])
+      setSelectedTemplate('')
+      setIsScheduled(false)
+      setScheduledDate('')
     }
   }, [open, contribuinteCrc, defaultTab])
 
-  const loadContatos = async () => {
+  const loadData = async () => {
     setLoading(true)
     try {
-      // Fetch from Contribuintes fallback
       const { data: contribuinte } = await supabase
         .from('Contribuintes')
         .select('Telefones, Email')
         .eq('CRC', contribuinteCrc)
         .single()
-
-      // Fetch from enriched Contatos
       const { data: contatos } = await supabase
         .from('contatos')
         .select('*')
         .eq('contribuinte_crc', contribuinteCrc)
 
-      const tels = new Set<string>()
-      const ems = new Set<string>()
+      const items = new Set<string>()
 
-      // Add enriched contacts
       contatos?.forEach((c) => {
-        if (c.tipo === 'email') ems.add(c.valor)
-        else tels.add(c.valor)
+        if (defaultTab === 'Email' && c.tipo === 'email') items.add(c.valor)
+        else if (defaultTab !== 'Email' && c.tipo !== 'email') items.add(c.valor)
       })
 
-      // Fallback logic
-      if (tels.size === 0 && contribuinte?.Telefones) {
-        contribuinte.Telefones.split(/[,;/]/).forEach((t: string) => {
-          const val = t.trim()
-          if (val) tels.add(val)
-        })
-      }
-      if (ems.size === 0 && contribuinte?.Email) {
-        contribuinte.Email.split(/[,;/]/).forEach((e: string) => {
-          const val = e.trim()
-          if (val) ems.add(val)
-        })
+      if (items.size === 0) {
+        if (defaultTab === 'Email' && contribuinte?.Email) {
+          contribuinte.Email.split(/[,;/]/).forEach((e: string) => items.add(e.trim()))
+        } else if (defaultTab !== 'Email' && contribuinte?.Telefones) {
+          contribuinte.Telefones.split(/[,;/]/).forEach((t: string) => items.add(t.trim()))
+        }
       }
 
-      setTelefones(Array.from(tels))
-      setEmails(Array.from(ems))
+      setContatosDisponiveis(Array.from(items).filter(Boolean))
+
+      let table = ''
+      if (defaultTab === 'WhatsApp') table = 'whatsapp_templates'
+      else if (defaultTab === 'Email') table = 'email_templates'
+      else if (defaultTab === 'SMS') table = 'sms_templates'
+
+      const { data: tpls } = await supabase.from(table as any).select('*')
+      setTemplates(tpls || [])
     } catch (err) {
-      console.error('Error fetching contacts:', err)
-      toast.error('Erro ao carregar contatos.')
+      toast.error('Erro ao carregar dados.')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleSelectContato = (val: string, checked: boolean) => {
-    if (checked) {
-      setSelectedContatos((prev) => [...prev, val])
-    } else {
-      setSelectedContatos((prev) => prev.filter((c) => c !== val))
-    }
-  }
-
-  const handleSelectAll = (list: string[], checked: boolean) => {
-    if (checked) {
-      const newSelected = new Set([...selectedContatos, ...list])
-      setSelectedContatos(Array.from(newSelected))
-    } else {
-      setSelectedContatos((prev) => prev.filter((c) => !list.includes(c)))
-    }
-  }
-
   const handleDisparar = async () => {
     if (selectedContatos.length === 0) {
-      toast.error('Selecione ao menos um contato para o disparo.')
+      toast.error('Selecione ao menos um contato.')
+      return
+    }
+    if (!selectedTemplate) {
+      toast.error('Selecione um modelo de mensagem.')
+      return
+    }
+    if (isScheduled && !scheduledDate) {
+      toast.error('Informe a data e hora do agendamento.')
       return
     }
 
     setSending(true)
     try {
-      // 1. Create Action
       const { data: acao, error: acaoError } = await supabase
         .from('acoes_carteira')
         .insert({
           carteira_id: carteiraId,
-          tipo_acao: tipoDisparo,
-          status: 'Em Andamento',
+          tipo_acao: defaultTab,
+          status: isScheduled ? 'Agendada' : 'Em Andamento',
+          data_agendada: isScheduled ? scheduledDate : null,
         })
         .select()
         .single()
 
       if (acaoError || !acao) throw new Error('Erro ao registrar ação.')
 
-      // 2. Link Debit
-      await supabase.from('acao_debitos').insert({
-        acao_id: acao.id,
-        debito_id: debitoId,
-      })
+      await supabase.from('acao_debitos').insert({ acao_id: acao.id, debito_id: debitoId })
 
-      // 3. Call Webhook Background Process
-      const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
-        body: {
-          actionId: acao.id,
-          carteiraId,
-          selectedIds: [debitoId],
-          tipoAcao: tipoDisparo,
-          destinatario: [contribuinteCrc],
-          contatosSelecionados: selectedContatos,
-        },
-      })
+      if (!isScheduled) {
+        const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
+          body: {
+            actionId: acao.id,
+            carteiraId,
+            selectedIds: [debitoId],
+            tipoAcao: defaultTab,
+            destinatario: [contribuinteCrc],
+            contatosSelecionados: selectedContatos,
+            templateId: selectedTemplate,
+          },
+        })
+        if (funcError) throw funcError
+      }
 
-      if (funcError) throw funcError
-
-      toast.success('Disparo iniciado com sucesso!')
+      toast.success(isScheduled ? 'Disparo agendado com sucesso!' : 'Disparo iniciado com sucesso!')
       setOpen(false)
       navigate(`/disparos?carteiraId=${carteiraId}`)
     } catch (err: any) {
@@ -169,20 +168,29 @@ export function DisparoManualModal({
     }
   }
 
+  const handleSelectAll = (checked: boolean) => {
+    setSelectedContatos(checked ? [...contatosDisponiveis] : [])
+  }
+
+  const toggleContato = (val: string, checked: boolean) => {
+    setSelectedContatos((prev) => (checked ? [...prev, val] : prev.filter((c) => c !== val)))
+  }
+
+  const icon =
+    defaultTab === 'WhatsApp' ? (
+      <MessageSquare className="w-4 h-4" />
+    ) : defaultTab === 'Email' ? (
+      <Mail className="w-4 h-4" />
+    ) : (
+      <Phone className="w-4 h-4" />
+    )
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ? (
-          trigger
-        ) : (
-          <Button variant="outline" size="sm" className="bg-white hover:bg-slate-50 h-8">
-            <Send className="w-3.5 h-3.5 mr-2 text-primary" /> Disparo Manual
-          </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="sm:max-w-[450px]">
         <DialogHeader>
-          <DialogTitle>Disparo Manual de Mensagem</DialogTitle>
+          <DialogTitle>Configurar Envio - {defaultTab}</DialogTitle>
           <DialogDescription>
             Contribuinte: <span className="font-semibold text-slate-800">{contribuinteNome}</span>
           </DialogDescription>
@@ -193,175 +201,120 @@ export function DisparoManualModal({
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="py-4">
-            <Tabs defaultValue="WhatsApp" onValueChange={(v) => setTipoDisparo(v as any)}>
-              <TabsList className="grid w-full grid-cols-3 mb-4">
-                <TabsTrigger value="WhatsApp" className="flex items-center gap-2 text-xs">
-                  <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
-                </TabsTrigger>
-                <TabsTrigger value="Email" className="flex items-center gap-2 text-xs">
-                  <Mail className="w-3.5 h-3.5" /> E-mail
-                </TabsTrigger>
-                <TabsTrigger value="SMS" className="flex items-center gap-2 text-xs">
-                  <MessageSquare className="w-3.5 h-3.5" /> SMS
-                </TabsTrigger>
-              </TabsList>
+          <div className="py-4 space-y-5">
+            <div className="bg-slate-50 border border-border p-3 rounded-lg">
+              <div className="flex items-center justify-between mb-2 border-b border-border pb-2">
+                <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
+                  {icon} Contatos Encontrados
+                </h4>
+                {contatosDisponiveis.length > 0 && (
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="sel-all"
+                      checked={selectedContatos.length === contatosDisponiveis.length}
+                      onCheckedChange={(c) => handleSelectAll(!!c)}
+                    />
+                    <Label htmlFor="sel-all" className="text-xs cursor-pointer">
+                      Todos
+                    </Label>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-2 max-h-[150px] overflow-auto pr-2">
+                {contatosDisponiveis.length === 0 ? (
+                  <p className="text-xs text-muted-foreground italic">
+                    Nenhum contato encontrado para {defaultTab}.
+                  </p>
+                ) : (
+                  contatosDisponiveis.map((c) => (
+                    <div
+                      key={c}
+                      className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
+                    >
+                      <Checkbox
+                        id={`c-${c}`}
+                        checked={selectedContatos.includes(c)}
+                        onCheckedChange={(chk) => toggleContato(c, !!chk)}
+                      />
+                      <Label htmlFor={`c-${c}`} className="text-sm cursor-pointer truncate">
+                        {c}
+                      </Label>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
 
-              <TabsContent value="WhatsApp" className="space-y-4">
-                <div className="bg-slate-50 border border-border p-4 rounded-lg">
-                  <div className="flex items-center justify-between mb-3 border-b border-border pb-2">
-                    <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
-                      <Phone className="w-4 h-4" /> Telefones Encontrados
-                    </h4>
-                    {telefones.length > 0 && (
-                      <div className="flex items-center space-x-2">
-                        <Checkbox
-                          id="select-all-tel"
-                          checked={telefones.every((t) => selectedContatos.includes(t))}
-                          onCheckedChange={(c) => handleSelectAll(telefones, !!c)}
-                        />
-                        <Label htmlFor="select-all-tel" className="text-xs cursor-pointer">
-                          Todos
-                        </Label>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-2.5 max-h-[200px] overflow-auto pr-2">
-                    {telefones.length === 0 ? (
-                      <p className="text-xs text-muted-foreground italic">
-                        Nenhum telefone registrado ou enriquecido para este contribuinte.
-                      </p>
-                    ) : (
-                      telefones.map((tel) => (
-                        <div
-                          key={tel}
-                          className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
-                        >
-                          <Checkbox
-                            id={`tel-${tel}`}
-                            checked={selectedContatos.includes(tel)}
-                            onCheckedChange={(c) => handleSelectContato(tel, !!c)}
-                          />
-                          <Label
-                            htmlFor={`tel-${tel}`}
-                            className="text-sm cursor-pointer font-mono"
-                          >
-                            {tel}
-                          </Label>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </TabsContent>
+            <div className="space-y-2">
+              <Label>Modelo de Mensagem</Label>
+              <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um modelo..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.nome || t.nome_meta}
+                    </SelectItem>
+                  ))}
+                  {templates.length === 0 && (
+                    <SelectItem value="none" disabled>
+                      Nenhum modelo cadastrado
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
 
-              <TabsContent value="Email" className="space-y-4">
-                <div className="bg-slate-50 border border-border p-4 rounded-lg">
-                  <div className="flex items-center justify-between mb-3 border-b border-border pb-2">
-                    <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
-                      <Mail className="w-4 h-4" /> E-mails Encontrados
-                    </h4>
-                    {emails.length > 0 && (
-                      <div className="flex items-center space-x-2">
-                        <Checkbox
-                          id="select-all-email"
-                          checked={emails.every((e) => selectedContatos.includes(e))}
-                          onCheckedChange={(c) => handleSelectAll(emails, !!c)}
-                        />
-                        <Label htmlFor="select-all-email" className="text-xs cursor-pointer">
-                          Todos
-                        </Label>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-2.5 max-h-[200px] overflow-auto pr-2">
-                    {emails.length === 0 ? (
-                      <p className="text-xs text-muted-foreground italic">
-                        Nenhum e-mail registrado ou enriquecido para este contribuinte.
-                      </p>
-                    ) : (
-                      emails.map((em) => (
-                        <div
-                          key={em}
-                          className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
-                        >
-                          <Checkbox
-                            id={`em-${em}`}
-                            checked={selectedContatos.includes(em)}
-                            onCheckedChange={(c) => handleSelectContato(em, !!c)}
-                          />
-                          <Label htmlFor={`em-${em}`} className="text-sm cursor-pointer truncate">
-                            {em}
-                          </Label>
-                        </div>
-                      ))
-                    )}
-                  </div>
+            <div className="space-y-3 pt-4 border-t border-border">
+              <Label>Momento do Envio</Label>
+              <RadioGroup
+                value={isScheduled ? 'agendar' : 'imediato'}
+                onValueChange={(v) => setIsScheduled(v === 'agendar')}
+                className="flex flex-col gap-2"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="imediato" id="r-imediato" />
+                  <Label htmlFor="r-imediato" className="cursor-pointer">
+                    Enviar Imediatamente
+                  </Label>
                 </div>
-              </TabsContent>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="agendar" id="r-agendar" />
+                  <Label htmlFor="r-agendar" className="cursor-pointer">
+                    Agendar Envio
+                  </Label>
+                </div>
+              </RadioGroup>
 
-              <TabsContent value="SMS" className="space-y-4">
-                <div className="bg-slate-50 border border-border p-4 rounded-lg">
-                  <div className="flex items-center justify-between mb-3 border-b border-border pb-2">
-                    <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
-                      <Phone className="w-4 h-4" /> Telefones para SMS
-                    </h4>
-                    {telefones.length > 0 && (
-                      <div className="flex items-center space-x-2">
-                        <Checkbox
-                          id="select-all-sms"
-                          checked={telefones.every((t) => selectedContatos.includes(t))}
-                          onCheckedChange={(c) => handleSelectAll(telefones, !!c)}
-                        />
-                        <Label htmlFor="select-all-sms" className="text-xs cursor-pointer">
-                          Todos
-                        </Label>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-2.5 max-h-[200px] overflow-auto pr-2">
-                    {telefones.length === 0 ? (
-                      <p className="text-xs text-muted-foreground italic">
-                        Nenhum telefone registrado para SMS.
-                      </p>
-                    ) : (
-                      telefones.map((tel) => (
-                        <div
-                          key={`sms-${tel}`}
-                          className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
-                        >
-                          <Checkbox
-                            id={`sms-${tel}`}
-                            checked={selectedContatos.includes(tel)}
-                            onCheckedChange={(c) => handleSelectContato(tel, !!c)}
-                          />
-                          <Label
-                            htmlFor={`sms-${tel}`}
-                            className="text-sm cursor-pointer font-mono"
-                          >
-                            {tel}
-                          </Label>
-                        </div>
-                      ))
-                    )}
-                  </div>
+              {isScheduled && (
+                <div className="mt-3 space-y-1.5 bg-slate-50 p-3 rounded border border-border">
+                  <Label className="text-xs">Data e Hora</Label>
+                  <Input
+                    type="datetime-local"
+                    value={scheduledDate}
+                    onChange={(e) => setScheduledDate(e.target.value)}
+                  />
                 </div>
-              </TabsContent>
-            </Tabs>
+              )}
+            </div>
           </div>
         )}
 
-        <DialogFooter className="border-t border-border pt-4">
+        <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={sending}>
             Cancelar
           </Button>
-          <Button onClick={handleDisparar} disabled={sending || selectedContatos.length === 0}>
+          <Button
+            onClick={handleDisparar}
+            disabled={sending || selectedContatos.length === 0 || !selectedTemplate}
+          >
             {sending ? (
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
             ) : (
               <Send className="w-4 h-4 mr-2" />
             )}
-            Confirmar Disparo
+            {isScheduled ? 'Agendar' : 'Confirmar Disparo'}
           </Button>
         </DialogFooter>
       </DialogContent>

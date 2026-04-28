@@ -43,6 +43,7 @@ export default function WhatsAppTemplates() {
     nome_meta: '',
     variaveis_str: '',
     tipo_id: '',
+    texto_completo: '',
   })
 
   const [formTipo, setFormTipo] = useState({ nome: '' })
@@ -100,6 +101,7 @@ export default function WhatsAppTemplates() {
       nome_meta: formTemplate.nome_meta,
       tipo_id: formTemplate.tipo_id,
       variaveis,
+      texto_completo: formTemplate.texto_completo,
     })
     setSaving(false)
 
@@ -108,7 +110,7 @@ export default function WhatsAppTemplates() {
     } else {
       toast.success('Template importado com sucesso!')
       setOpenTemplate(false)
-      setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '' })
+      setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '', texto_completo: '' })
       loadData()
     }
   }
@@ -128,6 +130,8 @@ export default function WhatsAppTemplates() {
       ...formTemplate,
       nome_meta: 'cobranca_iptu_2025',
       variaveis_str: 'contribuinte, cadastro, endereco, valor_a_pagar',
+      texto_completo:
+        'Olá {{contribuinte}}, identificamos um débito de {{valor_a_pagar}} para o imóvel {{cadastro}} localizado em {{endereco}}.',
     })
     setOpenTemplate(true)
     setLoading(false)
@@ -175,8 +179,8 @@ export default function WhatsAppTemplates() {
                 <TableHeader className="bg-slate-50 sticky top-0 z-10">
                   <TableRow>
                     <TableHead>Nome do Template (Meta)</TableHead>
-                    <TableHead>Tipo de Carteira / Finalidade</TableHead>
-                    <TableHead>Variáveis Detectadas</TableHead>
+                    <TableHead>Tipo / Finalidade</TableHead>
+                    <TableHead>Texto Completo (Exemplo)</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -198,19 +202,24 @@ export default function WhatsAppTemplates() {
                             {t.tipos_mensagem?.nome || 'Sem Categoria'}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          <div className="flex gap-1 flex-wrap">
-                            {(t.variaveis || []).map((v: string, i: number) => (
-                              <span
-                                key={i}
-                                className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100"
-                              >
-                                {`{{${v}}}`}
-                              </span>
-                            ))}
-                            {(!t.variaveis || t.variaveis.length === 0) && (
-                              <span className="text-xs text-muted-foreground">Nenhuma</span>
-                            )}
+                        <TableCell className="max-w-[300px]">
+                          <div className="flex flex-col gap-1.5">
+                            <p
+                              className="text-xs text-muted-foreground truncate"
+                              title={t.texto_completo}
+                            >
+                              {t.texto_completo || 'N/I'}
+                            </p>
+                            <div className="flex gap-1 flex-wrap">
+                              {(t.variaveis || []).map((v: string, i: number) => (
+                                <span
+                                  key={i}
+                                  className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100"
+                                >
+                                  {`{{${v}}}`}
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -263,6 +272,18 @@ export default function WhatsAppTemplates() {
               <p className="text-xs text-muted-foreground">
                 Variáveis que o sistema deve injetar no envio deste template.
               </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Texto Completo (Exemplos nas Variáveis)</Label>
+              <textarea
+                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                placeholder="Olá {{contribuinte}}, seu boleto de {{valor_a_pagar}}..."
+                value={formTemplate.texto_completo}
+                onChange={(e) =>
+                  setFormTemplate({ ...formTemplate, texto_completo: e.target.value })
+                }
+              />
             </div>
 
             <div className="space-y-2">
