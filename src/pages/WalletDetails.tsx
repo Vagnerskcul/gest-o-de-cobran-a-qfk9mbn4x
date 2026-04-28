@@ -14,6 +14,9 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DisparoManualModal } from '@/components/DisparoManualModal'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
+import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
+import { Eye } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
@@ -21,6 +24,7 @@ export default function WalletDetails() {
   const [debitos, setDebitos] = useState<any[]>([])
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
+  const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
 
   const loadData = useCallback(async () => {
     if (!id) return
@@ -136,8 +140,19 @@ export default function WalletDetails() {
     )
   }
 
+  const formatCurrency = (val: number) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
+
+  const stats = {
+    total: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
+    emAberto: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
+    pagos: { qtd: 0, valor: 0 },
+    parcelados: { qtd: 0, valor: 0 },
+    baixados: { qtd: 0, valor: 0 },
+  }
+
   return (
-    <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
+    <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-y-auto">
       <div className="bg-white border-b border-border p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <Link
@@ -167,8 +182,64 @@ export default function WalletDetails() {
         </div>
       </div>
 
-      <div className="p-6 flex-1 flex flex-col min-h-0 w-full overflow-hidden">
-        <div className="bg-white border border-border rounded-lg shadow-sm flex-1 flex flex-col min-h-0">
+      <div className="p-6 flex-1 flex flex-col min-h-0 w-full">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 shrink-0">
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-muted-foreground uppercase">
+                Total da Carteira
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">{stats.total.qtd}</div>
+              <p className="text-xs text-muted-foreground">{formatCurrency(stats.total.valor)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-blue-600 uppercase">Em Aberto</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">{stats.emAberto.qtd}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(stats.emAberto.valor)}
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-emerald-600 uppercase">Pagos</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">{stats.pagos.qtd}</div>
+              <p className="text-xs text-muted-foreground">{formatCurrency(stats.pagos.valor)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-amber-600 uppercase">Parcelados</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">{stats.parcelados.qtd}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(stats.parcelados.valor)}
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-slate-500 uppercase">Baixados</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">{stats.baixados.qtd}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(stats.baixados.valor)}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="bg-white border border-border rounded-lg shadow-sm flex-1 flex flex-col min-h-0 min-h-[400px]">
           <div className="flex-1 overflow-auto">
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
@@ -225,28 +296,14 @@ export default function WalletDetails() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
-                          <Link to={`/regua?carteiraId=${id}&debitoId=${d.debito_id}`}>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 bg-white px-2"
-                              title="Régua de Cobrança"
-                            >
-                              <ListChecks className="w-4 h-4 text-slate-600" />
-                            </Button>
-                          </Link>
-                          {d.crc ? (
-                            <DisparoManualModal
-                              debitoId={d.debito_id!}
-                              carteiraId={id!}
-                              contribuinteCrc={d.crc}
-                              contribuinteNome={d.nome}
-                            />
-                          ) : (
-                            <span className="text-xs text-muted-foreground italic self-center px-2">
-                              Sem CRC
-                            </span>
-                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 bg-white"
+                            onClick={() => setSelectedDebitId(d.debito_id)}
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -257,6 +314,13 @@ export default function WalletDetails() {
           </div>
         </div>
       </div>
+
+      <DebitDetailsSheet
+        debitoId={selectedDebitId}
+        carteiraId={id!}
+        open={!!selectedDebitId}
+        onOpenChange={(o) => !o && setSelectedDebitId(null)}
+      />
     </div>
   )
 }

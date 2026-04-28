@@ -1,5 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import nodemailer from 'nodemailer'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -148,6 +149,21 @@ Deno.serve(async (req: Request) => {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
       } else if (tipo === 'Email') {
+        const { data: smtpConfig } = await supabase.from('configuracoes_smtp').select('*').single()
+
+        let transporter: any = null
+        if (smtpConfig && smtpConfig.host) {
+          transporter = nodemailer.createTransport({
+            host: smtpConfig.host,
+            port: smtpConfig.port,
+            secure: smtpConfig.secure,
+            auth: {
+              user: smtpConfig.user_email,
+              pass: smtpConfig.password,
+            },
+          })
+        }
+
         for (const item of payloads) {
           try {
             if (!item.email || String(item.email).trim() === '') {
@@ -161,12 +177,92 @@ Deno.serve(async (req: Request) => {
               continue
             }
 
+            if (transporter && smtpConfig) {
+              const formattedValue = new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              }).format(item.valor_a_pagar)
+              const mailOptions = {
+                from: `"${smtpConfig.from_name}" <${smtpConfig.from_email}>`,
+                to: item.email,
+                subject: 'Aviso de Cobrança',
+                html: `
+                  <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                    <h2 style="color: #333;">Aviso de Cobrança</h2>
+                    <p>Olá <strong>${item.nome}</strong>,</p>
+                    <p>Identificamos um débito em aberto referente ao seu imóvel.</p>
+                    <div style="background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin: 20px 0;">
+                      <p style="margin: 5px 0;"><strong>Inscrição:</strong> ${item.cadastro}</p>
+                      <p style="margin: 5px 0;"><strong>Endereço:</strong> ${item.endereco}</p>
+                      <p style="margin: 5px 0;"><strong>Valor em Aberto:</strong> <span style="color: #e53e3e; font-weight: bold;">${formattedValue}</span></p>
+                    </div>
+                    <p>Por favor, regularize sua situação o mais breve possível para evitar maiores encargos.</p>
+                    <p style="color: #666; font-size: 12px; margin-top: 30px;">Esta é uma mensagem automática, por favor não responda.</p>
+                  </div>
+                `,
+              }
+
+              await transporter.sendMail(mailOptions)
+
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Entregue',
+                  mensagem_erro: null,
+                  payload_enviado: mailOptions,
+                })
+                .eq('id', item.id)
+            } else {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Erro',
+                  mensagem_erro: 'Configuração SMTP não encontrada',
+                  payload_enviado: { to: item.email, subject: 'Aviso de Cobrança' },
+                })
+                .eq('id', item.id)
+            }
+          } catch (err: any) {
+            await supabase
+              .from('disparos_meta')
+              .update({
+                status: 'Erro',
+                mensagem_erro: err.message,
+                payload_enviado: { error: err.message, stack: err.stack },
+              })
+              .eq('id', item.id)
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+      } else if (tipo === 'SMS') {
+        for (const item of payloads) {
+          try {
+            if (!item.telefone || String(item.telefone).trim() === '') {
+              await supabase
+                .from('disparos_meta')
+                .update({
+                  status: 'Sem_Telefone',
+                  mensagem_erro: 'Contribuinte sem telefone cadastrado',
+                })
+                .eq('id', item.id)
+              continue
+            }
+
+            const formattedValue = new Intl.NumberFormat('pt-BR', {
+              style: 'currency',
+              currency: 'BRL',
+            }).format(item.valor_a_pagar)
+            const payload = {
+              to: item.telefone,
+              message: `Aviso de Cobrança: Débito de ${formattedValue} para o imóvel Inscr. ${item.cadastro}. Regularize sua situação.`,
+            }
+
             await supabase
               .from('disparos_meta')
               .update({
                 status: 'Entregue',
-                mensagem_erro: 'Email agendado via SMTP (Processo mockado com sucesso)',
-                payload_enviado: { to: item.email, subject: 'Aviso de Cobrança' },
+                mensagem_erro: 'SMS processado com sucesso (Integração Simulada)',
+                payload_enviado: payload,
               })
               .eq('id', item.id)
           } catch (err: any) {
@@ -223,7 +319,7 @@ Deno.serve(async (req: Request) => {
         return {
           id: d.id,
           debito_id: d.debito_id,
-          telefone: tipo === 'WhatsApp' ? d.telefone_destino : undefined,
+          telefone: tipo === 'WhatsApp' || tipo === 'SMS' ? d.telefone_destino : undefined,
           email: tipo === 'Email' ? d.telefone_destino : undefined,
           nome: d.Contribuintes?.Nome || 'Contribuinte',
           cadastro: fisico?.Inscricao || 'N/I',
@@ -263,7 +359,7 @@ Deno.serve(async (req: Request) => {
 
     let messagesCount = 0
 
-    if (tipoAcao === 'WhatsApp' || tipoAcao === 'Email') {
+    if (tipoAcao === 'WhatsApp' || tipoAcao === 'Email' || tipoAcao === 'SMS') {
       const { data: debitosData, error: debitosError } = await supabase
         .from('Debitos_imoveis')
         .select(`
@@ -370,7 +466,6 @@ Deno.serve(async (req: Request) => {
               ? [contribuinte.contatos]
               : []
 
-          // 1. Fetch from Enriched Contatos Table
           if (contatosArray.length > 0) {
             telefonesParaEnviar = contatosArray
               .filter((c: any) => c.tipo !== 'email')
@@ -380,7 +475,6 @@ Deno.serve(async (req: Request) => {
               .map((c: any) => c.valor)
           }
 
-          // 2. Fallback to Contribuintes Table if no specific enriched contact is found
           if (telefonesParaEnviar.length === 0 && contribuinte.Telefones) {
             telefonesParaEnviar.push(
               ...contribuinte.Telefones.split(/[,;/]/)
@@ -396,7 +490,6 @@ Deno.serve(async (req: Request) => {
             )
           }
 
-          // 3. Filter by Manual Selection (if provided from Disparo Manual)
           if (
             contatosSelecionados &&
             Array.isArray(contatosSelecionados) &&
@@ -408,7 +501,7 @@ Deno.serve(async (req: Request) => {
             emailsParaEnviar = emailsParaEnviar.filter((e) => contatosSelecionados.includes(e))
           }
 
-          if (tipoAcao === 'WhatsApp') {
+          if (tipoAcao === 'WhatsApp' || tipoAcao === 'SMS') {
             for (const telefone of telefonesParaEnviar) {
               const uuid = crypto.randomUUID()
               disparosInitial.push({
@@ -440,7 +533,7 @@ Deno.serve(async (req: Request) => {
                 acao_id: actionId,
                 debito_id: debito.IdGuia,
                 contribuinte_crc: contribuinte.CRC,
-                telefone_destino: email, // Armazenando email na coluna para rastreio
+                telefone_destino: email,
                 status: 'Processando',
                 mensagem_erro: null,
                 payload_enviado: null,

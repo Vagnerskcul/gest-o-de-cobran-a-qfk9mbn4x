@@ -26,7 +26,7 @@ interface DisparoLoteModalProps {
 export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: DisparoLoteModalProps) {
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
-  const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email'>('WhatsApp')
+  const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email' | 'SMS'>('WhatsApp')
   const [destinatario, setDestinatario] = useState<
     'principal' | 'todos_ativos' | 'todos_com_saida'
   >('principal')
@@ -96,12 +96,15 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
           <div className="space-y-3">
             <Label>Canal de Envio</Label>
             <Tabs defaultValue="WhatsApp" onValueChange={(v) => setTipoDisparo(v as any)}>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="WhatsApp" className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4" /> WhatsApp
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="WhatsApp" className="flex items-center gap-2 text-xs">
+                  <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
                 </TabsTrigger>
-                <TabsTrigger value="Email" className="flex items-center gap-2">
-                  <Mail className="w-4 h-4" /> E-mail
+                <TabsTrigger value="Email" className="flex items-center gap-2 text-xs">
+                  <Mail className="w-3.5 h-3.5" /> E-mail
+                </TabsTrigger>
+                <TabsTrigger value="SMS" className="flex items-center gap-2 text-xs">
+                  <MessageSquare className="w-3.5 h-3.5" /> SMS
                 </TabsTrigger>
               </TabsList>
             </Tabs>

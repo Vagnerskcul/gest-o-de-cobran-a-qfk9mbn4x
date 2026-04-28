@@ -29,6 +29,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Eye } from 'lucide-react'
 
 export default function Disparos() {
   const [searchParams] = useSearchParams()
@@ -38,6 +40,7 @@ export default function Disparos() {
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
+  const [payloadView, setPayloadView] = useState<any>(null)
 
   useEffect(() => {
     if (!carteiraId) {
@@ -295,6 +298,7 @@ export default function Disparos() {
                   <TableHead>Telefone Destino</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Detalhes</TableHead>
+                  <TableHead className="w-[100px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -349,6 +353,16 @@ export default function Disparos() {
                       >
                         {d.mensagem_erro || 'Sucesso'}
                       </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPayloadView(d)}
+                          title="Exibir Mensagem"
+                        >
+                          <Eye className="w-4 h-4 text-primary" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -357,6 +371,44 @@ export default function Disparos() {
           </div>
         </div>
       </div>
+
+      <Dialog open={!!payloadView} onOpenChange={(o) => !o && setPayloadView(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Mensagem Enviada</DialogTitle>
+          </DialogHeader>
+          <div className="bg-slate-50 p-4 rounded-md border border-border overflow-auto max-h-[500px]">
+            <h4 className="text-sm font-semibold mb-2">Dados do Disparo</h4>
+            <div className="grid grid-cols-2 gap-2 text-xs mb-4">
+              <div>
+                <span className="font-semibold">ID:</span> {payloadView?.id}
+              </div>
+              <div>
+                <span className="font-semibold">Status:</span> {payloadView?.status}
+              </div>
+              <div>
+                <span className="font-semibold">Destino:</span> {payloadView?.telefone_destino}
+              </div>
+              <div>
+                <span className="font-semibold">Data:</span>{' '}
+                {payloadView && new Date(payloadView.created_at).toLocaleString('pt-BR')}
+              </div>
+            </div>
+            <h4 className="text-sm font-semibold mb-2 border-t pt-2 border-border">
+              Payload / Conteúdo
+            </h4>
+            {payloadView?.payload_enviado ? (
+              <pre className="text-xs font-mono whitespace-pre-wrap">
+                {JSON.stringify(payloadView.payload_enviado, null, 2)}
+              </pre>
+            ) : (
+              <p className="text-xs text-muted-foreground italic">
+                Nenhum payload registrado para este disparo.
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

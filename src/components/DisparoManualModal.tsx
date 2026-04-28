@@ -22,6 +22,8 @@ interface DisparoManualModalProps {
   carteiraId: string
   contribuinteCrc: number
   contribuinteNome: string
+  trigger?: React.ReactNode
+  defaultTab?: 'WhatsApp' | 'Email' | 'SMS'
 }
 
 export function DisparoManualModal({
@@ -29,11 +31,13 @@ export function DisparoManualModal({
   carteiraId,
   contribuinteCrc,
   contribuinteNome,
+  trigger,
+  defaultTab = 'WhatsApp',
 }: DisparoManualModalProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
-  const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email'>('WhatsApp')
+  const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email' | 'SMS'>(defaultTab)
   const [telefones, setTelefones] = useState<string[]>([])
   const [emails, setEmails] = useState<string[]>([])
   const [selectedContatos, setSelectedContatos] = useState<string[]>([])
@@ -42,10 +46,11 @@ export function DisparoManualModal({
   useEffect(() => {
     if (open) {
       loadContatos()
+      setTipoDisparo(defaultTab)
     } else {
       setSelectedContatos([])
     }
-  }, [open, contribuinteCrc])
+  }, [open, contribuinteCrc, defaultTab])
 
   const loadContatos = async () => {
     setLoading(true)
@@ -167,9 +172,13 @@ export function DisparoManualModal({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="bg-white hover:bg-slate-50 h-8">
-          <Send className="w-3.5 h-3.5 mr-2 text-primary" /> Disparo Manual
-        </Button>
+        {trigger ? (
+          trigger
+        ) : (
+          <Button variant="outline" size="sm" className="bg-white hover:bg-slate-50 h-8">
+            <Send className="w-3.5 h-3.5 mr-2 text-primary" /> Disparo Manual
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
@@ -186,12 +195,15 @@ export function DisparoManualModal({
         ) : (
           <div className="py-4">
             <Tabs defaultValue="WhatsApp" onValueChange={(v) => setTipoDisparo(v as any)}>
-              <TabsList className="grid w-full grid-cols-2 mb-4">
-                <TabsTrigger value="WhatsApp" className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4" /> WhatsApp
+              <TabsList className="grid w-full grid-cols-3 mb-4">
+                <TabsTrigger value="WhatsApp" className="flex items-center gap-2 text-xs">
+                  <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
                 </TabsTrigger>
-                <TabsTrigger value="Email" className="flex items-center gap-2">
-                  <Mail className="w-4 h-4" /> E-mail
+                <TabsTrigger value="Email" className="flex items-center gap-2 text-xs">
+                  <Mail className="w-3.5 h-3.5" /> E-mail
+                </TabsTrigger>
+                <TabsTrigger value="SMS" className="flex items-center gap-2 text-xs">
+                  <MessageSquare className="w-3.5 h-3.5" /> SMS
                 </TabsTrigger>
               </TabsList>
 
@@ -280,6 +292,54 @@ export function DisparoManualModal({
                           />
                           <Label htmlFor={`em-${em}`} className="text-sm cursor-pointer truncate">
                             {em}
+                          </Label>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="SMS" className="space-y-4">
+                <div className="bg-slate-50 border border-border p-4 rounded-lg">
+                  <div className="flex items-center justify-between mb-3 border-b border-border pb-2">
+                    <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
+                      <Phone className="w-4 h-4" /> Telefones para SMS
+                    </h4>
+                    {telefones.length > 0 && (
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="select-all-sms"
+                          checked={telefones.every((t) => selectedContatos.includes(t))}
+                          onCheckedChange={(c) => handleSelectAll(telefones, !!c)}
+                        />
+                        <Label htmlFor="select-all-sms" className="text-xs cursor-pointer">
+                          Todos
+                        </Label>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-2.5 max-h-[200px] overflow-auto pr-2">
+                    {telefones.length === 0 ? (
+                      <p className="text-xs text-muted-foreground italic">
+                        Nenhum telefone registrado para SMS.
+                      </p>
+                    ) : (
+                      telefones.map((tel) => (
+                        <div
+                          key={`sms-${tel}`}
+                          className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
+                        >
+                          <Checkbox
+                            id={`sms-${tel}`}
+                            checked={selectedContatos.includes(tel)}
+                            onCheckedChange={(c) => handleSelectContato(tel, !!c)}
+                          />
+                          <Label
+                            htmlFor={`sms-${tel}`}
+                            className="text-sm cursor-pointer font-mono"
+                          >
+                            {tel}
                           </Label>
                         </div>
                       ))
