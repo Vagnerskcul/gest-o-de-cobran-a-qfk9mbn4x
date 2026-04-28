@@ -56,6 +56,11 @@ export default function Index() {
     exercicio: '',
     vlrMin: '',
     vlrMax: '',
+    endereco: '',
+    cep: '',
+    bairro: '',
+    loteamento: '',
+    matricula: '',
   })
 
   const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
@@ -63,12 +68,22 @@ export default function Index() {
 
   const buildQuery = useCallback(
     (isSum = false, allocatedIds: number[] = []) => {
-      const isFisicoSearch = searchType === 'inscricao' && !!searchTerm
+      const isFisicoSearch =
+        ['inscricao', 'endereco', 'cep', 'bairro', 'loteamento', 'matricula'].includes(
+          searchType,
+        ) && !!searchTerm
       const isContribuinteSearch = ['nome', 'cgccpf', 'crc'].includes(searchType) && !!searchTerm
       const isTributoSearch = searchType === 'tributo' && !!searchTerm
 
       const hasTributoFilter = !!filters.tributo || isTributoSearch
-      const hasFisicoFilter = !!filters.inscricao || isFisicoSearch
+      const hasFisicoFilter =
+        !!filters.inscricao ||
+        !!filters.endereco ||
+        !!filters.cep ||
+        !!filters.bairro ||
+        !!filters.loteamento ||
+        !!filters.matricula ||
+        isFisicoSearch
       const hasContribuinteFilter =
         !!filters.nome || !!filters.cgccpf || !!filters.crc || isContribuinteSearch
 
@@ -101,6 +116,12 @@ export default function Index() {
 
       if (filters.tributo) query = query.ilike('Tributos.Abreviacao', `%${filters.tributo}%`)
       if (filters.inscricao) query = query.ilike('Fisicos.Inscricao', `%${filters.inscricao}%`)
+      if (filters.endereco) query = query.ilike('Fisicos.ImovelEndereco', `%${filters.endereco}%`)
+      if (filters.cep) query = query.ilike('Fisicos.ImovelCep', `%${filters.cep}%`)
+      if (filters.bairro) query = query.ilike('Fisicos.ImovelBairro', `%${filters.bairro}%`)
+      if (filters.loteamento)
+        query = query.ilike('Fisicos.ImovelLoteamento', `%${filters.loteamento}%`)
+      if (filters.matricula) query = query.ilike('Fisicos.Matricula', `%${filters.matricula}%`)
       if (filters.nome)
         query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${filters.nome}%`)
       if (filters.cgccpf)
@@ -118,6 +139,13 @@ export default function Index() {
         if (searchType === 'crc')
           query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', searchTerm)
         if (searchType === 'inscricao') query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)
+        if (searchType === 'endereco')
+          query = query.ilike('Fisicos.ImovelEndereco', `%${searchTerm}%`)
+        if (searchType === 'cep') query = query.ilike('Fisicos.ImovelCep', `%${searchTerm}%`)
+        if (searchType === 'bairro') query = query.ilike('Fisicos.ImovelBairro', `%${searchTerm}%`)
+        if (searchType === 'loteamento')
+          query = query.ilike('Fisicos.ImovelLoteamento', `%${searchTerm}%`)
+        if (searchType === 'matricula') query = query.ilike('Fisicos.Matricula', `%${searchTerm}%`)
         if (searchType === 'tributo') query = query.ilike('Tributos.Abreviacao', `%${searchTerm}%`)
       }
 
@@ -173,19 +201,20 @@ export default function Index() {
       let principalCrc = null,
         contribuinte = null
 
-      if (fisicos && Array.isArray(fisicos.Fisico_outros)) {
+      if (fisicos && fisicos.Fisico_outros) {
+        const foArray = Array.isArray(fisicos.Fisico_outros)
+          ? fisicos.Fisico_outros
+          : [fisicos.Fisico_outros]
         let prin =
-          fisicos.Fisico_outros.find(
-            (f: any) => f.EhPrincipal && f.EhPrincipal.toUpperCase() === 'SIM',
-          ) || fisicos.Fisico_outros[0]
+          foArray.find((f: any) => f.EhPrincipal && f.EhPrincipal.toUpperCase() === 'SIM') ||
+          foArray[0]
         if (prin) {
-          principalCrc = prin.Crc
+          principalCrc = prin.Crc || prin.CRC
           contribuinte = Array.isArray(prin.Contribuintes)
             ? prin.Contribuintes[0]
             : prin.Contribuintes
         }
       }
-
       return {
         IdGuia: d.IdGuia,
         IdFisico: fisicos?.IdFisico,
@@ -245,6 +274,11 @@ export default function Index() {
                 <SelectItem value="inscricao">Inscrição</SelectItem>
                 <SelectItem value="crc">CRC</SelectItem>
                 <SelectItem value="tributo">Tributo</SelectItem>
+                <SelectItem value="endereco">Endereço</SelectItem>
+                <SelectItem value="cep">CEP</SelectItem>
+                <SelectItem value="bairro">Bairro</SelectItem>
+                <SelectItem value="loteamento">Loteamento</SelectItem>
+                <SelectItem value="matricula">Matrícula</SelectItem>
               </SelectContent>
             </Select>
             <Input

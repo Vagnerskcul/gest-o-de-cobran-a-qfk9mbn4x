@@ -20,6 +20,11 @@ export interface FiltersState {
   exercicio: string
   vlrMin: string
   vlrMax: string
+  endereco?: string
+  cep?: string
+  bairro?: string
+  loteamento?: string
+  matricula?: string
 }
 
 interface Props {
@@ -50,6 +55,11 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
       exercicio: '',
       vlrMin: '',
       vlrMax: '',
+      endereco: '',
+      cep: '',
+      bairro: '',
+      loteamento: '',
+      matricula: '',
     }
     setTemp(empty)
     setFilters(empty)
@@ -71,6 +81,35 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
               value={temp.inscricao}
               onChange={(e) => setTemp({ ...temp, inscricao: e.target.value })}
             />
+            <Input
+              placeholder="Endereço"
+              value={temp.endereco || ''}
+              onChange={(e) => setTemp({ ...temp, endereco: e.target.value })}
+            />
+            <div className="flex gap-2">
+              <Input
+                placeholder="CEP"
+                value={temp.cep || ''}
+                onChange={(e) => setTemp({ ...temp, cep: e.target.value })}
+              />
+              <Input
+                placeholder="Bairro"
+                value={temp.bairro || ''}
+                onChange={(e) => setTemp({ ...temp, bairro: e.target.value })}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Loteamento"
+                value={temp.loteamento || ''}
+                onChange={(e) => setTemp({ ...temp, loteamento: e.target.value })}
+              />
+              <Input
+                placeholder="Matrícula"
+                value={temp.matricula || ''}
+                onChange={(e) => setTemp({ ...temp, matricula: e.target.value })}
+              />
+            </div>
           </div>
           <Separator />
           <div className="space-y-2">

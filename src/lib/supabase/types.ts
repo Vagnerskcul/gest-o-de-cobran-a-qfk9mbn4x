@@ -281,13 +281,6 @@ export type Database = {
             referencedColumns: ['IdTributo']
           },
           {
-            foreignKeyName: 'Debitos_imoveis_IdDevedor_fkey'
-            columns: ['IdDevedor']
-            isOneToOne: false
-            referencedRelation: 'Contribuintes'
-            referencedColumns: ['CRC']
-          },
-          {
             foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
             columns: ['IdOrigem']
             isOneToOne: false
@@ -970,7 +963,6 @@ export const Constants = {
 //   PRIMARY KEY Contribuintes_pkey: PRIMARY KEY ("CRC")
 // Table: Debitos_imoveis
 //   FOREIGN KEY Debitos_imoveis_CodTributo_fkey: FOREIGN KEY ("CodTributo") REFERENCES "Tributos"("IdTributo")
-//   FOREIGN KEY Debitos_imoveis_IdDevedor_fkey: FOREIGN KEY ("IdDevedor") REFERENCES "Contribuintes"("CRC")
 //   FOREIGN KEY Debitos_imoveis_IdOrigem_fkey: FOREIGN KEY ("IdOrigem") REFERENCES "Fisicos"("IdFisico")
 //   PRIMARY KEY Debitos_imoveis_pkey: PRIMARY KEY ("IdGuia")
 // Table: Fisico_outros
