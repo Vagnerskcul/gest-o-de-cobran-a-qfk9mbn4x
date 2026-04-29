@@ -46,6 +46,7 @@ export type Database = {
           data_agendada: string | null
           id: string
           status: string
+          template_id: string | null
           tipo_acao: string
         }
         Insert: {
@@ -54,6 +55,7 @@ export type Database = {
           data_agendada?: string | null
           id?: string
           status?: string
+          template_id?: string | null
           tipo_acao: string
         }
         Update: {
@@ -62,6 +64,7 @@ export type Database = {
           data_agendada?: string | null
           id?: string
           status?: string
+          template_id?: string | null
           tipo_acao?: string
         }
         Relationships: [
@@ -930,6 +933,7 @@ export const Constants = {
 //   status: text (not null, default: 'Agendada'::text)
 //   data_agendada: timestamp with time zone (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+//   template_id: uuid (nullable)
 // Table: carteira_debitos
 //   carteira_id: uuid (not null)
 //   debito_id: bigint (not null)

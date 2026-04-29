@@ -12,10 +12,76 @@ import {
   CardContent,
   CardFooter,
 } from '@/components/ui/card'
-import { Loader2, Save, Server, Shield } from 'lucide-react'
+import {
+  Loader2,
+  Save,
+  Server,
+  Shield,
+  MessageSquare,
+  Palette,
+  Mail,
+  Smartphone,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { Link } from 'react-router-dom'
+import { useTheme } from '@/components/ThemeProvider'
+import { cn } from '@/lib/utils'
 
 export default function Configuracoes() {
+  const [activeTab, setActiveTab] = useState<'servidores' | 'modelos' | 'aparencia'>('servidores')
+
+  return (
+    <div className="flex flex-col md:flex-row h-full bg-[#F9FAFB] w-full overflow-hidden">
+      <div className="w-full md:w-64 border-b md:border-r border-border bg-white flex flex-col py-6 px-4 space-y-1 overflow-auto shrink-0">
+        <div className="mb-6 px-2">
+          <h2 className="text-xl font-bold tracking-tight text-foreground">Configurações</h2>
+          <p className="text-sm text-muted-foreground mt-1">Gerencie seu sistema</p>
+        </div>
+
+        <div className="space-y-1 flex flex-row md:flex-col overflow-x-auto pb-2 md:pb-0">
+          <Button
+            variant={activeTab === 'servidores' ? 'secondary' : 'ghost'}
+            className={cn(
+              'whitespace-nowrap md:w-full justify-start',
+              activeTab === 'servidores' && 'bg-secondary/50 font-semibold',
+            )}
+            onClick={() => setActiveTab('servidores')}
+          >
+            <Server className="w-4 h-4 mr-2" /> Servidores (SMTP/SMS)
+          </Button>
+          <Button
+            variant={activeTab === 'modelos' ? 'secondary' : 'ghost'}
+            className={cn(
+              'whitespace-nowrap md:w-full justify-start',
+              activeTab === 'modelos' && 'bg-secondary/50 font-semibold',
+            )}
+            onClick={() => setActiveTab('modelos')}
+          >
+            <MessageSquare className="w-4 h-4 mr-2" /> Modelos de Mensagem
+          </Button>
+          <Button
+            variant={activeTab === 'aparencia' ? 'secondary' : 'ghost'}
+            className={cn(
+              'whitespace-nowrap md:w-full justify-start',
+              activeTab === 'aparencia' && 'bg-secondary/50 font-semibold',
+            )}
+            onClick={() => setActiveTab('aparencia')}
+          >
+            <Palette className="w-4 h-4 mr-2" /> Aparência e Temas
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-auto p-4 md:p-6 bg-slate-50 dark:bg-transparent">
+        {activeTab === 'servidores' && <ServidoresTab />}
+        {activeTab === 'modelos' && <ModelosTab />}
+        {activeTab === 'aparencia' && <AparenciaTab />}
+      </div>
+    </div>
+  )
+}
+
+function ServidoresTab() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [formData, setFormData] = useState({
@@ -120,296 +186,383 @@ export default function Configuracoes() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#F9FAFB] w-full p-6 space-y-6 overflow-auto">
+    <div className="space-y-6 max-w-3xl">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
-          Configurações do Sistema
-        </h2>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Gerencie as credenciais e configurações de integração da plataforma.
+        <h3 className="text-lg font-medium">Servidores de Integração</h3>
+        <p className="text-sm text-muted-foreground">
+          Configure os gateways de envio de mensagens.
         </p>
       </div>
 
-      <div className="max-w-3xl w-full">
-        <form onSubmit={handleSave}>
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Server className="w-5 h-5 text-primary" />
-                Servidor de E-mails (SMTP)
-              </CardTitle>
-              <CardDescription>
-                Configure os dados do servidor SMTP para realizar o disparo automático de e-mails.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="host">Servidor (Host)</Label>
-                  <Input
-                    id="host"
-                    placeholder="smtp.exemplo.com.br"
-                    value={formData.host}
-                    onChange={(e) => setFormData({ ...formData, host: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="port">Porta</Label>
-                  <Input
-                    id="port"
-                    type="number"
-                    placeholder="587"
-                    value={formData.port}
-                    onChange={(e) =>
-                      setFormData({ ...formData, port: parseInt(e.target.value) || 587 })
-                    }
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="user_email">Usuário de Autenticação</Label>
-                  <Input
-                    id="user_email"
-                    placeholder="contato@exemplo.com.br"
-                    value={formData.user_email}
-                    onChange={(e) => setFormData({ ...formData, user_email: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Senha</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="from_name">Nome do Remetente</Label>
-                  <Input
-                    id="from_name"
-                    placeholder="Prefeitura Municipal"
-                    value={formData.from_name}
-                    onChange={(e) => setFormData({ ...formData, from_name: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="from_email">E-mail do Remetente</Label>
-                  <Input
-                    id="from_email"
-                    type="email"
-                    placeholder="nao-responda@exemplo.com.br"
-                    value={formData.from_email}
-                    onChange={(e) => setFormData({ ...formData, from_email: e.target.value })}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-3 p-4 bg-slate-50 rounded-lg border border-border">
-                <Switch
-                  id="secure"
-                  checked={formData.secure}
-                  onCheckedChange={(c) => setFormData({ ...formData, secure: c })}
+      <form onSubmit={handleSave}>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Mail className="w-5 h-5 text-primary" />
+              Servidor de E-mails (SMTP)
+            </CardTitle>
+            <CardDescription>
+              Configure os dados do servidor SMTP para realizar o disparo automático de e-mails.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="host">Servidor (Host)</Label>
+                <Input
+                  id="host"
+                  placeholder="smtp.exemplo.com.br"
+                  value={formData.host}
+                  onChange={(e) => setFormData({ ...formData, host: e.target.value })}
+                  required
                 />
-                <div className="space-y-0.5">
-                  <Label htmlFor="secure" className="flex items-center gap-1.5 cursor-pointer">
-                    <Shield className="w-4 h-4 text-emerald-600" />
-                    Usar Conexão Segura (SSL/TLS)
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Recomendado para proteger o tráfego dos e-mails.
-                  </p>
-                </div>
               </div>
-            </CardContent>
-            <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 p-4">
-              <Button type="submit" disabled={saving}>
-                {saving ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4 mr-2" />
-                )}
-                Salvar Configurações
-              </Button>
-            </CardFooter>
-          </Card>
-        </form>
-
-        <form onSubmit={handleSaveSms} className="mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-purple-600"
-                >
-                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                </svg>
-                Servidor de SMS
-              </CardTitle>
-              <CardDescription>
-                Configure o provedor para realizar o disparo de mensagens SMS.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="provedor">Provedor</Label>
-                  <Input
-                    id="provedor"
-                    placeholder="Ex: Twilio, Zenvia"
-                    value={smsData.provedor}
-                    onChange={(e) => setSmsData({ ...smsData, provedor: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="numero_origem">Número de Origem</Label>
-                  <Input
-                    id="numero_origem"
-                    placeholder="+5511999999999"
-                    value={smsData.numero_origem}
-                    onChange={(e) => setSmsData({ ...smsData, numero_origem: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="token">Token / API Key</Label>
-                  <Input
-                    id="token"
-                    type="password"
-                    placeholder="••••••••"
-                    value={smsData.token}
-                    onChange={(e) => setSmsData({ ...smsData, token: e.target.value })}
-                    required
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="port">Porta</Label>
+                <Input
+                  id="port"
+                  type="number"
+                  placeholder="587"
+                  value={formData.port}
+                  onChange={(e) =>
+                    setFormData({ ...formData, port: parseInt(e.target.value) || 587 })
+                  }
+                  required
+                />
               </div>
-            </CardContent>
-            <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 p-4">
-              <Button type="submit" disabled={savingSms}>
-                {savingSms ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4 mr-2" />
-                )}
-                Salvar Configurações de SMS
-              </Button>
-            </CardFooter>
-          </Card>
-        </form>
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-primary"
-                >
-                  <rect width="20" height="16" x="2" y="4" rx="2" />
-                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
-                Modelos de E-mail
-              </CardTitle>
-              <CardDescription>
-                Gerencie os templates de e-mail utilizados nas campanhas de cobrança.
-              </CardDescription>
-            </CardHeader>
-            <CardFooter>
-              <Button variant="outline" className="w-full" asChild>
-                <a href="/templates/email">Configurar E-mails</a>
-              </Button>
-            </CardFooter>
-          </Card>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="user_email">Usuário de Autenticação</Label>
+                <Input
+                  id="user_email"
+                  placeholder="contato@exemplo.com.br"
+                  value={formData.user_email}
+                  onChange={(e) => setFormData({ ...formData, user_email: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Senha</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-emerald-600"
-                >
-                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                </svg>
-                Modelos de WhatsApp (Meta)
-              </CardTitle>
-              <CardDescription>
-                Importe e categorize as mensagens aprovadas na Meta API.
-              </CardDescription>
-            </CardHeader>
-            <CardFooter className="mt-auto">
-              <Button variant="outline" className="w-full" asChild>
-                <a href="/templates/whatsapp">Configurar WhatsApp</a>
-              </Button>
-            </CardFooter>
-          </Card>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="from_name">Nome do Remetente</Label>
+                <Input
+                  id="from_name"
+                  placeholder="Prefeitura Municipal"
+                  value={formData.from_name}
+                  onChange={(e) => setFormData({ ...formData, from_name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="from_email">E-mail do Remetente</Label>
+                <Input
+                  id="from_email"
+                  type="email"
+                  placeholder="nao-responda@exemplo.com.br"
+                  value={formData.from_email}
+                  onChange={(e) => setFormData({ ...formData, from_email: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-purple-600"
-                >
-                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                </svg>
-                Modelos de SMS
-              </CardTitle>
-              <CardDescription>Gerencie os textos para disparos curtos de SMS.</CardDescription>
-            </CardHeader>
-            <CardFooter className="mt-auto">
-              <Button variant="outline" className="w-full" asChild>
-                <a href="/templates/sms">Configurar SMS</a>
-              </Button>
-            </CardFooter>
-          </Card>
-        </div>
+            <div className="flex items-center space-x-3 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-border">
+              <Switch
+                id="secure"
+                checked={formData.secure}
+                onCheckedChange={(c) => setFormData({ ...formData, secure: c })}
+              />
+              <div className="space-y-0.5">
+                <Label htmlFor="secure" className="flex items-center gap-1.5 cursor-pointer">
+                  <Shield className="w-4 h-4 text-emerald-600" />
+                  Usar Conexão Segura (SSL/TLS)
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Recomendado para proteger o tráfego dos e-mails.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+          <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 dark:bg-transparent p-4">
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Salvar SMTP
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
+
+      <form onSubmit={handleSaveSms}>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Smartphone className="w-5 h-5 text-primary" />
+              Servidor de SMS
+            </CardTitle>
+            <CardDescription>
+              Configure o provedor para realizar o disparo de mensagens curtas (SMS).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="provedor">Provedor</Label>
+                <Input
+                  id="provedor"
+                  placeholder="Ex: Twilio, Zenvia"
+                  value={smsData.provedor}
+                  onChange={(e) => setSmsData({ ...smsData, provedor: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="numero_origem">Número de Origem</Label>
+                <Input
+                  id="numero_origem"
+                  placeholder="+5511999999999"
+                  value={smsData.numero_origem}
+                  onChange={(e) => setSmsData({ ...smsData, numero_origem: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="token">Token / API Key</Label>
+                <Input
+                  id="token"
+                  type="password"
+                  placeholder="••••••••"
+                  value={smsData.token}
+                  onChange={(e) => setSmsData({ ...smsData, token: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+          </CardContent>
+          <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 dark:bg-transparent p-4">
+            <Button type="submit" disabled={savingSms}>
+              {savingSms ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Salvar SMS
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
+    </div>
+  )
+}
+
+function ModelosTab() {
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h3 className="text-lg font-medium">Modelos de Mensagem</h3>
+        <p className="text-sm text-muted-foreground">
+          Gerencie os templates para cada canal de comunicação.
+        </p>
       </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Mail className="w-5 h-5 text-primary" />
+              E-mail
+            </CardTitle>
+            <CardDescription>
+              Crie templates ricos com formatação HTML e imagens para disparos por e-mail.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto pt-6">
+            <Button variant="outline" className="w-full" asChild>
+              <Link to="/templates/email">Gerenciar E-mails</Link>
+            </Button>
+          </CardFooter>
+        </Card>
+
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="text-emerald-600"
+              >
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+              WhatsApp (Meta)
+            </CardTitle>
+            <CardDescription>
+              Importe os templates pré-aprovados na Meta e defina as variáveis para o preenchimento.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto pt-6">
+            <Button variant="outline" className="w-full" asChild>
+              <Link to="/templates/whatsapp">Gerenciar WhatsApp</Link>
+            </Button>
+          </CardFooter>
+        </Card>
+
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Smartphone className="w-5 h-5 text-purple-600" />
+              SMS
+            </CardTitle>
+            <CardDescription>
+              Cadastre textos curtos e dinâmicos para avisos rápidos via SMS.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto pt-6">
+            <Button variant="outline" className="w-full" asChild>
+              <Link to="/templates/sms">Gerenciar SMS</Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function AparenciaTab() {
+  const { theme, setTheme, color, setColor } = useTheme()
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <div>
+        <h3 className="text-lg font-medium">Aparência e Personalização</h3>
+        <p className="text-sm text-muted-foreground">
+          Adapte as cores e o tema visual do seu ambiente.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tema do Sistema</CardTitle>
+          <CardDescription>
+            Escolha entre o modo claro, escuro ou siga a configuração do seu dispositivo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-4">
+            <Button
+              variant={theme === 'light' ? 'default' : 'outline'}
+              onClick={() => setTheme('light')}
+              className="w-32"
+            >
+              Claro
+            </Button>
+            <Button
+              variant={theme === 'dark' ? 'default' : 'outline'}
+              onClick={() => setTheme('dark')}
+              className="w-32"
+            >
+              Escuro
+            </Button>
+            <Button
+              variant={theme === 'system' ? 'default' : 'outline'}
+              onClick={() => setTheme('system')}
+              className="w-32"
+            >
+              Automático
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cor de Destaque</CardTitle>
+          <CardDescription>
+            Selecione a cor principal que será utilizada em botões, links e menus.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-4">
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-[#8A05BE]',
+                color === 'purple' && 'ring-2 ring-[#8A05BE] scale-110',
+              )}
+              onClick={() => setColor('purple')}
+              title="Roxo Nubank (Padrão)"
+            />
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-blue-600',
+                color === 'blue' && 'ring-2 ring-blue-600 scale-110',
+              )}
+              onClick={() => setColor('blue')}
+              title="Azul"
+            />
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-emerald-600',
+                color === 'green' && 'ring-2 ring-emerald-600 scale-110',
+              )}
+              onClick={() => setColor('green')}
+              title="Verde"
+            />
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-orange-500',
+                color === 'orange' && 'ring-2 ring-orange-500 scale-110',
+              )}
+              onClick={() => setColor('orange')}
+              title="Laranja"
+            />
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-rose-600',
+                color === 'rose' && 'ring-2 ring-rose-600 scale-110',
+              )}
+              onClick={() => setColor('rose')}
+              title="Rosa"
+            />
+            <button
+              className={cn(
+                'w-12 h-12 rounded-full ring-offset-2 ring-offset-background transition-all hover:scale-105',
+                'bg-zinc-800 dark:bg-zinc-200',
+                color === 'zinc' && 'ring-2 ring-zinc-800 dark:ring-zinc-200 scale-110',
+              )}
+              onClick={() => setColor('zinc')}
+              title="Neutro"
+            />
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

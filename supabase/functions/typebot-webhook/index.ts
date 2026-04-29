@@ -83,12 +83,12 @@ Deno.serve(async (req: Request) => {
         }
 
         const templateName = templateWpp ? templateWpp.nome_meta : 'cobranca_iptu_2025'
-        const variaveis = templateWpp?.variaveis || [
-          'contribuinte',
-          'cadastro',
-          'endereco',
-          'valor_a_pagar',
-        ]
+        let variaveis = templateWpp?.variaveis || []
+        if (!Array.isArray(variaveis) || variaveis.length === 0) {
+          if (templateName === 'cobranca_iptu_2025') {
+            variaveis = ['contribuinte', 'cadastro', 'endereco', 'valor_a_pagar']
+          }
+        }
 
         for (const item of payloads) {
           try {
@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
                   style: 'currency',
                   currency: 'BRL',
                 }).format(item.valor_a_pagar || 0)
-              return { type: 'text', parameter_name: v, text: text || 'N/I' }
+              return { type: 'text', text: String(text || 'N/I').substring(0, 1024) }
             })
 
             const payload = {
