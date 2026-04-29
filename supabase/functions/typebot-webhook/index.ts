@@ -127,15 +127,23 @@ Deno.serve(async (req: Request) => {
 
             const parameters = variaveis.map((v: string) => {
               let text = ''
-              if (v === 'contribuinte' || v === 'nome') text = item.nome
-              else if (v === 'cadastro') text = item.cadastro
-              else if (v === 'endereco') text = item.endereco
-              else if (v === 'valor_a_pagar')
+              const varName = v.trim()
+              if (varName === 'contribuinte' || varName === 'nome') text = item.nome
+              else if (varName === 'cadastro') text = item.cadastro
+              else if (varName === 'endereco') text = item.endereco
+              else if (varName === 'valor_a_pagar')
                 text = new Intl.NumberFormat('pt-BR', {
                   style: 'currency',
                   currency: 'BRL',
                 }).format(item.valor_a_pagar || 0)
-              return { type: 'text', text: String(text || 'N/I').substring(0, 1024) }
+
+              return {
+                type: 'text',
+                parameter_name: varName,
+                text: String(text || 'N/I')
+                  .substring(0, 1024)
+                  .trim(),
+              }
             })
 
             const payload = {

@@ -399,7 +399,42 @@ export default function Disparos() {
             </h4>
             {payloadView?.payload_enviado ? (
               <pre className="text-xs font-mono whitespace-pre-wrap">
-                {JSON.stringify(payloadView.payload_enviado, null, 2)}
+                {JSON.stringify(
+                  payloadView.payload_enviado.messaging_product
+                    ? {
+                        messaging_product: payloadView.payload_enviado.messaging_product,
+                        recipient_type: payloadView.payload_enviado.recipient_type,
+                        to: payloadView.payload_enviado.to,
+                        type: payloadView.payload_enviado.type,
+                        template: payloadView.payload_enviado.template?.name
+                          ? {
+                              name: payloadView.payload_enviado.template.name,
+                              language: payloadView.payload_enviado.template.language,
+                              components: Array.isArray(
+                                payloadView.payload_enviado.template.components,
+                              )
+                                ? payloadView.payload_enviado.template.components.map((c: any) => ({
+                                    type: c.type,
+                                    parameters: Array.isArray(c.parameters)
+                                      ? c.parameters.map((p: any) => ({
+                                          type: p.type,
+                                          parameter_name: p.parameter_name,
+                                          text: p.text,
+                                          ...p,
+                                        }))
+                                      : c.parameters,
+                                    ...c,
+                                  }))
+                                : payloadView.payload_enviado.template.components,
+                              ...payloadView.payload_enviado.template,
+                            }
+                          : payloadView.payload_enviado.template,
+                        ...payloadView.payload_enviado,
+                      }
+                    : payloadView.payload_enviado,
+                  null,
+                  2,
+                )}
               </pre>
             ) : (
               <p className="text-xs text-muted-foreground italic">
