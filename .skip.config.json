@@ -32,9 +32,14 @@
     "README.md"
   ],
   "deployment": {
-    "lastDevBuildRef": "117c0fc",
-    "lastProdBuildRef": "117c0fc",
-    "publishedAt": "2026-04-29T13:00:10.320Z",
-    "lastPublishedRef": "117c0fc"
+    "lastDevBuildRef": "724a94d",
+    "lastProdBuildRef": "724a94d",
+    "publishedAt": "2026-04-29T13:28:59.260Z",
+    "lastPublishedRef": "724a94d"
+  },
+  "migrations": {
+    "applied": [
+      "0001-pnpm-workspace-allow-builds"
+    ]
   }
 }

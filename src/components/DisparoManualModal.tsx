@@ -21,7 +21,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase/client'
-import { Loader2, Send, Phone, Mail, MessageSquare } from 'lucide-react'
+import { Loader2, Send, Phone, Mail, MessageSquare, Filter } from 'lucide-react'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 
@@ -46,7 +46,9 @@ export function DisparoManualModal({
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
 
-  const [contatosDisponiveis, setContatosDisponiveis] = useState<string[]>([])
+  const [contatosDisponiveis, setContatosDisponiveis] = useState<{ valor: string; tipo: string }[]>(
+    [],
+  )
   const [selectedContatos, setSelectedContatos] = useState<string[]>([])
 
   const [templates, setTemplates] = useState<any[]>([])
@@ -81,22 +83,29 @@ export function DisparoManualModal({
         .select('*')
         .eq('contribuinte_crc', contribuinteCrc)
 
-      const items = new Set<string>()
+      const items = new Map<string, string>()
 
       contatos?.forEach((c) => {
-        if (defaultTab === 'Email' && c.tipo === 'email') items.add(c.valor)
-        else if (defaultTab !== 'Email' && c.tipo !== 'email') items.add(c.valor)
+        if (defaultTab === 'Email' && c.tipo === 'email') items.set(c.valor, c.tipo)
+        else if (defaultTab !== 'Email' && c.tipo !== 'email') items.set(c.valor, c.tipo)
       })
 
       if (items.size === 0) {
         if (defaultTab === 'Email' && contribuinte?.Email) {
-          contribuinte.Email.split(/[,;/]/).forEach((e: string) => items.add(e.trim()))
+          contribuinte.Email.split(/[,;/]/).forEach((e: string) => items.set(e.trim(), 'email'))
         } else if (defaultTab !== 'Email' && contribuinte?.Telefones) {
-          contribuinte.Telefones.split(/[,;/]/).forEach((t: string) => items.add(t.trim()))
+          contribuinte.Telefones.split(/[,;/]/).forEach((t: string) =>
+            items.set(t.trim(), 'telefone_celular'),
+          )
         }
       }
 
-      setContatosDisponiveis(Array.from(items).filter(Boolean))
+      const arr = Array.from(items.entries())
+        .map(([valor, tipo]) => ({ valor, tipo }))
+        .filter((x) => x.valor)
+
+      setContatosDisponiveis(arr)
+      setSelectedContatos(arr.map((a) => a.valor))
 
       let table = ''
       if (defaultTab === 'WhatsApp') table = 'whatsapp_templates'
@@ -170,11 +179,38 @@ export function DisparoManualModal({
   }
 
   const handleSelectAll = (checked: boolean) => {
-    setSelectedContatos(checked ? [...contatosDisponiveis] : [])
+    setSelectedContatos(checked ? contatosDisponiveis.map((c) => c.valor) : [])
   }
 
   const toggleContato = (val: string, checked: boolean) => {
     setSelectedContatos((prev) => (checked ? [...prev, val] : prev.filter((c) => c !== val)))
+  }
+
+  const handleFilterChange = (filtro: string) => {
+    const filterFn = (tipo: string) => {
+      if (!tipo) return true
+      if (filtro === 'todos') return true
+      if (filtro === 'contribuinte')
+        return ['telefone_celular', 'telefone_fixo', 'email'].includes(tipo)
+      if (filtro === 'conjuge')
+        return ['telefone_celular', 'telefone_fixo', 'email', 'celular_conjuge'].includes(tipo)
+      if (filtro === 'socios')
+        return ['telefone_celular', 'telefone_fixo', 'email', 'celular_socio'].includes(tipo)
+      if (filtro === 'parentes')
+        return [
+          'telefone_celular',
+          'telefone_fixo',
+          'email',
+          'celular_mae',
+          'celular_pai',
+          'celular_filho',
+          'celular_irmao',
+        ].includes(tipo)
+      return true
+    }
+
+    const toSelect = contatosDisponiveis.filter((c) => filterFn(c.tipo)).map((c) => c.valor)
+    setSelectedContatos(toSelect)
   }
 
   const icon =
@@ -204,24 +240,40 @@ export function DisparoManualModal({
         ) : (
           <div className="py-6 space-y-6">
             <div className="bg-slate-50 border border-border p-3 rounded-lg">
-              <div className="flex items-center justify-between mb-2 border-b border-border pb-2">
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between mb-3 border-b border-border pb-2">
                 <h4 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
-                  {icon} Contatos Encontrados
+                  {icon} Contatos ({contatosDisponiveis.length})
                 </h4>
                 {contatosDisponiveis.length > 0 && (
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="sel-all"
-                      checked={selectedContatos.length === contatosDisponiveis.length}
-                      onCheckedChange={(c) => handleSelectAll(!!c)}
-                    />
-                    <Label htmlFor="sel-all" className="text-xs cursor-pointer">
-                      Todos
-                    </Label>
-                  </div>
+                  <Select onValueChange={handleFilterChange}>
+                    <SelectTrigger className="w-[140px] h-7 text-[10px]">
+                      <SelectValue placeholder="Selecionar Perfil" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todos">Todos</SelectItem>
+                      <SelectItem value="contribuinte">Somente Contribuinte</SelectItem>
+                      <SelectItem value="conjuge">Contribuinte + Cônjuge</SelectItem>
+                      <SelectItem value="socios">Contribuinte + Sócios</SelectItem>
+                      <SelectItem value="parentes">Contribuinte + Parentes</SelectItem>
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
-              <div className="space-y-2 max-h-[150px] overflow-auto pr-2">
+
+              {contatosDisponiveis.length > 1 && (
+                <div className="flex items-center space-x-2 mb-3">
+                  <Checkbox
+                    id="sel-all"
+                    checked={selectedContatos.length === contatosDisponiveis.length}
+                    onCheckedChange={(c) => handleSelectAll(!!c)}
+                  />
+                  <Label htmlFor="sel-all" className="text-xs cursor-pointer">
+                    Selecionar Todos
+                  </Label>
+                </div>
+              )}
+
+              <div className="space-y-2 max-h-[180px] overflow-auto pr-2">
                 {contatosDisponiveis.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic">
                     Nenhum contato encontrado para {defaultTab}.
@@ -229,17 +281,22 @@ export function DisparoManualModal({
                 ) : (
                   contatosDisponiveis.map((c) => (
                     <div
-                      key={c}
+                      key={c.valor}
                       className="flex items-center space-x-3 bg-white p-2 rounded border border-border"
                     >
                       <Checkbox
-                        id={`c-${c}`}
-                        checked={selectedContatos.includes(c)}
-                        onCheckedChange={(chk) => toggleContato(c, !!chk)}
+                        id={`c-${c.valor}`}
+                        checked={selectedContatos.includes(c.valor)}
+                        onCheckedChange={(chk) => toggleContato(c.valor, !!chk)}
                       />
-                      <Label htmlFor={`c-${c}`} className="text-sm cursor-pointer truncate">
-                        {c}
-                      </Label>
+                      <div className="flex flex-col flex-1">
+                        <Label htmlFor={`c-${c.valor}`} className="text-sm cursor-pointer truncate">
+                          {c.valor}
+                        </Label>
+                        <span className="text-[10px] text-muted-foreground uppercase mt-0.5">
+                          {c.tipo.replace('celular_', 'Celular ').replace('telefone_', '')}
+                        </span>
+                      </div>
                     </div>
                   ))
                 )}

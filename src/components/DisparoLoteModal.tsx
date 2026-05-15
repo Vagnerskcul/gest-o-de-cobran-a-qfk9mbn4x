@@ -35,9 +35,8 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email' | 'SMS'>('WhatsApp')
-  const [destinatario, setDestinatario] = useState<
-    'principal' | 'todos_ativos' | 'todos_com_saida'
-  >('principal')
+  const [destinatario, setDestinatario] = useState<string>('principal')
+  const [filtroContatos, setFiltroContatos] = useState<string>('todos')
 
   const [templates, setTemplates] = useState<any[]>([])
   const [selectedTemplate, setSelectedTemplate] = useState<string>('')
@@ -106,6 +105,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
             selectedIds,
             tipoAcao: tipoDisparo,
             destinatario: destinatario,
+            filtroContatos: filtroContatos,
           },
         })
         if (funcError) throw funcError
@@ -210,8 +210,37 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
                     </span>
                   </Label>
                 </div>
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem
+                    value="apenas_compromissarios"
+                    id="r-compromissarios"
+                    className="mt-1"
+                  />
+                  <Label htmlFor="r-compromissarios" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">Apenas Compromissários</span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Envia somente aos registros identificados como compromissários.
+                    </span>
+                  </Label>
+                </div>
               </div>
             </RadioGroup>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <Label>Filtro de Contatos</Label>
+            <Select value={filtroContatos} onValueChange={setFiltroContatos}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione um filtro..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="contribuinte">Somente Contribuinte</SelectItem>
+                <SelectItem value="conjuge">Contribuinte + Cônjuge</SelectItem>
+                <SelectItem value="socios">Contribuinte + Sócios</SelectItem>
+                <SelectItem value="parentes">Contribuinte + Outros Parentes</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-3 pt-4 border-t border-border">

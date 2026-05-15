@@ -33,7 +33,24 @@ export function ImportDialog({ dialog, contribuintes, onClose, onSuccess }: any)
 
   useEffect(() => {
     const initMap: Record<string, string> = {}
-    dialog.headers.forEach((h: string) => (initMap[h] = 'ignorar'))
+    dialog.headers.forEach((h: string) => {
+      const upper = h.toUpperCase()
+      if (upper.includes('MAE') || upper.includes('MÃE')) initMap[h] = 'celular_mae'
+      else if (upper.includes('PAI')) initMap[h] = 'celular_pai'
+      else if (upper.includes('CONJUGE') || upper.includes('CÔNJUGE'))
+        initMap[h] = 'celular_conjuge'
+      else if (upper.includes('IRMAO') || upper.includes('IRMÃO') || upper.includes('IRMA'))
+        initMap[h] = 'celular_irmao'
+      else if (upper.includes('FILHO') || upper.includes('FILHA')) initMap[h] = 'celular_filho'
+      else if (upper.includes('SOCIO') || upper.includes('SÓCIO')) initMap[h] = 'celular_socio'
+      else if (upper.includes('CELULAR')) initMap[h] = 'telefone_celular'
+      else if (upper.includes('FIXO') || upper.includes('TELEFONE')) initMap[h] = 'telefone_fixo'
+      else if (upper.includes('EMAIL') || upper.includes('E-MAIL')) initMap[h] = 'email'
+      else if (upper.includes('CPF') || upper.includes('CNPJ'))
+        initMap[h] = 'identificador_cpf_cnpj'
+      else if (upper.includes('CRC')) initMap[h] = 'identificador_crc'
+      else initMap[h] = 'ignorar'
+    })
     setMapping(initMap)
   }, [dialog])
 
@@ -140,9 +157,16 @@ export function ImportDialog({ dialog, contribuintes, onClose, onSuccess }: any)
                         <SelectItem value="identificador_cpf_cnpj">
                           Identificador (CPF/CNPJ)
                         </SelectItem>
-                        <SelectItem value="telefone_celular">Celular</SelectItem>
+                        <SelectItem value="telefone_celular">Celular Contribuinte</SelectItem>
                         <SelectItem value="telefone_fixo">Fixo</SelectItem>
                         <SelectItem value="email">E-mail</SelectItem>
+                        <SelectItem value="celular_conjuge">Celular Cônjuge</SelectItem>
+                        <SelectItem value="celular_pai">Celular Pai</SelectItem>
+                        <SelectItem value="celular_mae">Celular Mãe</SelectItem>
+                        <SelectItem value="celular_filho">Celular Filho(a)</SelectItem>
+                        <SelectItem value="celular_irmao">Celular Irmão/Irmã</SelectItem>
+                        <SelectItem value="celular_socio">Celular Sócio</SelectItem>
+                        <SelectItem value="outro">Outro</SelectItem>
                       </SelectContent>
                     </Select>
                   </TableCell>

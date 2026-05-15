@@ -364,6 +364,13 @@ export function DebitDetailsSheet({
                   <SelectItem value="telefone_celular">Telefone Celular</SelectItem>
                   <SelectItem value="telefone_fixo">Telefone Fixo</SelectItem>
                   <SelectItem value="email">E-mail</SelectItem>
+                  <SelectItem value="celular_conjuge">Celular Cônjuge</SelectItem>
+                  <SelectItem value="celular_pai">Celular Pai</SelectItem>
+                  <SelectItem value="celular_mae">Celular Mãe</SelectItem>
+                  <SelectItem value="celular_filho">Celular Filho(a)</SelectItem>
+                  <SelectItem value="celular_irmao">Celular Irmão/Irmã</SelectItem>
+                  <SelectItem value="celular_socio">Celular Sócio</SelectItem>
+                  <SelectItem value="outro">Outro</SelectItem>
                 </SelectContent>
               </Select>
             </div>

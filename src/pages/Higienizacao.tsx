@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Upload, Download, Wand2, Loader2 } from 'lucide-react'
+import { ArrowLeft, Wand2, Loader2, Pencil, XCircle } from 'lucide-react'
 import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -21,7 +21,16 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog'
 
 function parsePhones(str: string | null) {
   if (!str) return []
@@ -73,9 +82,11 @@ export default function Higienizacao() {
   const [logs, setLogs] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
-  const [importing, setImporting] = useState(false)
   const { toast } = useToast()
   const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
+
+  const [overrides, setOverrides] = useState<Record<number, any[]>>({})
+  const [editingSugg, setEditingSugg] = useState<any>(null)
 
   useEffect(() => {
     if (!carteiraId) {
@@ -161,31 +172,40 @@ export default function Higienizacao() {
     return contribuintes
       .map((c) => {
         const parsed = parsePhones(c.Telefones)
-        if (parsed.length > 0) {
-          const existingVals = (Array.isArray(c.contatos) ? c.contatos : []).map(
-            (ct: any) => ct.valor,
-          )
-          const newParsed = parsed.filter((p) => !existingVals.includes(p.val))
+        const existingVals = (Array.isArray(c.contatos) ? c.contatos : []).map(
+          (ct: any) => ct.valor,
+        )
 
-          if (newParsed.length > 0) {
-            return {
-              ...c,
-              parsed: newParsed,
-              sugestaoStr: newParsed
-                .map((p) => `${p.val} (${p.type === 'telefone_fixo' ? 'Fixo' : 'Celular'})`)
-                .join(' ; '),
-            }
+        let newParsed = overrides[c.CRC] || parsed.filter((p) => !existingVals.includes(p.val))
+
+        if (newParsed.length > 0 || overrides[c.CRC]) {
+          if (newParsed.length === 0) return null
+
+          return {
+            ...c,
+            parsed: newParsed,
+            sugestaoStr: newParsed
+              .map((p: any) => {
+                let lbl = p.type
+                if (lbl === 'telefone_fixo') lbl = 'Fixo'
+                else if (lbl === 'telefone_celular') lbl = 'Celular'
+                else if (lbl === 'celular_conjuge') lbl = 'Cônjuge'
+                else if (lbl === 'celular_pai') lbl = 'Pai'
+                else if (lbl === 'celular_mae') lbl = 'Mãe'
+                return `${p.val} (${lbl})`
+              })
+              .join(' ; '),
           }
         }
         return null
       })
       .filter(Boolean)
-  }, [contribuintes])
+  }, [contribuintes, overrides])
 
   const handleApplyCorrections = async () => {
     if (selectedCrcs.length === 0) return
 
-    const updates = suggestions.filter((s) => selectedCrcs.includes(s.CRC))
+    const updates = suggestions.filter((s: any) => selectedCrcs.includes(s.CRC))
     const { data: userData } = await supabase.auth.getUser()
 
     for (const u of updates) {
@@ -210,8 +230,11 @@ export default function Higienizacao() {
 
     toast({ title: 'Sucesso', description: `${updates.length} correções aplicadas.` })
     setSelectedCrcs([])
+    setOverrides({})
     loadData()
   }
+
+  const activeEditList = editingSugg ? overrides[editingSugg.CRC] || editingSugg.parsed : []
 
   if (loading)
     return (
@@ -305,24 +328,25 @@ export default function Higienizacao() {
                             suggestions.length > 0 && selectedCrcs.length === suggestions.length
                           }
                           onCheckedChange={(c) =>
-                            setSelectedCrcs(c ? suggestions.map((s) => s.CRC) : [])
+                            setSelectedCrcs(c ? suggestions.map((s: any) => s.CRC) : [])
                           }
                         />
                       </TableHead>
-                      <TableHead className="w-[40%]">Contribuinte</TableHead>
+                      <TableHead className="w-[30%]">Contribuinte</TableHead>
                       <TableHead className="w-[30%]">Telefone Original</TableHead>
                       <TableHead className="w-[30%]">Correção Sugerida (Tipo)</TableHead>
+                      <TableHead className="w-[10%]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {suggestions.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
+                        <TableCell colSpan={5} className="text-center p-8 text-muted-foreground">
                           Nenhuma correção sugerida encontrada.
                         </TableCell>
                       </TableRow>
                     ) : (
-                      suggestions.map((s) => (
+                      suggestions.map((s: any) => (
                         <TableRow key={s.CRC}>
                           <TableCell>
                             <Checkbox
@@ -340,6 +364,16 @@ export default function Higienizacao() {
                           </TableCell>
                           <TableCell className="text-xs text-emerald-600 font-bold">
                             {s.sugestaoStr}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              title="Editar Sugestão"
+                              onClick={() => setEditingSugg(s)}
+                            >
+                              <Pencil className="w-4 h-4 text-slate-500" />
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))
@@ -395,6 +429,7 @@ export default function Higienizacao() {
                             {log.acao === 'exportacao_enriquecimento' && 'Exportação'}
                             {log.acao === 'importacao_enriquecimento' && 'Importação'}
                             {log.acao === 'correcao_manual' && 'Correção'}
+                            {log.acao === 'Solicitação de Enriquecimento' && 'Solicitação'}
                           </TableCell>
                           <TableCell className="text-xs">
                             {log.contribuinte_crc || 'Geral'}
@@ -412,6 +447,79 @@ export default function Higienizacao() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {editingSugg && (
+        <Dialog open onOpenChange={(o) => !o && setEditingSugg(null)}>
+          <DialogContent className="sm:max-w-[450px]">
+            <DialogHeader>
+              <DialogTitle>Editar Sugestões</DialogTitle>
+              <DialogDescription>
+                Ajuste ou remova os números sugeridos para {editingSugg.Nome}.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="bg-slate-50 p-3 rounded text-xs text-slate-600 mb-2 border break-all">
+              <strong>Original:</strong> {editingSugg.Telefones}
+            </div>
+
+            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+              {activeEditList.length === 0 ? (
+                <p className="text-xs text-muted-foreground italic">
+                  Nenhum número sugerido restante.
+                </p>
+              ) : (
+                activeEditList.map((p: any, i: number) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      value={p.val}
+                      className="flex-1"
+                      onChange={(e) => {
+                        const newArr = [...activeEditList]
+                        newArr[i] = { ...p, val: e.target.value }
+                        setOverrides({ ...overrides, [editingSugg.CRC]: newArr })
+                      }}
+                    />
+                    <Select
+                      value={p.type}
+                      onValueChange={(v) => {
+                        const newArr = [...activeEditList]
+                        newArr[i] = { ...p, type: v }
+                        setOverrides({ ...overrides, [editingSugg.CRC]: newArr })
+                      }}
+                    >
+                      <SelectTrigger className="w-[140px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="telefone_celular">Celular</SelectItem>
+                        <SelectItem value="telefone_fixo">Fixo</SelectItem>
+                        <SelectItem value="celular_conjuge">Cônjuge</SelectItem>
+                        <SelectItem value="celular_pai">Pai</SelectItem>
+                        <SelectItem value="celular_mae">Mãe</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        const newArr = [...activeEditList]
+                        newArr.splice(i, 1)
+                        setOverrides({ ...overrides, [editingSugg.CRC]: newArr })
+                      }}
+                    >
+                      <XCircle className="w-4 h-4 text-destructive" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <DialogFooter className="mt-4">
+              <Button onClick={() => setEditingSugg(null)}>Concluir Edição</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

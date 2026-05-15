@@ -25,6 +25,7 @@ Deno.serve(async (req: Request) => {
       tipoAcao,
       contatosSelecionados,
       retryActionId,
+      filtroContatos,
     } = await req.json()
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
@@ -525,8 +526,34 @@ Deno.serve(async (req: Request) => {
             if (exercicio && new Date(fo.DtSaida).getFullYear() >= exercicio) return true
             return false
           })
+        } else if (destinatario === 'apenas_compromissarios') {
+          alvos = fisicoOutros.filter(
+            (fo: any) =>
+              fo.Identificacao && String(fo.Identificacao).toUpperCase().includes('COMPROMISSARIO'),
+          )
         } else {
           alvos = fisicoOutros
+        }
+
+        const filterContactType = (tipo: string, filtro: string) => {
+          if (!filtro || filtro === 'todos') return true
+          if (filtro === 'contribuinte')
+            return ['telefone_celular', 'telefone_fixo', 'email'].includes(tipo)
+          if (filtro === 'conjuge')
+            return ['telefone_celular', 'telefone_fixo', 'email', 'celular_conjuge'].includes(tipo)
+          if (filtro === 'socios')
+            return ['telefone_celular', 'telefone_fixo', 'email', 'celular_socio'].includes(tipo)
+          if (filtro === 'parentes')
+            return [
+              'telefone_celular',
+              'telefone_fixo',
+              'email',
+              'celular_mae',
+              'celular_pai',
+              'celular_filho',
+              'celular_irmao',
+            ].includes(tipo)
+          return true
         }
 
         for (const alvo of alvos) {
@@ -548,10 +575,10 @@ Deno.serve(async (req: Request) => {
 
           if (contatosArray.length > 0) {
             telefonesParaEnviar = contatosArray
-              .filter((c: any) => c.tipo !== 'email')
+              .filter((c: any) => c.tipo !== 'email' && filterContactType(c.tipo, filtroContatos))
               .map((c: any) => c.valor)
             emailsParaEnviar = contatosArray
-              .filter((c: any) => c.tipo === 'email')
+              .filter((c: any) => c.tipo === 'email' && filterContactType(c.tipo, filtroContatos))
               .map((c: any) => c.valor)
           }
 
