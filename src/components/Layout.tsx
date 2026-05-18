@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard,
+  Receipt,
   Wallet,
   Database,
   Send,
@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/s
 import { cn } from '@/lib/utils'
 
 const navItems = [
-  { path: '/', label: 'Débitos em aberto', icon: LayoutDashboard },
+  { path: '/', label: 'Débitos em aberto', icon: Receipt },
   { path: '/wallets', label: 'Carteiras', icon: Wallet },
   { path: '/ingestion', label: 'Ingestão', icon: Database },
   { path: '/higienizacao', label: 'Higienização', icon: Paintbrush },
