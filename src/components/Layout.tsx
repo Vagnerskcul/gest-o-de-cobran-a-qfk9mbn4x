@@ -8,7 +8,7 @@ import {
   LogOut,
   Menu,
   Paintbrush,
-  Sparkles,
+  WandSparkles,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
@@ -19,8 +19,8 @@ const navItems = [
   { path: '/', label: 'Débitos em aberto', icon: LayoutDashboard },
   { path: '/wallets', label: 'Carteiras', icon: Wallet },
   { path: '/ingestion', label: 'Ingestão', icon: Database },
-  { path: '/higienizacao', label: 'Higienização', icon: Sparkles },
-  { path: '/enriquecimento', label: 'Enriquecimento', icon: Paintbrush },
+  { path: '/higienizacao', label: 'Higienização', icon: Paintbrush },
+  { path: '/enriquecimento', label: 'Enriquecimento', icon: WandSparkles },
   { path: '/disparos', label: 'Disparos', icon: Send },
   { path: '/configuracoes', label: 'Configurações', icon: Settings },
 ]
