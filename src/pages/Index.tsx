@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/select'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
-import { Search, SlidersHorizontal, Layers, Loader2, ChevronDown } from 'lucide-react'
+import { Search, SlidersHorizontal, Layers, Loader2, ChevronDown, Receipt } from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function Index() {
@@ -204,7 +204,9 @@ export default function Index() {
     <div className="p-6 max-w-7xl mx-auto h-full flex flex-col bg-[#F9FAFB]">
       <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Débitos a cobrar</h1>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <Receipt className="w-6 h-6 text-primary" /> Débitos a cobrar
+          </h1>
           <p className="text-muted-foreground text-sm mt-1">
             Pesquise e selecione débitos disponíveis para adicionar em carteiras.
           </p>
