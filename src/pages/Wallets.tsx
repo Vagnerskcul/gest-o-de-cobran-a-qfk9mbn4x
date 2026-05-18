@@ -148,7 +148,7 @@ export default function Wallets() {
               onClick={() => setMergeDialogOpen(true)}
               className="bg-primary hover:bg-primary/90 animate-fade-in"
             >
-              <Layers className="w-4 h-4 mr-2" /> Mesclar {selectedWallets.length} Carteiras
+              <Receipt className="w-4 h-4 mr-2" /> Mesclar {selectedWallets.length} Carteiras
             </Button>
           )}
           <div className="flex bg-white rounded-md border p-1 shadow-sm">
