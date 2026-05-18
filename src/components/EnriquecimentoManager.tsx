@@ -19,12 +19,16 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
   const [importDialog, setImportDialog] = useState<any>(null)
 
   const loadProcessos = async () => {
-    if (!carteiraId) return
-    const { data } = await supabase
+    let q = supabase
       .from('processos_enriquecimento')
       .select('*')
-      .eq('carteira_id', carteiraId)
       .order('created_at', { ascending: false })
+    if (carteiraId && carteiraId !== 'todas') {
+      q = q.eq('carteira_id', carteiraId)
+    } else {
+      q = q.is('carteira_id', null)
+    }
+    const { data } = await q
     setProcessos(data || [])
   }
 
@@ -37,17 +41,17 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
     contribuintes.forEach((c) => (csv += `${c.CRC};"${c.CgcCpf || ''}"\n`))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
-    a.download = `exportacao_${carteiraId}.csv`
+    a.download = `exportacao_${carteiraId === 'todas' ? 'global' : carteiraId}.csv`
     a.click()
   }
 
   const handleExportNew = async () => {
-    if (!carteiraId) return
     setLoading(true)
     const { data: user } = await supabase.auth.getUser()
-    await supabase
-      .from('processos_enriquecimento')
-      .insert({ carteira_id: carteiraId, user_id: user?.user?.id })
+    await supabase.from('processos_enriquecimento').insert({
+      carteira_id: carteiraId === 'todas' ? null : carteiraId,
+      user_id: user?.user?.id,
+    })
     exportCsv()
     await loadProcessos()
     onLogAdded()
@@ -84,7 +88,7 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
             Gerencie a exportação e importação de dados enriquecidos.
           </p>
         </div>
-        <Button onClick={handleExportNew} disabled={loading || !carteiraId}>
+        <Button onClick={handleExportNew} disabled={loading}>
           <Plus className="w-4 h-4 mr-2" /> Novo Enriquecimento
         </Button>
       </div>

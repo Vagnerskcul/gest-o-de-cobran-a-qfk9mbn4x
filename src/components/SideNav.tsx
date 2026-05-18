@@ -2,7 +2,6 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   ChevronUp,
   ChevronLeft,
-  DollarSign,
   LayoutDashboard,
   Users,
   MessageSquare,
@@ -10,6 +9,8 @@ import {
   Settings,
   UserCircle,
   FileText,
+  Wand2,
+  Database,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +29,18 @@ export function SideNav() {
       path: '/wallets',
       label: 'Carteiras',
       isActive: location.pathname === '/wallets',
+    },
+    {
+      icon: Wand2,
+      path: '/higienizacao',
+      label: 'Higienização',
+      isActive: location.pathname === '/higienizacao',
+    },
+    {
+      icon: Database,
+      path: '/enriquecimento',
+      label: 'Enriquecimento',
+      isActive: location.pathname === '/enriquecimento',
     },
     { icon: MessageSquare, path: '/messages', label: 'Mensagens' },
     { icon: ListTodo, path: '/tasks', label: 'Tarefas' },

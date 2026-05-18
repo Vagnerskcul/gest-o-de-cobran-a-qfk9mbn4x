@@ -8,6 +8,7 @@ import WalletDetails from './pages/WalletDetails'
 import Ingestion from './pages/Ingestion'
 import Disparos from './pages/Disparos'
 import Higienizacao from './pages/Higienizacao'
+import Enriquecimento from './pages/Enriquecimento'
 import Configuracoes from './pages/Configuracoes'
 import EmailTemplates from './pages/EmailTemplates'
 import WhatsAppTemplates from './pages/WhatsAppTemplates'
@@ -37,6 +38,7 @@ const AppRoutes = () => {
         <Route path="/ingestion" element={<Ingestion />} />
         <Route path="/disparos" element={<Disparos />} />
         <Route path="/higienizacao" element={<Higienizacao />} />
+        <Route path="/enriquecimento" element={<Enriquecimento />} />
         <Route path="/configuracoes" element={<Configuracoes />} />
         <Route path="/templates/email" element={<EmailTemplates />} />
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
