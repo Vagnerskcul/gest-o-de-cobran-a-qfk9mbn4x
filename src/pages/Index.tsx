@@ -11,9 +11,22 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
-import { Search, SlidersHorizontal, Layers, Loader2 } from 'lucide-react'
+import { Search, SlidersHorizontal, Layers, Loader2, ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function Index() {
@@ -24,6 +37,7 @@ export default function Index() {
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [totalCount, setTotalCount] = useState(0)
 
   const [advancedFilters, setAdvancedFilters] = useState<FiltersState>({
@@ -45,64 +59,74 @@ export default function Index() {
     tipoContribuinte: 'todos',
   })
 
+  const buildQuery = useCallback(
+    (isCount = false) => {
+      let query = supabase.from('Debitos_imoveis').select(
+        isCount
+          ? 'IdGuia, Fisicos!inner(Inscricao, Fisico_outros!inner(EhPrincipal, DtSaida, Contribuintes!inner(CRC, Nome, CgcCpf))), Tributos!inner(Descricao)'
+          : `
+          IdGuia, ExercicioLancto, VlrTotalGuia,
+          Fisicos!inner (
+            Inscricao, ImovelEndereco, ImovelBairro, ImovelCep,
+            Fisico_outros!inner (
+              EhPrincipal, DtSaida,
+              Contribuintes!inner (
+                CRC, Nome, CgcCpf
+              )
+            )
+          ),
+          Tributos!inner(Descricao)
+        `,
+        isCount ? undefined : { count: 'exact' },
+      )
+
+      // @ts-expect-error - column created via migration for active wallet exclusivity
+      query = query.eq('in_active_wallet', false)
+
+      if (searchTerm) {
+        query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)
+      }
+
+      if (advancedFilters.inscricao)
+        query = query.ilike('Fisicos.Inscricao', `%${advancedFilters.inscricao}%`)
+      if (advancedFilters.endereco)
+        query = query.ilike('Fisicos.ImovelEndereco', `%${advancedFilters.endereco}%`)
+      if (advancedFilters.bairro)
+        query = query.ilike('Fisicos.ImovelBairro', `%${advancedFilters.bairro}%`)
+      if (advancedFilters.cep) query = query.ilike('Fisicos.ImovelCep', `%${advancedFilters.cep}%`)
+
+      if (advancedFilters.nome)
+        query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${advancedFilters.nome}%`)
+      if (advancedFilters.cgccpf)
+        query = query.ilike(
+          'Fisicos.Fisico_outros.Contribuintes.CgcCpf',
+          `%${advancedFilters.cgccpf}%`,
+        )
+      if (advancedFilters.crc)
+        query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', advancedFilters.crc)
+
+      if (advancedFilters.tributo)
+        query = query.ilike('Tributos.Descricao', `%${advancedFilters.tributo}%`)
+      if (advancedFilters.exercicio) query = query.eq('ExercicioLancto', advancedFilters.exercicio)
+      if (advancedFilters.vlrMin) query = query.gte('VlrTotalGuia', advancedFilters.vlrMin)
+      if (advancedFilters.vlrMax) query = query.lte('VlrTotalGuia', advancedFilters.vlrMax)
+
+      if (advancedFilters.tipoContribuinte === 'principal') {
+        query = query.in('Fisicos.Fisico_outros.EhPrincipal', ['S', 'SIM', 'Sim', 'sim'])
+      } else {
+        query = query.is('Fisicos.Fisico_outros.DtSaida', null)
+      }
+
+      return query
+    },
+    [searchTerm, advancedFilters],
+  )
+
   const loadData = useCallback(async () => {
     setLoading(true)
 
-    let query = supabase.from('Debitos_imoveis').select(
-      `
-        IdGuia, ExercicioLancto, VlrTotalGuia,
-        Fisicos!inner (
-          Inscricao, ImovelEndereco, ImovelBairro, ImovelCep,
-          Fisico_outros!inner (
-            EhPrincipal, DtSaida,
-            Contribuintes!inner (
-              CRC, Nome, CgcCpf
-            )
-          )
-        ),
-        Tributos!inner(Descricao)
-      `,
-      { count: 'exact' },
-    )
+    let query = buildQuery(false)
 
-    // @ts-expect-error - column created via migration for active wallet exclusivity
-    query = query.eq('in_active_wallet', false)
-
-    if (searchTerm) {
-      query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)
-    }
-
-    if (advancedFilters.inscricao)
-      query = query.ilike('Fisicos.Inscricao', `%${advancedFilters.inscricao}%`)
-    if (advancedFilters.endereco)
-      query = query.ilike('Fisicos.ImovelEndereco', `%${advancedFilters.endereco}%`)
-    if (advancedFilters.bairro)
-      query = query.ilike('Fisicos.ImovelBairro', `%${advancedFilters.bairro}%`)
-    if (advancedFilters.cep) query = query.ilike('Fisicos.ImovelCep', `%${advancedFilters.cep}%`)
-
-    if (advancedFilters.nome)
-      query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${advancedFilters.nome}%`)
-    if (advancedFilters.cgccpf)
-      query = query.ilike(
-        'Fisicos.Fisico_outros.Contribuintes.CgcCpf',
-        `%${advancedFilters.cgccpf}%`,
-      )
-    if (advancedFilters.crc)
-      query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', advancedFilters.crc)
-
-    if (advancedFilters.tributo)
-      query = query.ilike('Tributos.Descricao', `%${advancedFilters.tributo}%`)
-    if (advancedFilters.exercicio) query = query.eq('ExercicioLancto', advancedFilters.exercicio)
-    if (advancedFilters.vlrMin) query = query.gte('VlrTotalGuia', advancedFilters.vlrMin)
-    if (advancedFilters.vlrMax) query = query.lte('VlrTotalGuia', advancedFilters.vlrMax)
-
-    if (advancedFilters.tipoContribuinte === 'principal') {
-      query = query.in('Fisicos.Fisico_outros.EhPrincipal', ['S', 'SIM', 'Sim', 'sim'])
-    } else {
-      query = query.is('Fisicos.Fisico_outros.DtSaida', null)
-    }
-
-    const pageSize = 50
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
 
@@ -136,23 +160,41 @@ export default function Index() {
       setTotalCount(count || 0)
     }
     setLoading(false)
-  }, [searchTerm, advancedFilters, page])
+  }, [buildQuery, page, pageSize])
 
   useEffect(() => {
     loadData()
   }, [loadData])
 
-  const handleSelectAll = (checked: boolean) => {
+  const handleSelectAllPage = (checked: boolean) => {
     if (checked) {
-      setSelectedIds(debitos.map((d) => d.id))
+      const pageIds = debitos.map((d) => d.id)
+      setSelectedIds((prev) => [...new Set([...prev, ...pageIds])])
     } else {
-      setSelectedIds([])
+      const pageIds = debitos.map((d) => d.id)
+      setSelectedIds((prev) => prev.filter((x) => !pageIds.includes(x)))
     }
+  }
+
+  const handleSelectAllFiltered = async () => {
+    setLoading(true)
+    const query = buildQuery(true).limit(100000)
+    const { data, error } = await query
+
+    if (error) {
+      console.error(error)
+      toast.error('Erro ao selecionar todos')
+    } else {
+      const allIds = (data || []).map((item: any) => item.IdGuia)
+      setSelectedIds([...new Set(allIds)])
+      toast.success(`${allIds.length} registros selecionados`)
+    }
+    setLoading(false)
   }
 
   const handleSelectOne = (id: number, checked: boolean) => {
     if (checked) {
-      setSelectedIds((prev) => [...prev, id])
+      setSelectedIds((prev) => [...new Set([...prev, id])])
     } else {
       setSelectedIds((prev) => prev.filter((x) => x !== id))
     }
@@ -162,7 +204,7 @@ export default function Index() {
     <div className="p-6 max-w-7xl mx-auto h-full flex flex-col bg-[#F9FAFB]">
       <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Consulta de Débitos</h1>
+          <h1 className="text-2xl font-bold text-foreground">Débitos a cobrar</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Pesquise e selecione débitos disponíveis para adicionar em carteiras.
           </p>
@@ -205,11 +247,36 @@ export default function Index() {
           <Table>
             <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
               <TableRow>
-                <TableHead className="w-12">
-                  <Checkbox
-                    checked={selectedIds.length > 0 && selectedIds.length === debitos.length}
-                    onCheckedChange={(c) => handleSelectAll(!!c)}
-                  />
+                <TableHead className="w-16">
+                  <div className="flex items-center gap-1">
+                    <Checkbox
+                      checked={
+                        debitos.length > 0 && debitos.every((d) => selectedIds.includes(d.id))
+                      }
+                      onCheckedChange={(c) => handleSelectAllPage(!!c)}
+                    />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button className="text-muted-foreground hover:text-foreground outline-none">
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem onClick={() => handleSelectAllPage(true)}>
+                          Selecionar página
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleSelectAllPage(false)}>
+                          Desmarcar página
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleSelectAllFiltered}>
+                          Selecionar todos ({totalCount})
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSelectedIds([])}>
+                          Desmarcar todos
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </TableHead>
                 <TableHead>Guia</TableHead>
                 <TableHead>Inscrição</TableHead>
@@ -264,27 +331,57 @@ export default function Index() {
             </TableBody>
           </Table>
         </div>
-        <div className="p-4 border-t border-border flex justify-between items-center bg-slate-50 text-sm">
-          <span className="text-muted-foreground">Total: {totalCount} registros</span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="bg-white"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Anterior
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="bg-white"
-              disabled={debitos.length < 50}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Próxima
-            </Button>
+        <div className="p-4 border-t border-border flex justify-between items-center bg-slate-50 text-sm flex-wrap gap-4">
+          <div className="text-muted-foreground flex items-center gap-4">
+            <span>
+              {selectedIds.length} selecionado(s) de {totalCount} registros
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">Itens por página:</span>
+              <Select
+                value={pageSize.toString()}
+                onValueChange={(v) => {
+                  setPageSize(Number(v))
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger className="h-8 w-[70px] bg-white">
+                  <SelectValue placeholder={pageSize.toString()} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <span className="text-muted-foreground min-w-[100px] text-right">
+              {totalCount === 0 ? 0 : (page - 1) * pageSize + 1} -{' '}
+              {Math.min(page * pageSize, totalCount)} de {totalCount}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-white"
+                disabled={page === 1}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Anterior
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-white"
+                disabled={page * pageSize >= totalCount}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Próxima
+              </Button>
+            </div>
           </div>
         </div>
       </div>

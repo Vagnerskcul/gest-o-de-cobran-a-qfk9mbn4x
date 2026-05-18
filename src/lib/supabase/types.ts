@@ -270,6 +270,7 @@ export type Database = {
           IdDevedor: number | null
           IdGuia: number
           IdOrigem: number | null
+          in_active_wallet: boolean | null
           SetorDevedor: string | null
           SetorOrigem: string | null
           VlrJuros: number | null
@@ -283,6 +284,7 @@ export type Database = {
           IdDevedor?: number | null
           IdGuia?: number
           IdOrigem?: number | null
+          in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           VlrJuros?: number | null
@@ -296,6 +298,7 @@ export type Database = {
           IdDevedor?: number | null
           IdGuia?: number
           IdOrigem?: number | null
+          in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           VlrJuros?: number | null
@@ -900,6 +903,7 @@ export const Constants = {
 //   VlrMulta: real (nullable)
 //   VlrTotalGuia: real (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+//   in_active_wallet: boolean (nullable, default: false)
 // Table: Fisico_outros
 //   IdFisicoOutro: bigint (not null)
 //   IdFisico: bigint (nullable)
@@ -1209,6 +1213,65 @@ export const Constants = {
 //   END;
 //   $function$
 //
+// FUNCTION update_debito_in_active_wallet()
+//   CREATE OR REPLACE FUNCTION public.update_debito_in_active_wallet()
+//    RETURNS trigger
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   BEGIN
+//     IF TG_OP = 'INSERT' THEN
+//       IF EXISTS (SELECT 1 FROM public.carteiras WHERE id = NEW.carteira_id AND status != 'Excluída') THEN
+//         UPDATE public."Debitos_imoveis" SET in_active_wallet = true WHERE "IdGuia" = NEW.debito_id;
+//       END IF;
+//     ELSIF TG_OP = 'DELETE' THEN
+//       IF NOT EXISTS (
+//         SELECT 1 FROM public.carteira_debitos cd
+//         JOIN public.carteiras c ON cd.carteira_id = c.id
+//         WHERE cd.debito_id = OLD.debito_id AND c.status != 'Excluída'
+//       ) THEN
+//         UPDATE public."Debitos_imoveis" SET in_active_wallet = false WHERE "IdGuia" = OLD.debito_id;
+//       END IF;
+//     END IF;
+//     RETURN NULL;
+//   END;
+//   $function$
+//
+// FUNCTION update_debitos_on_carteira_status_change()
+//   CREATE OR REPLACE FUNCTION public.update_debitos_on_carteira_status_change()
+//    RETURNS trigger
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   BEGIN
+//     IF OLD.status != NEW.status THEN
+//       IF NEW.status = 'Excluída' THEN
+//         UPDATE public."Debitos_imoveis" d
+//         SET in_active_wallet = false
+//         FROM public.carteira_debitos cd
+//         WHERE cd.debito_id = d."IdGuia" AND cd.carteira_id = NEW.id
+//           AND NOT EXISTS (
+//             SELECT 1 FROM public.carteira_debitos cd2
+//             JOIN public.carteiras c2 ON cd2.carteira_id = c2.id
+//             WHERE cd2.debito_id = d."IdGuia" AND c2.status != 'Excluída' AND c2.id != NEW.id
+//           );
+//       ELSIF OLD.status = 'Excluída' AND NEW.status != 'Excluída' THEN
+//         UPDATE public."Debitos_imoveis" d
+//         SET in_active_wallet = true
+//         FROM public.carteira_debitos cd
+//         WHERE cd.debito_id = d."IdGuia" AND cd.carteira_id = NEW.id;
+//       END IF;
+//     END IF;
+//     RETURN NEW;
+//   END;
+//   $function$
+//
+
+// --- TRIGGERS ---
+// Table: carteira_debitos
+//   trg_update_debito_in_active_wallet: CREATE TRIGGER trg_update_debito_in_active_wallet AFTER INSERT OR DELETE ON public.carteira_debitos FOR EACH ROW EXECUTE FUNCTION update_debito_in_active_wallet()
+// Table: carteiras
+//   trg_update_debitos_on_carteira_status_change: CREATE TRIGGER trg_update_debitos_on_carteira_status_change AFTER UPDATE ON public.carteiras FOR EACH ROW EXECUTE FUNCTION update_debitos_on_carteira_status_change()
 
 // --- INDEXES ---
 // Table: configuracoes_smtp

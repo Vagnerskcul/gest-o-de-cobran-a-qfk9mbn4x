@@ -17,11 +17,10 @@ export function SideNav() {
   const location = useLocation()
 
   const navItems = [
-    { icon: LayoutDashboard, path: '/dashboard', label: 'Débitos' },
     {
-      icon: DollarSign,
+      icon: LayoutDashboard,
       path: '/',
-      label: 'Consulta de Débitos',
+      label: 'Débitos a cobrar',
       isActive: location.pathname === '/',
     },
     {
