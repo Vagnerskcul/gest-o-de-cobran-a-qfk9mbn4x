@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Loader2, Send, ListChecks } from 'lucide-react'
+import { ArrowLeft, Loader2, Send, ListChecks, Edit, Trash2 } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -12,19 +12,44 @@ import {
 } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { DisparoManualModal } from '@/components/DisparoManualModal'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { Eye } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { toast } from 'sonner'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+
   const [carteira, setCarteira] = useState<any>(null)
   const [debitos, setDebitos] = useState<any[]>([])
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
+
+  // Edit / Delete State
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [editData, setEditData] = useState({ nome: '', responsavel: '', status: '' })
+  const [processing, setProcessing] = useState(false)
 
   const loadData = useCallback(async () => {
     if (!id) return
@@ -32,6 +57,13 @@ export default function WalletDetails() {
 
     const { data: cartData } = await supabase.from('carteiras').select('*').eq('id', id).single()
     setCarteira(cartData)
+    if (cartData) {
+      setEditData({
+        nome: cartData.nome,
+        responsavel: cartData.responsavel || '',
+        status: cartData.status,
+      })
+    }
 
     const { data: cartDebitos } = await supabase
       .from('carteira_debitos')
@@ -83,14 +115,6 @@ export default function WalletDetails() {
             return false
           })
         }
-        if (!principal && exercicio) {
-          principal = fisicoOutros.find((fo: any) => {
-            if (fo.DtSaida) {
-              return new Date(fo.DtSaida).getFullYear() >= exercicio
-            }
-            return false
-          })
-        }
         principal = principal || fisicoOutros[0]
 
         const contribuinte = Array.isArray(principal?.Contribuintes)
@@ -117,19 +141,35 @@ export default function WalletDetails() {
   }, [loadData])
 
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedDebitos(debitos.map((d) => d.debito_id))
-    } else {
-      setSelectedDebitos([])
-    }
+    if (checked) setSelectedDebitos(debitos.map((d) => d.debito_id))
+    else setSelectedDebitos([])
   }
 
-  const handleSelectOne = (id: number, checked: boolean) => {
-    if (checked) {
-      setSelectedDebitos((prev) => [...prev, id])
+  const handleSelectOne = (debitoId: number, checked: boolean) => {
+    if (checked) setSelectedDebitos((prev) => [...prev, debitoId])
+    else setSelectedDebitos((prev) => prev.filter((x) => x !== debitoId))
+  }
+
+  const handleUpdateWallet = async () => {
+    if (!editData.nome) return toast.error('Nome é obrigatório')
+    setProcessing(true)
+    const { error } = await supabase.from('carteiras').update(editData).eq('id', id!)
+    if (error) {
+      toast.error('Erro ao atualizar carteira')
     } else {
-      setSelectedDebitos((prev) => prev.filter((x) => x !== id))
+      toast.success('Carteira atualizada!')
+      setEditModalOpen(false)
+      loadData()
     }
+    setProcessing(false)
+  }
+
+  const handleDeleteWallet = async () => {
+    setProcessing(true)
+    await supabase.from('carteiras').update({ status: 'Excluída' }).eq('id', id!)
+    await supabase.from('carteira_debitos').delete().eq('carteira_id', id!)
+    toast.success('Carteira excluída. Os débitos foram liberados para novas carteiras.')
+    navigate('/wallets')
   }
 
   if (loading) {
@@ -142,13 +182,9 @@ export default function WalletDetails() {
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
-
   const stats = {
     total: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
     emAberto: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
-    pagos: { qtd: 0, valor: 0 },
-    parcelados: { qtd: 0, valor: 0 },
-    baixados: { qtd: 0, valor: 0 },
   }
 
   return (
@@ -161,14 +197,33 @@ export default function WalletDetails() {
           >
             <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para Carteiras
           </Link>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
-            {carteira?.nome || 'Detalhes da Carteira'}
-          </h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">{carteira?.nome}</h2>
+            {carteira?.status === 'Excluída' && (
+              <span className="px-2 py-1 bg-red-100 text-red-700 text-xs font-semibold rounded-full uppercase">
+                Excluída
+              </span>
+            )}
+          </div>
           <p className="text-muted-foreground mt-1 text-sm">
-            Visualize os débitos desta carteira e inicie disparos em lote ou manuais.
+            Responsável: {carteira?.responsavel || 'Não atribuído'} | Status: {carteira?.status}
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
+          {carteira?.status !== 'Excluída' && (
+            <>
+              <Button variant="outline" className="bg-white" onClick={() => setEditModalOpen(true)}>
+                <Edit className="w-4 h-4 mr-2" /> Editar
+              </Button>
+              <Button
+                variant="outline"
+                className="bg-white text-destructive border-destructive/30 hover:bg-destructive/10"
+                onClick={() => setDeleteModalOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-2" /> Excluir
+              </Button>
+            </>
+          )}
           <DisparoLoteModal
             carteiraId={id!}
             selectedIds={selectedDebitos}
@@ -206,37 +261,6 @@ export default function WalletDetails() {
               </p>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-emerald-600 uppercase">Pagos</CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{stats.pagos.qtd}</div>
-              <p className="text-xs text-muted-foreground">{formatCurrency(stats.pagos.valor)}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-amber-600 uppercase">Parcelados</CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{stats.parcelados.qtd}</div>
-              <p className="text-xs text-muted-foreground">
-                {formatCurrency(stats.parcelados.valor)}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-slate-500 uppercase">Baixados</CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{stats.baixados.qtd}</div>
-              <p className="text-xs text-muted-foreground">
-                {formatCurrency(stats.baixados.valor)}
-              </p>
-            </CardContent>
-          </Card>
         </div>
 
         <div className="bg-white border border-border rounded-lg shadow-sm flex-1 flex flex-col min-h-0 min-h-[400px]">
@@ -257,21 +281,23 @@ export default function WalletDetails() {
                   <TableHead>Contribuinte</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead className="text-right w-[200px]">Ações</TableHead>
+                  <TableHead className="text-right w-[150px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {debitos.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                      Nenhum débito encontrado nesta carteira.
+                      {carteira?.status === 'Excluída'
+                        ? 'Os débitos desta carteira foram liberados após a exclusão.'
+                        : 'Nenhum débito encontrado nesta carteira.'}
                     </TableCell>
                   </TableRow>
                 ) : (
                   debitos.map((d) => (
                     <TableRow
                       key={d.debito_id}
-                      className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50/50' : ''}
+                      className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50' : ''}
                     >
                       <TableCell>
                         <Checkbox
@@ -289,22 +315,17 @@ export default function WalletDetails() {
                       </TableCell>
                       <TableCell className="text-xs">{d.cpfCnpj}</TableCell>
                       <TableCell className="text-right font-medium">
-                        {new Intl.NumberFormat('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        }).format(d.valor)}
+                        {formatCurrency(d.valor)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 bg-white"
-                            onClick={() => setSelectedDebitId(d.debito_id)}
-                          >
-                            <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
-                          </Button>
-                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 bg-white"
+                          onClick={() => setSelectedDebitId(d.debito_id)}
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))
@@ -321,6 +342,75 @@ export default function WalletDetails() {
         open={!!selectedDebitId}
         onOpenChange={(o) => !o && setSelectedDebitId(null)}
       />
+
+      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar Carteira</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Nome</Label>
+              <Input
+                value={editData.nome}
+                onChange={(e) => setEditData({ ...editData, nome: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Responsável</Label>
+              <Input
+                value={editData.responsavel}
+                onChange={(e) => setEditData({ ...editData, responsavel: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select
+                value={editData.status}
+                onValueChange={(v) => setEditData({ ...editData, status: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Ativa">Ativa</SelectItem>
+                  <SelectItem value="Em Espera">Em Espera</SelectItem>
+                  <SelectItem value="Pausada">Pausada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleUpdateWallet} disabled={processing}>
+              {processing ? 'Salvando...' : 'Salvar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Excluir Carteira</DialogTitle>
+            <DialogDescription>
+              A carteira será marcada como excluída e seus débitos retornarão para a tela de
+              Consulta de Débitos para novas associações. O histórico de ações e disparos realizados
+              nesta carteira será preservado.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setDeleteModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteWallet} disabled={processing}>
+              {processing ? 'Excluindo...' : 'Confirmar Exclusão'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

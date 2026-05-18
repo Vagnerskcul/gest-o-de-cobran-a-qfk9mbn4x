@@ -10,6 +10,14 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 export interface FiltersState {
   inscricao: string
@@ -27,6 +35,7 @@ export interface FiltersState {
   matricula?: string
   quadra?: string
   lotes?: string
+  tipoContribuinte?: string
 }
 
 interface Props {
@@ -47,6 +56,7 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
     setFilters(temp)
     onOpenChange(false)
   }
+
   const clear = () => {
     const empty = {
       inscricao: '',
@@ -64,6 +74,7 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
       matricula: '',
       quadra: '',
       lotes: '',
+      tipoContribuinte: 'todos',
     }
     setTemp(empty)
     setFilters(empty)
@@ -114,22 +125,29 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
                 onChange={(e) => setTemp({ ...temp, matricula: e.target.value })}
               />
             </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Quadra"
-                value={temp.quadra || ''}
-                onChange={(e) => setTemp({ ...temp, quadra: e.target.value })}
-              />
-              <Input
-                placeholder="Lotes"
-                value={temp.lotes || ''}
-                onChange={(e) => setTemp({ ...temp, lotes: e.target.value })}
-              />
-            </div>
           </div>
           <Separator />
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h4 className="font-medium text-sm text-primary">Contribuinte</h4>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Tipo de Contribuinte</Label>
+              <Select
+                value={temp.tipoContribuinte || 'todos'}
+                onValueChange={(val) => setTemp({ ...temp, tipoContribuinte: val })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o filtro..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">
+                    Todos os Ativos (Principal, Espólio, Compromissário)
+                  </SelectItem>
+                  <SelectItem value="principal">Apenas Contribuinte Principal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             <Input
               placeholder="Nome"
               value={temp.nome}
@@ -139,11 +157,6 @@ export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }
               placeholder="CPF/CNPJ"
               value={temp.cgccpf}
               onChange={(e) => setTemp({ ...temp, cgccpf: e.target.value })}
-            />
-            <Input
-              placeholder="CRC (Código exato)"
-              value={temp.crc}
-              onChange={(e) => setTemp({ ...temp, crc: e.target.value })}
             />
           </div>
           <Separator />

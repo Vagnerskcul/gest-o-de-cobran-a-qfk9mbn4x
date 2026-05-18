@@ -1061,7 +1061,6 @@ export const Constants = {
 // Table: contatos
 //   FOREIGN KEY contatos_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY contatos_pkey: PRIMARY KEY (id)
-//   CHECK contatos_tipo_check: CHECK ((tipo = ANY (ARRAY['telefone_fixo'::text, 'telefone_celular'::text, 'email'::text, 'outro'::text])))
 // Table: disparos_meta
 //   FOREIGN KEY disparos_meta_acao_id_fkey: FOREIGN KEY (acao_id) REFERENCES acoes_carteira(id) ON DELETE CASCADE
 //   FOREIGN KEY disparos_meta_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE

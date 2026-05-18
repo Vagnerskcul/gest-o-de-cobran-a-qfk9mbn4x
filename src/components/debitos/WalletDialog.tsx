@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
 
@@ -28,81 +29,159 @@ interface WalletDialogProps {
 }
 
 export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: WalletDialogProps) {
+  const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [name, setName] = useState('')
   const [responsible, setResponsible] = useState('')
   const [status, setStatus] = useState('Ativa')
-  const [creating, setCreating] = useState(false)
+  const [existingWalletId, setExistingWalletId] = useState('')
+  const [wallets, setWallets] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
   const { toast } = useToast()
 
-  const handleCreate = async () => {
-    if (!name)
-      return toast({ title: 'Aviso', description: 'Informe o nome.', variant: 'destructive' })
-    setCreating(true)
-    const { data: wallet, error } = await supabase
-      .from('carteiras')
-      .insert({ nome: name, responsavel: responsible, status })
-      .select()
-      .single()
-    if (error || !wallet) {
-      toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
-      setCreating(false)
-      return
+  useEffect(() => {
+    if (open) {
+      supabase
+        .from('carteiras')
+        .select('id, nome')
+        .neq('status', 'Excluída')
+        .order('nome')
+        .then(({ data }) => setWallets(data || []))
     }
-    const links = selectedIds.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
-    await supabase.from('carteira_debitos').insert(links)
-    toast({ title: 'Sucesso', description: 'Carteira criada!' })
+  }, [open])
+
+  const handleConfirm = async () => {
+    setLoading(true)
+
+    if (mode === 'new') {
+      if (!name) {
+        setLoading(false)
+        return toast({ title: 'Aviso', description: 'Informe o nome.', variant: 'destructive' })
+      }
+
+      const { data: wallet, error } = await supabase
+        .from('carteiras')
+        .insert({ nome: name, responsavel: responsible, status })
+        .select()
+        .single()
+
+      if (error || !wallet) {
+        toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
+        setLoading(false)
+        return
+      }
+
+      const links = selectedIds.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
+      await supabase.from('carteira_debitos').insert(links)
+      toast({ title: 'Sucesso', description: 'Carteira criada!' })
+    } else {
+      if (!existingWalletId) {
+        setLoading(false)
+        return toast({
+          title: 'Aviso',
+          description: 'Selecione uma carteira.',
+          variant: 'destructive',
+        })
+      }
+
+      const links = selectedIds.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
+      const { error } = await supabase
+        .from('carteira_debitos')
+        .upsert(links, { onConflict: 'carteira_id,debito_id' })
+
+      if (error) {
+        toast({ title: 'Erro', description: 'Erro ao adicionar débitos.', variant: 'destructive' })
+        setLoading(false)
+        return
+      }
+      toast({ title: 'Sucesso', description: 'Débitos adicionados à carteira existente!' })
+    }
+
     onSuccess()
-    setCreating(false)
+    setLoading(false)
     setName('')
     setResponsible('')
+    onOpenChange(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nova Carteira</DialogTitle>
+          <DialogTitle>Gerenciar Carteira</DialogTitle>
           <DialogDescription>
-            Você está prestes a criar uma carteira com {selectedIds.length} débitos.
+            Você está prestes a associar {selectedIds.length} débitos a uma carteira.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-4">
-          <div className="space-y-2">
-            <Label>Nome</Label>
-            <Input
-              placeholder="Ex: IPTU 2023 - Atraso Alto"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Responsável</Label>
-            <Input
-              placeholder="Nome do operador"
-              value={responsible}
-              onChange={(e) => setResponsible(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Status Inicial</Label>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Ativa">Ativa</SelectItem>
-                <SelectItem value="Em Espera">Em Espera</SelectItem>
-                <SelectItem value="Pausada">Pausada</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+
+        <Tabs value={mode} onValueChange={(v: any) => setMode(v)} className="mt-4">
+          <TabsList className="grid w-full grid-cols-2 mb-4">
+            <TabsTrigger value="new">Nova Carteira</TabsTrigger>
+            <TabsTrigger value="existing">Adicionar à Existente</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="new" className="space-y-4">
+            <div className="space-y-2">
+              <Label>Nome da Carteira</Label>
+              <Input
+                placeholder="Ex: IPTU 2023 - Atraso Alto"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Responsável (Operador)</Label>
+              <Input
+                placeholder="Nome do operador"
+                value={responsible}
+                onChange={(e) => setResponsible(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Status Inicial</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Ativa">Ativa</SelectItem>
+                  <SelectItem value="Em Espera">Em Espera</SelectItem>
+                  <SelectItem value="Pausada">Pausada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="existing" className="space-y-4">
+            <div className="space-y-2 pt-2 pb-6">
+              <Label>Selecione a Carteira Ativa</Label>
+              <Select value={existingWalletId} onValueChange={setExistingWalletId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {wallets.length === 0 ? (
+                    <SelectItem value="none" disabled>
+                      Nenhuma carteira ativa
+                    </SelectItem>
+                  ) : (
+                    wallets.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {w.nome}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          </TabsContent>
+        </Tabs>
+
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={handleCreate} disabled={creating}>
-            {creating ? 'Criando...' : 'Confirmar'}
+          <Button onClick={handleConfirm} disabled={loading}>
+            {loading ? 'Salvando...' : 'Confirmar'}
           </Button>
         </DialogFooter>
       </DialogContent>
