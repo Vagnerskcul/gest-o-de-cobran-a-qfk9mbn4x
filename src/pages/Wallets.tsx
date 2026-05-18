@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Filter, Layers, Clock, User, LayoutGrid, List, ChevronRight, Check } from 'lucide-react'
+import {
+  Filter,
+  Layers,
+  Clock,
+  User,
+  LayoutGrid,
+  List,
+  ChevronRight,
+  Check,
+  Receipt,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import {
