@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Loader2, Send, ListChecks, Edit, Trash2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Send, Edit, Trash2, SlidersHorizontal } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -29,6 +30,15 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog'
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+  SheetTrigger,
+} from '@/components/ui/sheet'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { Eye } from 'lucide-react'
@@ -44,6 +54,21 @@ export default function WalletDetails() {
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
+
+  // Filters State
+  const [walletFiltersOpen, setWalletFiltersOpen] = useState(false)
+  const [filters, setFilters] = useState({
+    idGuia: '',
+    idGuiaExclude: false,
+    inscricao: '',
+    inscricaoExclude: false,
+    contribuinte: '',
+    contribuinteExclude: false,
+    cpfCnpj: '',
+    cpfCnpjExclude: false,
+    valorMin: '',
+    valorMax: '',
+  })
 
   // Edit / Delete State
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -140,8 +165,40 @@ export default function WalletDetails() {
     loadData()
   }, [loadData])
 
+  const filteredDebitos = useMemo(() => {
+    return debitos.filter((d) => {
+      if (filters.idGuia) {
+        const match = String(d.debito_id) === filters.idGuia
+        if (filters.idGuiaExclude ? match : !match) return false
+      }
+      if (filters.inscricao) {
+        const match = d.inscricao.toLowerCase().includes(filters.inscricao.toLowerCase())
+        if (filters.inscricaoExclude ? match : !match) return false
+      }
+      if (filters.contribuinte) {
+        const match = d.nome.toLowerCase().includes(filters.contribuinte.toLowerCase())
+        if (filters.contribuinteExclude ? match : !match) return false
+      }
+      if (filters.cpfCnpj) {
+        const cleanTarget = String(filters.cpfCnpj).replace(/\D/g, '')
+        const cleanSource = String(d.cpfCnpj).replace(/\D/g, '')
+        if (cleanTarget) {
+          const match = cleanSource.includes(cleanTarget)
+          if (filters.cpfCnpjExclude ? match : !match) return false
+        }
+      }
+      if (filters.valorMin) {
+        if (d.valor < Number(filters.valorMin)) return false
+      }
+      if (filters.valorMax) {
+        if (d.valor > Number(filters.valorMax)) return false
+      }
+      return true
+    })
+  }, [debitos, filters])
+
   const handleSelectAll = (checked: boolean) => {
-    if (checked) setSelectedDebitos(debitos.map((d) => d.debito_id))
+    if (checked) setSelectedDebitos(filteredDebitos.map((d) => d.debito_id))
     else setSelectedDebitos([])
   }
 
@@ -182,10 +239,6 @@ export default function WalletDetails() {
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
-  const stats = {
-    total: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
-    emAberto: { qtd: debitos.length, valor: debitos.reduce((acc, d) => acc + d.valor, 0) },
-  }
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-y-auto">
@@ -238,7 +291,7 @@ export default function WalletDetails() {
       </div>
 
       <div className="p-6 flex-1 flex flex-col min-h-0 w-full">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 shrink-0">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6 shrink-0">
           <Card>
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs text-muted-foreground uppercase">
@@ -246,8 +299,10 @@ export default function WalletDetails() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{stats.total.qtd}</div>
-              <p className="text-xs text-muted-foreground">{formatCurrency(stats.total.valor)}</p>
+              <div className="text-2xl font-bold">{debitos.length}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -255,12 +310,186 @@ export default function WalletDetails() {
               <CardTitle className="text-xs text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{stats.emAberto.qtd}</div>
+              <div className="text-2xl font-bold">{debitos.length}</div>
               <p className="text-xs text-muted-foreground">
-                {formatCurrency(stats.emAberto.valor)}
+                {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
           </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-green-600 uppercase">Pagos</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">0</div>
+              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-orange-600 uppercase">Parcelados</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">0</div>
+              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-xs text-red-600 uppercase">Cancelados</CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-2xl font-bold">0</div>
+              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+            </CardContent>
+          </Card>
+          {filteredDebitos.length !== debitos.length && (
+            <Card className="bg-slate-50 border-primary/20">
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-xs text-primary uppercase">Filtrados</CardTitle>
+              </CardHeader>
+              <CardContent className="pb-4 px-4">
+                <div className="text-2xl font-bold">{filteredDebitos.length}</div>
+                <p className="text-xs text-muted-foreground">
+                  {formatCurrency(filteredDebitos.reduce((acc, d) => acc + d.valor, 0))}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 mb-4 bg-white p-3 border border-border rounded-lg shadow-sm shrink-0">
+          <div className="flex-1 text-sm font-medium text-muted-foreground">
+            Listando {filteredDebitos.length} débitos
+          </div>
+          <Sheet open={walletFiltersOpen} onOpenChange={setWalletFiltersOpen}>
+            <SheetTrigger asChild>
+              <Button variant="outline" className="bg-white">
+                <SlidersHorizontal className="w-4 h-4 mr-2" />
+                Filtros Avançados
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="w-[400px] sm:w-[540px] overflow-y-auto">
+              <SheetHeader>
+                <SheetTitle>Filtrar Débitos da Carteira</SheetTitle>
+                <SheetDescription>Filtre os resultados exibidos na tabela abaixo.</SheetDescription>
+              </SheetHeader>
+              <div className="py-6 space-y-6">
+                <div className="space-y-2">
+                  <Label>ID Guia</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Busca Exata"
+                      value={filters.idGuia}
+                      onChange={(e) => setFilters({ ...filters, idGuia: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.idGuiaExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, idGuiaExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Inscrição</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Contém..."
+                      value={filters.inscricao}
+                      onChange={(e) => setFilters({ ...filters, inscricao: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.inscricaoExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, inscricaoExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Contribuinte</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Contém nome..."
+                      value={filters.contribuinte}
+                      onChange={(e) => setFilters({ ...filters, contribuinte: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.contribuinteExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, contribuinteExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>CPF/CNPJ</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Apenas números..."
+                      value={filters.cpfCnpj}
+                      onChange={(e) => setFilters({ ...filters, cpfCnpj: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.cpfCnpjExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, cpfCnpjExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Valor Total (Faixa)</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      type="number"
+                      placeholder="Mínimo"
+                      value={filters.valorMin}
+                      onChange={(e) => setFilters({ ...filters, valorMin: e.target.value })}
+                    />
+                    <span className="text-muted-foreground">-</span>
+                    <Input
+                      type="number"
+                      placeholder="Máximo"
+                      value={filters.valorMax}
+                      onChange={(e) => setFilters({ ...filters, valorMax: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+              <SheetFooter>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setFilters({
+                      idGuia: '',
+                      idGuiaExclude: false,
+                      inscricao: '',
+                      inscricaoExclude: false,
+                      contribuinte: '',
+                      contribuinteExclude: false,
+                      cpfCnpj: '',
+                      cpfCnpjExclude: false,
+                      valorMin: '',
+                      valorMax: '',
+                    })
+                  }
+                >
+                  Limpar
+                </Button>
+                <Button onClick={() => setWalletFiltersOpen(false)}>Concluir</Button>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
         </div>
 
         <div className="bg-white border border-border rounded-lg shadow-sm flex-1 flex flex-col min-h-0 min-h-[400px]">
@@ -271,7 +500,8 @@ export default function WalletDetails() {
                   <TableHead className="w-12">
                     <Checkbox
                       checked={
-                        selectedDebitos.length > 0 && selectedDebitos.length === debitos.length
+                        selectedDebitos.length > 0 &&
+                        selectedDebitos.length === filteredDebitos.length
                       }
                       onCheckedChange={(c) => handleSelectAll(!!c)}
                     />
@@ -285,16 +515,16 @@ export default function WalletDetails() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {debitos.length === 0 ? (
+                {filteredDebitos.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
                       {carteira?.status === 'Excluída'
                         ? 'Os débitos desta carteira foram liberados após a exclusão.'
-                        : 'Nenhum débito encontrado nesta carteira.'}
+                        : 'Nenhum débito encontrado.'}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  debitos.map((d) => (
+                  filteredDebitos.map((d) => (
                     <TableRow
                       key={d.debito_id}
                       className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50' : ''}

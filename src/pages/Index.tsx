@@ -48,14 +48,6 @@ export default function Index() {
   const loadData = useCallback(async () => {
     setLoading(true)
 
-    // Fetch IDs of debits that are already in active wallets
-    const { data: activeWalletDebits } = await supabase
-      .from('carteira_debitos')
-      .select('debito_id, carteiras!inner(status)')
-      .neq('carteiras.status', 'Excluída')
-
-    const excludedIds = activeWalletDebits?.map((d) => d.debito_id) || []
-
     let query = supabase.from('Debitos_imoveis').select(
       `
         IdGuia, ExercicioLancto, VlrTotalGuia,
@@ -73,11 +65,8 @@ export default function Index() {
       { count: 'exact' },
     )
 
-    // Hide debits already in an active wallet
-    if (excludedIds.length > 0) {
-      // Chunking if array is too large, but for standard usage this works fine
-      query = query.not('IdGuia', 'in', `(${excludedIds.join(',')})`)
-    }
+    // @ts-expect-error - column created via migration for active wallet exclusivity
+    query = query.eq('in_active_wallet', false)
 
     if (searchTerm) {
       query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)

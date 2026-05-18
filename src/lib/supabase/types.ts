@@ -730,7 +730,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      merge_carteiras: {
+        Args: {
+          new_name: string
+          new_responsavel: string
+          new_status: string
+          wallet_ids: string[]
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never
@@ -1165,6 +1173,42 @@ export const Constants = {
 //   Policy "authenticated_all_whatsapp_templates" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
+
+// --- DATABASE FUNCTIONS ---
+// FUNCTION merge_carteiras(uuid[], text, text, text)
+//   CREATE OR REPLACE FUNCTION public.merge_carteiras(wallet_ids uuid[], new_name text, new_responsavel text, new_status text)
+//    RETURNS uuid
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//     new_wallet_id uuid;
+//   BEGIN
+//     -- Insert new wallet
+//     INSERT INTO public.carteiras (nome, responsavel, status)
+//     VALUES (new_name, new_responsavel, new_status)
+//     RETURNING id INTO new_wallet_id;
+//
+//     -- Move debits (avoid duplicates)
+//     INSERT INTO public.carteira_debitos (carteira_id, debito_id)
+//     SELECT DISTINCT new_wallet_id, debito_id
+//     FROM public.carteira_debitos
+//     WHERE carteira_id = ANY(wallet_ids)
+//     ON CONFLICT DO NOTHING;
+//
+//     -- Move actions and occurrences
+//     UPDATE public.acoes_carteira SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//     UPDATE public.ocorrencias_debito SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//     UPDATE public.processos_enriquecimento SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//
+//     -- Mark old wallets as deleted and remove their debits so they return to the available pool
+//     UPDATE public.carteiras SET status = 'Excluída' WHERE id = ANY(wallet_ids);
+//     DELETE FROM public.carteira_debitos WHERE carteira_id = ANY(wallet_ids);
+//
+//     RETURN new_wallet_id;
+//   END;
+//   $function$
+//
 
 // --- INDEXES ---
 // Table: configuracoes_smtp
