@@ -15,7 +15,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/s
 import { cn } from '@/lib/utils'
 
 const navItems = [
-  { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/', label: 'Débitos em aberto', icon: LayoutDashboard },
   { path: '/wallets', label: 'Carteiras', icon: Wallet },
   { path: '/ingestion', label: 'Ingestão', icon: Database },
   { path: '/higienizacao', label: 'Enriquecimento', icon: Sparkles },
