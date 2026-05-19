@@ -112,7 +112,7 @@ export default function Higienizacao() {
       .from('carteira_debitos')
       .select(`
       carteira_id,
-      Debitos_imoveis (
+      Debitos (
         Fisicos (
           Fisico_outros (
             Contribuintes ( CRC, Nome, Telefones, Email, CgcCpf, contatos (id, tipo, valor) )
@@ -134,7 +134,7 @@ export default function Higienizacao() {
 
     const uniqueMap = new Map()
     data?.forEach((cd: any) => {
-      const fisicos = cd.Debitos_imoveis?.Fisicos
+      const fisicos = cd.Debitos?.Fisicos
       const fArray = Array.isArray(fisicos) ? fisicos : fisicos ? [fisicos] : []
       fArray.forEach((f: any) => {
         if (!f?.Fisico_outros) return

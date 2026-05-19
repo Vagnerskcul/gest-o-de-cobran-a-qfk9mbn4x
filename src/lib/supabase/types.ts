@@ -34,7 +34,7 @@ export type Database = {
             foreignKeyName: 'acao_debitos_debito_id_fkey'
             columns: ['debito_id']
             isOneToOne: false
-            referencedRelation: 'Debitos_imoveis'
+            referencedRelation: 'Debitos'
             referencedColumns: ['IdGuia']
           },
         ]
@@ -102,7 +102,7 @@ export type Database = {
             foreignKeyName: 'carteira_debitos_debito_id_fkey'
             columns: ['debito_id']
             isOneToOne: false
-            referencedRelation: 'Debitos_imoveis'
+            referencedRelation: 'Debitos'
             referencedColumns: ['IdGuia']
           },
         ]
@@ -262,7 +262,7 @@ export type Database = {
         }
         Relationships: []
       }
-      Debitos_imoveis: {
+      Debitos: {
         Row: {
           CodTributo: number | null
           created_at: string
@@ -273,8 +273,11 @@ export type Database = {
           in_active_wallet: boolean | null
           SetorDevedor: string | null
           SetorOrigem: string | null
+          VlrCorrecao: number | null
+          VlrHonorarios: number | null
           VlrJuros: number | null
           VlrMulta: number | null
+          VlrOriginal: number | null
           VlrTotalGuia: number | null
         }
         Insert: {
@@ -287,8 +290,11 @@ export type Database = {
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
+          VlrCorrecao?: number | null
+          VlrHonorarios?: number | null
           VlrJuros?: number | null
           VlrMulta?: number | null
+          VlrOriginal?: number | null
           VlrTotalGuia?: number | null
         }
         Update: {
@@ -301,8 +307,11 @@ export type Database = {
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
+          VlrCorrecao?: number | null
+          VlrHonorarios?: number | null
           VlrJuros?: number | null
           VlrMulta?: number | null
+          VlrOriginal?: number | null
           VlrTotalGuia?: number | null
         }
         Relationships: [
@@ -375,7 +384,7 @@ export type Database = {
             foreignKeyName: 'disparos_meta_debito_id_fkey'
             columns: ['debito_id']
             isOneToOne: false
-            referencedRelation: 'Debitos_imoveis'
+            referencedRelation: 'Debitos'
             referencedColumns: ['IdGuia']
           },
         ]
@@ -593,7 +602,7 @@ export type Database = {
             foreignKeyName: 'ocorrencias_debito_debito_id_fkey'
             columns: ['debito_id']
             isOneToOne: false
-            referencedRelation: 'Debitos_imoveis'
+            referencedRelation: 'Debitos'
             referencedColumns: ['IdGuia']
           },
         ]
@@ -891,7 +900,7 @@ export const Constants = {
 //   Email: character varying (nullable)
 //   Telefones: character varying (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
-// Table: Debitos_imoveis
+// Table: Debitos
 //   IdGuia: bigint (not null)
 //   SetorOrigem: character varying (nullable)
 //   IdOrigem: bigint (nullable)
@@ -904,6 +913,9 @@ export const Constants = {
 //   VlrTotalGuia: real (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
 //   in_active_wallet: boolean (nullable, default: false)
+//   VlrOriginal: real (nullable)
+//   VlrCorrecao: real (nullable, default: 0)
+//   VlrHonorarios: real (nullable, default: 0)
 // Table: Fisico_outros
 //   IdFisicoOutro: bigint (not null)
 //   IdFisico: bigint (nullable)
@@ -1041,7 +1053,7 @@ export const Constants = {
 // --- CONSTRAINTS ---
 // Table: Contribuintes
 //   PRIMARY KEY Contribuintes_pkey: PRIMARY KEY ("CRC")
-// Table: Debitos_imoveis
+// Table: Debitos
 //   FOREIGN KEY Debitos_imoveis_CodTributo_fkey: FOREIGN KEY ("CodTributo") REFERENCES "Tributos"("IdTributo")
 //   FOREIGN KEY Debitos_imoveis_IdOrigem_fkey: FOREIGN KEY ("IdOrigem") REFERENCES "Fisicos"("IdFisico")
 //   PRIMARY KEY Debitos_imoveis_pkey: PRIMARY KEY ("IdGuia")
@@ -1055,14 +1067,14 @@ export const Constants = {
 //   PRIMARY KEY Tributos_pkey: PRIMARY KEY ("IdTributo")
 // Table: acao_debitos
 //   FOREIGN KEY acao_debitos_acao_id_fkey: FOREIGN KEY (acao_id) REFERENCES acoes_carteira(id) ON DELETE CASCADE
-//   FOREIGN KEY acao_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   FOREIGN KEY acao_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY acao_debitos_pkey: PRIMARY KEY (acao_id, debito_id)
 // Table: acoes_carteira
 //   FOREIGN KEY acoes_carteira_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY acoes_carteira_pkey: PRIMARY KEY (id)
 // Table: carteira_debitos
 //   FOREIGN KEY carteira_debitos_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
-//   FOREIGN KEY carteira_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   FOREIGN KEY carteira_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
 // Table: carteiras
 //   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
@@ -1076,7 +1088,7 @@ export const Constants = {
 // Table: disparos_meta
 //   FOREIGN KEY disparos_meta_acao_id_fkey: FOREIGN KEY (acao_id) REFERENCES acoes_carteira(id) ON DELETE CASCADE
 //   FOREIGN KEY disparos_meta_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
-//   FOREIGN KEY disparos_meta_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   FOREIGN KEY disparos_meta_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY disparos_meta_pkey: PRIMARY KEY (id)
 // Table: email_templates
 //   PRIMARY KEY email_templates_pkey: PRIMARY KEY (id)
@@ -1086,7 +1098,7 @@ export const Constants = {
 //   FOREIGN KEY logs_higienizacao_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 // Table: ocorrencias_debito
 //   FOREIGN KEY ocorrencias_debito_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
-//   FOREIGN KEY ocorrencias_debito_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos_imoveis"("IdGuia") ON DELETE CASCADE
+//   FOREIGN KEY ocorrencias_debito_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY ocorrencias_debito_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY ocorrencias_debito_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 // Table: processos_enriquecimento
@@ -1108,12 +1120,10 @@ export const Constants = {
 //     WITH CHECK: true
 //   Policy "authenticated_select_contribuintes" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
-// Table: Debitos_imoveis
-//   Policy "authenticated_all_debitos_imoveis" (ALL, PERMISSIVE) roles={authenticated}
+// Table: Debitos
+//   Policy "authenticated_all_debitos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
-//   Policy "authenticated_select_debitos" (SELECT, PERMISSIVE) roles={authenticated}
-//     USING: true
 // Table: Fisico_outros
 //   Policy "authenticated_all_fisico_outros" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
@@ -1234,7 +1244,7 @@ export const Constants = {
 //   BEGIN
 //     IF TG_OP = 'INSERT' THEN
 //       IF EXISTS (SELECT 1 FROM public.carteiras WHERE id = NEW.carteira_id AND status != 'Excluída') THEN
-//         UPDATE public."Debitos_imoveis" SET in_active_wallet = true WHERE "IdGuia" = NEW.debito_id;
+//         UPDATE public."Debitos" SET in_active_wallet = true WHERE "IdGuia" = NEW.debito_id;
 //       END IF;
 //     ELSIF TG_OP = 'DELETE' THEN
 //       IF NOT EXISTS (
@@ -1242,7 +1252,7 @@ export const Constants = {
 //         JOIN public.carteiras c ON cd.carteira_id = c.id
 //         WHERE cd.debito_id = OLD.debito_id AND c.status != 'Excluída'
 //       ) THEN
-//         UPDATE public."Debitos_imoveis" SET in_active_wallet = false WHERE "IdGuia" = OLD.debito_id;
+//         UPDATE public."Debitos" SET in_active_wallet = false WHERE "IdGuia" = OLD.debito_id;
 //       END IF;
 //     END IF;
 //     RETURN NULL;
@@ -1258,7 +1268,7 @@ export const Constants = {
 //   BEGIN
 //     IF OLD.status != NEW.status THEN
 //       IF NEW.status = 'Excluída' THEN
-//         UPDATE public."Debitos_imoveis" d
+//         UPDATE public."Debitos" d
 //         SET in_active_wallet = false
 //         FROM public.carteira_debitos cd
 //         WHERE cd.debito_id = d."IdGuia" AND cd.carteira_id = NEW.id
@@ -1268,7 +1278,7 @@ export const Constants = {
 //             WHERE cd2.debito_id = d."IdGuia" AND c2.status != 'Excluída' AND c2.id != NEW.id
 //           );
 //       ELSIF OLD.status = 'Excluída' AND NEW.status != 'Excluída' THEN
-//         UPDATE public."Debitos_imoveis" d
+//         UPDATE public."Debitos" d
 //         SET in_active_wallet = true
 //         FROM public.carteira_debitos cd
 //         WHERE cd.debito_id = d."IdGuia" AND cd.carteira_id = NEW.id;
