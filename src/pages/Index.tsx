@@ -61,11 +61,11 @@ export default function Index() {
 
   const buildQuery = useCallback(
     (isCount = false) => {
-      let query = supabase.from('Debitos_imoveis').select(
+      let query = supabase.from('Debitos' as any).select(
         isCount
           ? 'IdGuia, Fisicos!inner(Inscricao, Fisico_outros!inner(EhPrincipal, DtSaida, Contribuintes!inner(CRC, Nome, CgcCpf))), Tributos!inner(Descricao)'
           : `
-          IdGuia, ExercicioLancto, VlrTotalGuia,
+          IdGuia, ExercicioLancto, VlrTotalGuia, VlrOriginal, VlrCorrecao, VlrJuros, VlrMulta, VlrHonorarios,
           Fisicos!inner (
             Inscricao, ImovelEndereco, ImovelBairro, ImovelCep,
             Fisico_outros!inner (

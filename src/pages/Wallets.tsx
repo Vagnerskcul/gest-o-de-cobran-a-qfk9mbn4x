@@ -74,7 +74,7 @@ export default function Wallets() {
         created_at,
         carteira_debitos (
           debito_id,
-          Debitos_imoveis ( VlrTotalGuia )
+          Debitos ( VlrTotalGuia )
         )
       `)
       .neq('status', 'Excluída')
@@ -82,7 +82,7 @@ export default function Wallets() {
 
     if (!error && data) {
       const mapped = data.map((c) => {
-        const debitos = c.carteira_debitos?.map((cd: any) => cd.Debitos_imoveis) || []
+        const debitos = c.carteira_debitos?.map((cd: any) => cd.Debitos) || []
         const total = debitos.reduce((sum: number, d: any) => sum + (d?.VlrTotalGuia || 0), 0)
         const arrecadado = 0
         const parcelado = 0

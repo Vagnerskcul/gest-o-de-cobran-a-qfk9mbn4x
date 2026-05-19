@@ -94,10 +94,15 @@ export default function WalletDetails() {
       .from('carteira_debitos')
       .select(`
         debito_id,
-        Debitos_imoveis (
+        Debitos (
           IdGuia,
           ExercicioLancto,
           VlrTotalGuia,
+          VlrOriginal,
+          VlrCorrecao,
+          VlrJuros,
+          VlrMulta,
+          VlrHonorarios,
           Fisicos (
             Inscricao,
             Fisico_outros (
@@ -115,8 +120,8 @@ export default function WalletDetails() {
       .eq('carteira_id', id)
 
     if (cartDebitos) {
-      const mapped = cartDebitos.map((item) => {
-        const debito = item.Debitos_imoveis
+      const mapped = cartDebitos.map((item: any) => {
+        const debito = item.Debitos
         const fisico = Array.isArray(debito?.Fisicos) ? debito?.Fisicos[0] : debito?.Fisicos
         const fisicoOutros = Array.isArray(fisico?.Fisico_outros)
           ? fisico?.Fisico_outros

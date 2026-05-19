@@ -377,7 +377,7 @@ Deno.serve(async (req: Request) => {
           id,
           telefone_destino,
           debito_id,
-          Debitos_imoveis (
+          Debitos (
             VlrTotalGuia,
             Fisicos (
               Inscricao,
@@ -394,9 +394,7 @@ Deno.serve(async (req: Request) => {
       if (disparosError) throw disparosError
 
       const payloadsToProcess = (disparos || []).map((d: any) => {
-        const fisico = Array.isArray(d.Debitos_imoveis?.Fisicos)
-          ? d.Debitos_imoveis.Fisicos[0]
-          : d.Debitos_imoveis?.Fisicos
+        const fisico = Array.isArray(d.Debitos?.Fisicos) ? d.Debitos.Fisicos[0] : d.Debitos?.Fisicos
         return {
           id: d.id,
           debito_id: d.debito_id,
@@ -405,7 +403,7 @@ Deno.serve(async (req: Request) => {
           nome: d.Contribuintes?.Nome || 'Contribuinte',
           cadastro: fisico?.Inscricao || 'N/I',
           endereco: fisico?.ImovelEndereco || 'N/I',
-          valor_a_pagar: d.Debitos_imoveis?.VlrTotalGuia || 0,
+          valor_a_pagar: d.Debitos?.VlrTotalGuia || 0,
         }
       })
 
@@ -442,7 +440,7 @@ Deno.serve(async (req: Request) => {
 
     if (tipoAcao === 'WhatsApp' || tipoAcao === 'Email' || tipoAcao === 'SMS') {
       const { data: debitosData, error: debitosError } = await supabase
-        .from('Debitos_imoveis')
+        .from('Debitos')
         .select(`
           IdGuia,
           ExercicioLancto,

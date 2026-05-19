@@ -62,7 +62,7 @@ export function DebitDetailsSheet({
   const loadDetails = async () => {
     setLoading(true)
     const { data, error } = await supabase
-      .from('Debitos_imoveis')
+      .from('Debitos' as any)
       .select(`
         *,
         Tributos (Descricao),
@@ -161,12 +161,28 @@ export function DebitDetailsSheet({
                   </p>
                 </div>
                 <div>
+                  <p className="text-muted-foreground text-xs">Principal</p>
+                  <p className="font-medium">{formatCurrency(debito.VlrOriginal)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Juros / Multa</p>
+                  <p className="font-medium">
+                    {formatCurrency((debito.VlrJuros || 0) + (debito.VlrMulta || 0))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Correção / Hon.</p>
+                  <p className="font-medium">
+                    {formatCurrency((debito.VlrCorrecao || 0) + (debito.VlrHonorarios || 0))}
+                  </p>
+                </div>
+                <div>
                   <p className="text-muted-foreground text-xs">Valor do Débito</p>
                   <p className="font-medium text-destructive">
                     {formatCurrency(debito.VlrTotalGuia)}
                   </p>
                 </div>
-                <div>
+                <div className="col-span-2">
                   <p className="text-muted-foreground text-xs">Área Construída</p>
                   <p className="font-medium">
                     {debito.Fisicos?.AreaEdificada ? `${debito.Fisicos.AreaEdificada} m²` : 'N/I'}

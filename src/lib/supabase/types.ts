@@ -1103,15 +1103,27 @@ export const Constants = {
 
 // --- ROW LEVEL SECURITY POLICIES ---
 // Table: Contribuintes
+//   Policy "authenticated_all_contribuintes" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_select_contribuintes" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Debitos_imoveis
+//   Policy "authenticated_all_debitos_imoveis" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_select_debitos" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Fisico_outros
+//   Policy "authenticated_all_fisico_outros" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_select_fisico_outros" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Fisicos
+//   Policy "authenticated_all_fisicos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_select_fisicos" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Tributos
