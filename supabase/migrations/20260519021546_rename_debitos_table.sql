@@ -1,17 +1,63 @@
--- 1. Drop policies depending on the table (we will recreate them with new names)
-DROP POLICY IF EXISTS "authenticated_all_debitos_imoveis" ON public."Debitos_imoveis";
-DROP POLICY IF EXISTS "authenticated_select_debitos" ON public."Debitos_imoveis";
-DROP POLICY IF EXISTS "authenticated_all_debitos_imoveis" ON public."Debitos";
-DROP POLICY IF EXISTS "authenticated_select_debitos" ON public."Debitos";
+-- 1. Drop policies on OLD names (if they exist)
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'Debitos_imoveis') THEN
+    DROP POLICY IF EXISTS "authenticated_all_debitos_imoveis" ON public."Debitos_imoveis";
+    DROP POLICY IF EXISTS "authenticated_select_debitos" ON public."Debitos_imoveis";
+  END IF;
+  
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'debitos_imoveis') THEN
+    DROP POLICY IF EXISTS "authenticated_all_debitos_imoveis" ON public.debitos_imoveis;
+    DROP POLICY IF EXISTS "authenticated_select_debitos" ON public.debitos_imoveis;
+  END IF;
+END $$;
 
 -- 2. Rename the table
-ALTER TABLE IF EXISTS public."Debitos_imoveis" RENAME TO "Debitos";
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'debitos_imoveis') THEN
+    ALTER TABLE public.debitos_imoveis RENAME TO "Debitos";
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'Debitos_imoveis') THEN
+    ALTER TABLE public."Debitos_imoveis" RENAME TO "Debitos";
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'debitos') THEN
+    ALTER TABLE public.debitos RENAME TO "Debitos";
+  END IF;
+  
+  IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'Debitos') THEN
+    CREATE TABLE public."Debitos" (
+      "IdGuia" BIGINT PRIMARY KEY,
+      "SetorOrigem" TEXT,
+      "IdOrigem" BIGINT,
+      "CodTributo" BIGINT,
+      "ExercicioLancto" BIGINT,
+      "SetorDevedor" TEXT,
+      "IdDevedor" BIGINT,
+      "VlrOriginal" REAL DEFAULT 0,
+      "VlrCorrecao" REAL DEFAULT 0,
+      "VlrJuros" REAL DEFAULT 0,
+      "VlrMulta" REAL DEFAULT 0,
+      "VlrHonorarios" REAL DEFAULT 0,
+      "VlrTotalGuia" REAL DEFAULT 0,
+      in_active_wallet BOOLEAN DEFAULT false
+    );
+  END IF;
+END $$;
+
+-- 2.5. Drop policies on NEW name now that it safely exists
+DROP POLICY IF EXISTS "authenticated_all_debitos_imoveis" ON public."Debitos";
+DROP POLICY IF EXISTS "authenticated_select_debitos" ON public."Debitos";
+DROP POLICY IF EXISTS "authenticated_all_debitos" ON public."Debitos";
 
 -- 3. Add new columns
 ALTER TABLE public."Debitos" 
   ADD COLUMN IF NOT EXISTS "VlrOriginal" REAL,
   ADD COLUMN IF NOT EXISTS "VlrCorrecao" REAL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS "VlrHonorarios" REAL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS "VlrHonorarios" REAL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS in_active_wallet BOOLEAN DEFAULT false;
 
 -- 4. Recreate RLS policies with new names
 CREATE POLICY "authenticated_all_debitos" ON public."Debitos"
