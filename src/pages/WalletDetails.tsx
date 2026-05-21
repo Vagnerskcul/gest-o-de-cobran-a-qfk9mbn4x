@@ -69,6 +69,7 @@ export default function WalletDetails() {
 
   const [carteira, setCarteira] = useState<any>(null)
   const [debitos, setDebitos] = useState<any[]>([])
+  const [operadores, setOperadores] = useState<any[]>([])
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
@@ -116,6 +117,13 @@ export default function WalletDetails() {
         status: cartData.status,
       })
     }
+
+    const { data: opData } = await supabase
+      .from('perfis')
+      .select('id, nome')
+      .eq('role', 'Operador')
+      .order('nome')
+    if (opData) setOperadores(opData)
 
     const { data: cartDebitos } = await supabase
       .from('carteira_debitos')
@@ -187,17 +195,19 @@ export default function WalletDetails() {
         const qBaixas = baixas.length
         const rawStatus = debito?.status || 'Aberto'
 
-        let labelStatus = 'Em aberto'
-        if (rawStatus === 'Quitado') {
-          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (À Vista)'
-        } else if (rawStatus === 'Quitado Parcelado' || rawStatus === 'Quitado (pago parcelado)') {
-          labelStatus = 'Quitado (pago parcelado)'
-        } else if (rawStatus === 'Quitado à vista' || rawStatus === 'Quitado (À Vista)') {
-          labelStatus = 'Quitado (À Vista)'
+        let labelStatus = 'Em Aberto'
+        if (rawStatus?.toLowerCase().startsWith('quitado')) {
+          labelStatus = 'Quitado'
         } else if (rawStatus === 'Parcelado') {
-          labelStatus = 'Parcelado (em andamento)'
-        } else if (rawStatus === 'Cancelado') {
-          labelStatus = 'Cancelado'
+          labelStatus = 'Parcelado'
+        } else if (!rawStatus || rawStatus === 'Aberto') {
+          if (qBaixas > 0) {
+            labelStatus = 'Pagamento Parcial'
+          } else {
+            labelStatus = 'Em Aberto'
+          }
+        } else {
+          labelStatus = rawStatus
         }
 
         const ativos = fisicoOutros.filter((fo: any) => !fo.DtSaida)
@@ -234,29 +244,7 @@ export default function WalletDetails() {
   const filteredDebitos = useMemo(() => {
     return debitos.filter((d) => {
       if (statusFilter) {
-        if (statusFilter === 'Aberto' && d.rawStatus !== 'Aberto' && d.rawStatus !== null)
-          return false
-        if (statusFilter === 'Cancelado' && d.rawStatus !== 'Cancelado') return false
-        if (
-          statusFilter === 'PagosVista' &&
-          !(
-            d.rawStatus === 'Quitado (À Vista)' ||
-            d.rawStatus === 'Quitado à vista' ||
-            (d.rawStatus === 'Quitado' && d.qBaixas <= 1)
-          )
-        )
-          return false
-        if (
-          statusFilter === 'PagosParcelado' &&
-          !(
-            d.rawStatus === 'Quitado (pago parcelado)' ||
-            d.rawStatus === 'Quitado Parcelado' ||
-            d.rawStatus === 'Quitado parcelado' ||
-            (d.rawStatus === 'Quitado' && d.qBaixas > 1)
-          )
-        )
-          return false
-        if (statusFilter === 'Parcelados' && d.rawStatus !== 'Parcelado') return false
+        if (d.labelStatus !== statusFilter) return false
       }
 
       if (filters.titularAtivoUnico && !d.apenasTitularAtivoUnico) return false
@@ -298,20 +286,20 @@ export default function WalletDetails() {
 
   const totalPages = Math.ceil(filteredDebitos.length / pageSize)
 
-  const selectableCount = filteredDebitos.filter(
-    (d) => d.rawStatus === 'Aberto' || !d.rawStatus,
-  ).length
+  const isDebitoSelectable = (status: string) => ['Em Aberto', 'Pagamento Parcial'].includes(status)
+
+  const selectableCount = filteredDebitos.filter((d) => isDebitoSelectable(d.labelStatus)).length
 
   const handleSelectAll = () => {
     const selectable = filteredDebitos
-      .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+      .filter((d) => isDebitoSelectable(d.labelStatus))
       .map((d) => d.debito_id)
     setSelectedDebitos(selectable)
   }
 
   const handleSelectPage = () => {
     const selectableOnPage = paginatedDebitos
-      .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+      .filter((d) => isDebitoSelectable(d.labelStatus))
       .map((d) => d.debito_id)
 
     const newSet = new Set(selectedDebitos)
@@ -334,7 +322,11 @@ export default function WalletDetails() {
   const handleUpdateWallet = async () => {
     if (!editData.nome) return toast.error('Nome é obrigatório')
     setProcessing(true)
-    const { error } = await supabase.from('carteiras').update(editData).eq('id', id!)
+    const finalResp =
+      editData.responsavel === 'none' || editData.responsavel === '' ? null : editData.responsavel
+    const payload = { ...editData, responsavel: finalResp }
+
+    const { error } = await supabase.from('carteiras').update(payload).eq('id', id!)
     if (error) {
       toast.error('Erro ao atualizar carteira')
     } else {
@@ -364,28 +356,10 @@ export default function WalletDetails() {
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
 
-  const metricAberto = debitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
-  const metricCancelado = debitos.filter((d) => d.rawStatus === 'Cancelado')
-  const metricPagosVista = debitos.filter(
-    (d) =>
-      d.rawStatus === 'Quitado (À Vista)' ||
-      d.rawStatus === 'Quitado à vista' ||
-      (d.rawStatus === 'Quitado' && d.qBaixas <= 1),
-  )
-  const metricPagosParcelado = debitos.filter(
-    (d) =>
-      d.rawStatus === 'Quitado (pago parcelado)' ||
-      d.rawStatus === 'Quitado Parcelado' ||
-      d.rawStatus === 'Quitado parcelado' ||
-      (d.rawStatus === 'Quitado' && d.qBaixas > 1),
-  )
-  const metricParcelados = debitos.filter((d) => d.rawStatus === 'Parcelado')
-
-  const parceladosValoresPagos = metricParcelados.reduce((acc, d) => acc + d.totalPago, 0)
-  const parceladosValoresAReceber = metricParcelados.reduce(
-    (acc, d) => acc + Math.max(0, d.valor - d.totalPago),
-    0,
-  )
+  const metricAberto = debitos.filter((d) => d.labelStatus === 'Em Aberto')
+  const metricQuitado = debitos.filter((d) => d.labelStatus === 'Quitado')
+  const metricParcial = debitos.filter((d) => d.labelStatus === 'Pagamento Parcial')
+  const metricParcelados = debitos.filter((d) => d.labelStatus === 'Parcelado')
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-y-auto">
@@ -452,7 +426,7 @@ export default function WalletDetails() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-3xl font-bold">{debitos.length}</div>
+              <div className="text-4xl font-bold">{debitos.length}</div>
               <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
               </p>
@@ -462,17 +436,17 @@ export default function WalletDetails() {
           <Card
             className={cn(
               'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
-              statusFilter === 'Aberto'
+              statusFilter === 'Em Aberto'
                 ? 'ring-2 ring-blue-500 border-blue-500'
                 : 'hover:border-blue-500/50',
             )}
-            onClick={() => setStatusFilter(statusFilter === 'Aberto' ? null : 'Aberto')}
+            onClick={() => setStatusFilter(statusFilter === 'Em Aberto' ? null : 'Em Aberto')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-[10px] text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-3xl font-bold">{metricAberto.length}</div>
+              <div className="text-4xl font-bold">{metricAberto.length}</div>
               <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(metricAberto.reduce((acc, d) => acc + d.valor, 0))}
               </p>
@@ -482,45 +456,19 @@ export default function WalletDetails() {
           <Card
             className={cn(
               'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
-              statusFilter === 'PagosVista'
+              statusFilter === 'Quitado'
                 ? 'ring-2 ring-emerald-500 border-emerald-500'
                 : 'hover:border-emerald-500/50',
             )}
-            onClick={() => setStatusFilter(statusFilter === 'PagosVista' ? null : 'PagosVista')}
+            onClick={() => setStatusFilter(statusFilter === 'Quitado' ? null : 'Quitado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-emerald-600 uppercase">
-                Quitados (À Vista)
-              </CardTitle>
+              <CardTitle className="text-[10px] text-emerald-600 uppercase">Quitados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-3xl font-bold">{metricPagosVista.length}</div>
+              <div className="text-4xl font-bold">{metricQuitado.length}</div>
               <p className="text-[10px] text-muted-foreground mt-1">
-                {formatCurrency(metricPagosVista.reduce((acc, d) => acc + d.valor, 0))}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card
-            className={cn(
-              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
-              statusFilter === 'PagosParcelado'
-                ? 'ring-2 ring-teal-500 border-teal-500'
-                : 'hover:border-teal-500/50',
-            )}
-            onClick={() =>
-              setStatusFilter(statusFilter === 'PagosParcelado' ? null : 'PagosParcelado')
-            }
-          >
-            <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-teal-600 uppercase">
-                Quitados (Parcelado)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4 px-4">
-              <div className="text-3xl font-bold">{metricPagosParcelado.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                {formatCurrency(metricPagosParcelado.reduce((acc, d) => acc + d.valor, 0))}
+                {formatCurrency(metricQuitado.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
           </Card>
@@ -528,31 +476,40 @@ export default function WalletDetails() {
           <Card
             className={cn(
               'flex-[2] min-w-[220px] cursor-pointer transition-all h-full',
-              statusFilter === 'Parcelados'
-                ? 'ring-2 ring-orange-500 border-orange-500'
-                : 'hover:border-orange-500/50',
+              statusFilter === 'Pagamento Parcial'
+                ? 'ring-2 ring-yellow-500 border-yellow-500'
+                : 'hover:border-yellow-500/50',
             )}
-            onClick={() => setStatusFilter(statusFilter === 'Parcelados' ? null : 'Parcelados')}
+            onClick={() =>
+              setStatusFilter(statusFilter === 'Pagamento Parcial' ? null : 'Pagamento Parcial')
+            }
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-orange-600 uppercase">Parcelados</CardTitle>
+              <CardTitle className="text-[10px] text-yellow-600 uppercase">
+                Pagamento Parcial
+              </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="flex justify-between items-end gap-2 flex-wrap">
-                <div className="text-3xl font-bold">{metricParcelados.length}</div>
+                <div className="text-4xl font-bold">{metricParcial.length}</div>
                 <div className="flex gap-3 text-right">
                   <div className="flex flex-col">
                     <span className="text-[9px] text-muted-foreground uppercase">
                       Valores Pagos
                     </span>
                     <span className="text-xs font-semibold text-emerald-600">
-                      {formatCurrency(parceladosValoresPagos)}
+                      {formatCurrency(metricParcial.reduce((acc, d) => acc + d.totalPago, 0))}
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[9px] text-muted-foreground uppercase">A Receber</span>
+                    <span className="text-[9px] text-muted-foreground uppercase">Em Aberto</span>
                     <span className="text-xs font-semibold text-slate-800">
-                      {formatCurrency(parceladosValoresAReceber)}
+                      {formatCurrency(
+                        metricParcial.reduce(
+                          (acc, d) => acc + Math.max(0, d.valor - d.totalPago),
+                          0,
+                        ),
+                      )}
                     </span>
                   </div>
                 </div>
@@ -563,19 +520,19 @@ export default function WalletDetails() {
           <Card
             className={cn(
               'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
-              statusFilter === 'Cancelado'
-                ? 'ring-2 ring-red-500 border-red-500'
-                : 'hover:border-red-500/50',
+              statusFilter === 'Parcelados'
+                ? 'ring-2 ring-orange-500 border-orange-500'
+                : 'hover:border-orange-500/50',
             )}
-            onClick={() => setStatusFilter(statusFilter === 'Cancelado' ? null : 'Cancelado')}
+            onClick={() => setStatusFilter(statusFilter === 'Parcelados' ? null : 'Parcelados')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-red-600 uppercase">Cancelados</CardTitle>
+              <CardTitle className="text-[10px] text-orange-600 uppercase">Parcelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-3xl font-bold">{metricCancelado.length}</div>
+              <div className="text-4xl font-bold">{metricParcelados.length}</div>
               <p className="text-[10px] text-muted-foreground mt-1">
-                {formatCurrency(metricCancelado.reduce((acc, d) => acc + d.valor, 0))}
+                {formatCurrency(metricParcelados.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
           </Card>
@@ -764,10 +721,7 @@ export default function WalletDetails() {
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={handleSelectPage}>
                           Selecionar Página (
-                          {
-                            paginatedDebitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
-                              .length
-                          }
+                          {paginatedDebitos.filter((d) => isDebitoSelectable(d.labelStatus)).length}
                           )
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={handleUnselectAll}>
@@ -799,7 +753,7 @@ export default function WalletDetails() {
                   </TableRow>
                 ) : (
                   paginatedDebitos.map((d) => {
-                    const isSelectable = d.rawStatus === 'Aberto' || !d.rawStatus
+                    const isSelectable = isDebitoSelectable(d.labelStatus)
                     return (
                       <TableRow
                         key={d.debito_id}
@@ -817,13 +771,13 @@ export default function WalletDetails() {
                           <span
                             className={cn(
                               'px-2 py-1 text-[10px] font-medium rounded-full whitespace-nowrap',
-                              d.rawStatus === 'Aberto' || !d.rawStatus
+                              d.labelStatus === 'Em Aberto'
                                 ? 'bg-blue-100 text-blue-700'
-                                : d.rawStatus === 'Quitado'
+                                : d.labelStatus === 'Quitado'
                                   ? 'bg-emerald-100 text-emerald-700'
-                                  : d.rawStatus === 'Quitado Parcelado'
-                                    ? 'bg-teal-100 text-teal-700'
-                                    : d.rawStatus === 'Parcelado'
+                                  : d.labelStatus === 'Pagamento Parcial'
+                                    ? 'bg-yellow-100 text-yellow-700'
+                                    : d.labelStatus === 'Parcelado'
                                       ? 'bg-orange-100 text-orange-700'
                                       : 'bg-red-100 text-red-700',
                             )}
@@ -950,10 +904,24 @@ export default function WalletDetails() {
             </div>
             <div className="space-y-2">
               <Label>Responsável</Label>
-              <Input
-                value={editData.responsavel}
-                onChange={(e) => setEditData({ ...editData, responsavel: e.target.value })}
-              />
+              <Select
+                value={editData.responsavel || 'none'}
+                onValueChange={(v) =>
+                  setEditData({ ...editData, responsavel: v === 'none' ? '' : v })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um operador..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Não atribuído</SelectItem>
+                  {operadores.map((op) => (
+                    <SelectItem key={op.id} value={op.nome}>
+                      {op.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Status</Label>

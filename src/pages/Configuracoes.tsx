@@ -13,6 +13,21 @@ import {
   CardFooter,
 } from '@/components/ui/card'
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Loader2,
   Save,
   Server,
@@ -21,6 +36,8 @@ import {
   Palette,
   Mail,
   Smartphone,
+  Users,
+  UserPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
@@ -28,7 +45,9 @@ import { useTheme } from '@/components/ThemeProvider'
 import { cn } from '@/lib/utils'
 
 export default function Configuracoes() {
-  const [activeTab, setActiveTab] = useState<'servidores' | 'modelos' | 'aparencia'>('servidores')
+  const [activeTab, setActiveTab] = useState<'servidores' | 'modelos' | 'aparencia' | 'usuarios'>(
+    'servidores',
+  )
 
   return (
     <div className="flex flex-col md:flex-row h-full bg-[#F9FAFB] w-full overflow-hidden">
@@ -69,6 +88,16 @@ export default function Configuracoes() {
           >
             <Palette className="w-4 h-4 mr-2" /> Aparência e Temas
           </Button>
+          <Button
+            variant={activeTab === 'usuarios' ? 'secondary' : 'ghost'}
+            className={cn(
+              'whitespace-nowrap md:w-full justify-start',
+              activeTab === 'usuarios' && 'bg-secondary/50 font-semibold',
+            )}
+            onClick={() => setActiveTab('usuarios')}
+          >
+            <Users className="w-4 h-4 mr-2" /> Usuários
+          </Button>
         </div>
       </div>
 
@@ -76,7 +105,201 @@ export default function Configuracoes() {
         {activeTab === 'servidores' && <ServidoresTab />}
         {activeTab === 'modelos' && <ModelosTab />}
         {activeTab === 'aparencia' && <AparenciaTab />}
+        {activeTab === 'usuarios' && <UsuariosTab />}
       </div>
+    </div>
+  )
+}
+
+function UsuariosTab() {
+  const [users, setUsers] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  const [formData, setFormData] = useState({
+    nome: '',
+    cpf: '',
+    email: '',
+    senha: '',
+    role: 'Operador',
+  })
+
+  useEffect(() => {
+    loadUsers()
+  }, [])
+
+  const loadUsers = async () => {
+    setLoading(true)
+    const { data } = await supabase
+      .from('perfis')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (data) setUsers(data)
+    setLoading(false)
+  }
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+
+    if (formData.senha.length < 6) {
+      toast.error('A senha deve ter no mínimo 6 caracteres')
+      setSaving(false)
+      return
+    }
+
+    const { data, error } = await supabase.rpc('create_user_by_admin', {
+      p_email: formData.email,
+      p_password: formData.senha,
+      p_nome: formData.nome,
+      p_cpf: formData.cpf,
+      p_role: formData.role,
+    })
+
+    if (error || (data && !data.success)) {
+      toast.error('Erro ao criar usuário', { description: error?.message || data?.error })
+    } else {
+      toast.success('Usuário criado com sucesso!')
+      setFormData({ nome: '', cpf: '', email: '', senha: '', role: 'Operador' })
+      loadUsers()
+    }
+    setSaving(false)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h3 className="text-lg font-medium">Gestão de Usuários</h3>
+        <p className="text-sm text-muted-foreground">Cadastre e gerencie o acesso da sua equipe.</p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <UserPlus className="w-5 h-5 text-primary" />
+            Novo Usuário
+          </CardTitle>
+        </CardHeader>
+        <form onSubmit={handleSave}>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Nome Completo</Label>
+                <Input
+                  required
+                  value={formData.nome}
+                  onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>CPF</Label>
+                <Input
+                  required
+                  value={formData.cpf}
+                  onChange={(e) => setFormData({ ...formData, cpf: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>E-mail (Login)</Label>
+                <Input
+                  type="email"
+                  required
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Senha Inicial</Label>
+                <Input
+                  type="password"
+                  required
+                  value={formData.senha}
+                  onChange={(e) => setFormData({ ...formData, senha: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label>Atribuição (Perfil)</Label>
+                <Select
+                  value={formData.role}
+                  onValueChange={(v) => setFormData({ ...formData, role: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Gestor">Gestor (Acesso Total)</SelectItem>
+                    <SelectItem value="Operador">Operador de Carteira</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+          <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 p-4">
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Salvar Usuário
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Users className="w-5 h-5 text-primary" />
+            Usuários Cadastrados
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader className="bg-slate-50">
+              <TableRow>
+                <TableHead>Nome</TableHead>
+                <TableHead>E-mail / Login</TableHead>
+                <TableHead>CPF</TableHead>
+                <TableHead>Perfil</TableHead>
+                <TableHead>Criado em</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell className="font-medium">{u.nome}</TableCell>
+                  <TableCell>{u.email}</TableCell>
+                  <TableCell>{u.cpf || 'N/I'}</TableCell>
+                  <TableCell>
+                    <span
+                      className={cn(
+                        'px-2 py-1 text-xs font-medium rounded-full',
+                        u.role === 'Gestor'
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-slate-100 text-slate-700',
+                      )}
+                    >
+                      {u.role}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-sm">
+                    {new Date(u.created_at).toLocaleDateString('pt-BR')}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   )
 }

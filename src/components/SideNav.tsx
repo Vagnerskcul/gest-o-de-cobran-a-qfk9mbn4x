@@ -1,11 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
 import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu'
-import {
   ChevronUp,
   ChevronLeft,
   LayoutDashboard,
@@ -14,7 +8,6 @@ import {
   ListTodo,
   Settings,
   UserCircle,
-  FileText,
   Wand2,
   Database,
   BarChart3,
@@ -35,7 +28,7 @@ export function SideNav() {
       icon: Users,
       path: '/wallets',
       label: 'Carteiras',
-      isActive: location.pathname === '/wallets',
+      isActive: location.pathname.startsWith('/wallets'),
     },
     {
       icon: Wand2,
@@ -56,23 +49,6 @@ export function SideNav() {
       path: '/relatorios',
       label: 'Relatórios',
       isActive: location.pathname === '/relatorios',
-    },
-  ]
-
-  const bottomNavItems = [
-    {
-      icon: Settings,
-      path: '/configuracoes',
-      label: 'Configurações',
-      isActive:
-        location.pathname.startsWith('/configuracoes') || location.pathname === '/ingestion',
-      isDropdown: true,
-    },
-    {
-      icon: UserCircle,
-      path: '/profile',
-      label: 'Perfil',
-      isActive: location.pathname === '/profile',
     },
   ]
 
@@ -113,68 +89,55 @@ export function SideNav() {
           })}
         </div>
 
-        <div className="mt-auto flex flex-col gap-2 border-t pt-4">
-          <div className="text-[9px] text-muted-foreground font-semibold uppercase text-center mb-1">
-            Ajustes
+        <div className="mt-auto flex flex-col gap-2 border-t pt-4 w-full">
+          <div className="text-[10px] text-muted-foreground font-semibold uppercase text-center mb-1 w-full">
+            Sistema
           </div>
-          {bottomNavItems.map((item, i) => {
-            const Icon = item.icon
-            const isActive = item.isActive
-
-            if (item.isDropdown) {
-              return (
-                <DropdownMenu key={i}>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      title={item.label}
-                      className={cn(
-                        'p-2.5 flex items-center justify-center rounded-md transition-colors relative group w-full',
-                        isActive
-                          ? 'text-primary bg-primary/10'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                      )}
-                    >
-                      <Icon className="w-5 h-5" />
-                      {isActive && (
-                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
-                      )}
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="right" align="end" className="ml-2 w-48">
-                    <DropdownMenuItem asChild>
-                      <Link to="/configuracoes" className="w-full cursor-pointer">
-                        Configurações Gerais
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link to="/ingestion" className="w-full cursor-pointer">
-                        Ingestão de Dados
-                      </Link>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )
-            }
-
-            return (
-              <Link
-                key={i}
-                to={item.path}
-                title={item.label}
-                className={cn(
-                  'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
-                  isActive
-                    ? 'text-primary bg-primary/10'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                <Icon className="w-5 h-5" />
-                {isActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
-                )}
-              </Link>
-            )
-          })}
+          <Link
+            to="/configuracoes"
+            title="Configurações"
+            className={cn(
+              'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+              location.pathname.startsWith('/configuracoes')
+                ? 'text-primary bg-primary/10'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <Settings className="w-5 h-5" />
+            {location.pathname.startsWith('/configuracoes') && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+            )}
+          </Link>
+          <Link
+            to="/ingestion"
+            title="Ingestão de Dados"
+            className={cn(
+              'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+              location.pathname === '/ingestion'
+                ? 'text-primary bg-primary/10'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <Database className="w-5 h-5" />
+            {location.pathname === '/ingestion' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+            )}
+          </Link>
+          <Link
+            to="/profile"
+            title="Perfil"
+            className={cn(
+              'p-2.5 flex items-center justify-center rounded-md transition-colors relative group mt-2',
+              location.pathname === '/profile'
+                ? 'text-primary bg-primary/10'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <UserCircle className="w-5 h-5" />
+            {location.pathname === '/profile' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+            )}
+          </Link>
         </div>
       </div>
     </aside>

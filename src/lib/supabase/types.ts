@@ -810,10 +810,27 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      get_arrecadacao_reports: {
-        Args: { p_end_date?: string; p_start_date?: string }
+      get_advanced_reports: {
+        Args: {
+          p_carteira_id?: string
+          p_end_date?: string
+          p_start_date?: string
+        }
         Returns: Json
       }
+      get_arrecadacao_reports:
+        | {
+            Args: { p_end_date?: string; p_start_date?: string }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_carteira_id?: string
+              p_end_date?: string
+              p_start_date?: string
+            }
+            Returns: Json
+          }
       merge_carteiras: {
         Args: {
           new_name: string
@@ -1346,6 +1363,137 @@ export const Constants = {
 //     WITH CHECK: true
 
 // --- DATABASE FUNCTIONS ---
+// FUNCTION get_advanced_reports(date, date, uuid)
+//   CREATE OR REPLACE FUNCTION public.get_advanced_reports(p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date, p_carteira_id uuid DEFAULT NULL::uuid)
+//    RETURNS jsonb
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//       res_tempo_medio numeric;
+//       res_indice_vista numeric;
+//       total_quitados int;
+//       total_quitados_vista int;
+//   BEGIN
+//       -- Calculate Average Time to Quitação (in days)
+//       SELECT COALESCE(AVG(
+//           EXTRACT(EPOCH FROM (final_baixa.dt_pagamento - d.created_at))/(3600*24)
+//       ), 0) INTO res_tempo_medio
+//       FROM public."Debitos" d
+//       JOIN (
+//           SELECT debito_id, MAX(COALESCE(data_pagamento, CAST(created_at AS date))) as dt_pagamento
+//           FROM public.baixas_debitos
+//           GROUP BY debito_id
+//       ) final_baixa ON d."IdGuia" = final_baixa.debito_id
+//       LEFT JOIN public.carteira_debitos cd ON d."IdGuia" = cd.debito_id
+//       WHERE d.status IN ('Quitado (À Vista)', 'Quitado (pago parcelado)', 'Quitado à vista', 'Quitado parcelado', 'Quitado')
+//         AND (p_carteira_id IS NULL OR cd.carteira_id = p_carteira_id)
+//         AND (p_start_date IS NULL OR CAST(d.created_at AS date) >= p_start_date)
+//         AND (p_end_date IS NULL OR CAST(d.created_at AS date) <= p_end_date);
+//
+//       -- Calculate total quitados
+//       SELECT COUNT(DISTINCT d."IdGuia") INTO total_quitados
+//       FROM public."Debitos" d
+//       LEFT JOIN public.carteira_debitos cd ON d."IdGuia" = cd.debito_id
+//       WHERE d.status IN ('Quitado (À Vista)', 'Quitado (pago parcelado)', 'Quitado à vista', 'Quitado parcelado', 'Quitado')
+//         AND (p_carteira_id IS NULL OR cd.carteira_id = p_carteira_id)
+//         AND (p_start_date IS NULL OR CAST(d.created_at AS date) >= p_start_date)
+//         AND (p_end_date IS NULL OR CAST(d.created_at AS date) <= p_end_date);
+//
+//       -- Calculate total quitados à vista (only 1 distinct date of payment)
+//       SELECT COUNT(DISTINCT d."IdGuia") INTO total_quitados_vista
+//       FROM public."Debitos" d
+//       LEFT JOIN public.carteira_debitos cd ON d."IdGuia" = cd.debito_id
+//       JOIN (
+//           SELECT debito_id, COUNT(DISTINCT COALESCE(data_pagamento, CAST(created_at AS date))) as q_datas
+//           FROM public.baixas_debitos
+//           GROUP BY debito_id
+//       ) qb ON d."IdGuia" = qb.debito_id
+//       WHERE d.status IN ('Quitado (À Vista)', 'Quitado (pago parcelado)', 'Quitado à vista', 'Quitado parcelado', 'Quitado')
+//         AND qb.q_datas <= 1
+//         AND (p_carteira_id IS NULL OR cd.carteira_id = p_carteira_id)
+//         AND (p_start_date IS NULL OR CAST(d.created_at AS date) >= p_start_date)
+//         AND (p_end_date IS NULL OR CAST(d.created_at AS date) <= p_end_date);
+//
+//       IF total_quitados > 0 THEN
+//           res_indice_vista := (total_quitados_vista::numeric / total_quitados::numeric) * 100;
+//       ELSE
+//           res_indice_vista := 0;
+//       END IF;
+//
+//       RETURN jsonb_build_object(
+//           'tempo_medio_quitacao_dias', ROUND(res_tempo_medio, 1),
+//           'indice_pagamento_vista', ROUND(res_indice_vista, 1),
+//           'total_quitados', total_quitados,
+//           'total_quitados_vista', total_quitados_vista
+//       );
+//   END;
+//   $function$
+//
+// FUNCTION get_arrecadacao_reports(date, date, uuid)
+//   CREATE OR REPLACE FUNCTION public.get_arrecadacao_reports(p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date, p_carteira_id uuid DEFAULT NULL::uuid)
+//    RETURNS jsonb
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//       res_carteiras jsonb;
+//       res_usuarios jsonb;
+//       res_periodo jsonb;
+//   BEGIN
+//       SELECT jsonb_agg(row_to_json(t)) INTO res_carteiras
+//       FROM (
+//           SELECT
+//               c.id AS carteira_id,
+//               c.nome AS carteira_nome,
+//               SUM(bd.valor_pago) AS total_arrecadado
+//           FROM public.baixas_debitos bd
+//           JOIN public.carteira_debitos cd ON bd.debito_id = cd.debito_id
+//           JOIN public.carteiras c ON cd.carteira_id = c.id
+//           WHERE (p_start_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) >= p_start_date)
+//             AND (p_end_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) <= p_end_date)
+//             AND (p_carteira_id IS NULL OR c.id = p_carteira_id)
+//           GROUP BY c.id, c.nome
+//           ORDER BY total_arrecadado DESC
+//       ) t;
+//
+//       SELECT jsonb_agg(row_to_json(u)) INTO res_usuarios
+//       FROM (
+//           SELECT
+//               COALESCE(c.responsavel, 'Não Atribuído') AS user_name,
+//               SUM(bd.valor_pago) AS total_arrecadado
+//           FROM public.baixas_debitos bd
+//           JOIN public.carteira_debitos cd ON bd.debito_id = cd.debito_id
+//           JOIN public.carteiras c ON cd.carteira_id = c.id
+//           WHERE (p_start_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) >= p_start_date)
+//             AND (p_end_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) <= p_end_date)
+//             AND (p_carteira_id IS NULL OR c.id = p_carteira_id)
+//           GROUP BY COALESCE(c.responsavel, 'Não Atribuído')
+//           ORDER BY total_arrecadado DESC
+//       ) u;
+//
+//       SELECT jsonb_agg(row_to_json(p)) INTO res_periodo
+//       FROM (
+//           SELECT
+//               to_char(COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)), 'YYYY-MM') AS periodo,
+//               SUM(bd.valor_pago) AS total_arrecadado
+//           FROM public.baixas_debitos bd
+//           JOIN public.carteira_debitos cd ON bd.debito_id = cd.debito_id
+//           WHERE (p_start_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) >= p_start_date)
+//             AND (p_end_date IS NULL OR COALESCE(bd.data_pagamento, CAST(bd.created_at AS date)) <= p_end_date)
+//             AND (p_carteira_id IS NULL OR cd.carteira_id = p_carteira_id)
+//           GROUP BY periodo
+//           ORDER BY periodo ASC
+//       ) p;
+//
+//       RETURN jsonb_build_object(
+//           'por_carteira', COALESCE(res_carteiras, '[]'::jsonb),
+//           'por_usuario', COALESCE(res_usuarios, '[]'::jsonb),
+//           'por_periodo', COALESCE(res_periodo, '[]'::jsonb)
+//       );
+//   END;
+//   $function$
+//
 // FUNCTION get_arrecadacao_reports(date, date)
 //   CREATE OR REPLACE FUNCTION public.get_arrecadacao_reports(p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date)
 //    RETURNS jsonb
@@ -1517,26 +1665,17 @@ export const Constants = {
 //
 //               -- Re-calculate total pago
 //               SELECT COALESCE(SUM(valor_pago), 0) INTO v_total_pago FROM public.baixas_debitos WHERE debito_id = item.id_guia;
-//               SELECT COUNT(DISTINCT COALESCE(data_pagamento, CAST(created_at AS date))) INTO v_distinct_dates FROM public.baixas_debitos WHERE debito_id = item.id_guia;
 //
 //               -- If no explicit status, check if total paid >= total guia
 //               IF v_status IS NULL OR v_status = '' THEN
 //                   IF v_total_pago >= v_total_guia AND v_total_guia > 0 THEN
-//                       IF v_distinct_dates > 1 THEN
-//                           v_status := 'Quitado parcelado';
-//                       ELSE
-//                           v_status := 'Quitado à vista';
-//                       END IF;
+//                       v_status := 'Quitado';
 //                   ELSIF v_total_pago > 0 THEN
-//                       v_status := 'Parcelado';
+//                       v_status := 'Pagamento Parcial';
 //                   END IF;
 //               ELSE
 //                   IF v_status ILIKE 'quitado%' THEN
-//                       IF v_distinct_dates > 1 THEN
-//                           v_status := 'Quitado parcelado';
-//                       ELSE
-//                           v_status := 'Quitado à vista';
-//                       END IF;
+//                       v_status := 'Quitado';
 //                   END IF;
 //               END IF;
 //

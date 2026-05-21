@@ -35,6 +35,7 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
   const [status, setStatus] = useState('Ativa')
   const [existingWalletId, setExistingWalletId] = useState('')
   const [wallets, setWallets] = useState<any[]>([])
+  const [operadores, setOperadores] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const { toast } = useToast()
 
@@ -46,6 +47,13 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         .neq('status', 'Excluída')
         .order('nome')
         .then(({ data }) => setWallets(data || []))
+
+      supabase
+        .from('perfis')
+        .select('id, nome')
+        .eq('role', 'Operador')
+        .order('nome')
+        .then(({ data }) => setOperadores(data || []))
     }
   }, [open])
 
@@ -58,9 +66,11 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         return toast({ title: 'Aviso', description: 'Informe o nome.', variant: 'destructive' })
       }
 
+      const finalResponsible = responsible === 'none' ? null : responsible
+
       const { data: wallet, error } = await supabase
         .from('carteiras')
-        .insert({ nome: name, responsavel: responsible, status })
+        .insert({ nome: name, responsavel: finalResponsible, status })
         .select()
         .single()
 
@@ -130,11 +140,19 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
             </div>
             <div className="space-y-2">
               <Label>Responsável (Operador)</Label>
-              <Input
-                placeholder="Nome do operador"
-                value={responsible}
-                onChange={(e) => setResponsible(e.target.value)}
-              />
+              <Select value={responsible || 'none'} onValueChange={setResponsible}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um operador..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Não atribuído</SelectItem>
+                  {operadores.map((op) => (
+                    <SelectItem key={op.id} value={op.nome}>
+                      {op.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Status Inicial</Label>
