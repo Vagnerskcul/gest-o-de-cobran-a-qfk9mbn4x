@@ -86,6 +86,7 @@ export default function WalletDetails() {
     cpfCnpjExclude: false,
     valorMin: '',
     valorMax: '',
+    titularAtivoUnico: false,
   })
 
   // Pagination State
@@ -185,14 +186,20 @@ export default function WalletDetails() {
         let labelStatus = 'Em aberto'
         if (rawStatus === 'Quitado') {
           labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (pago à vista)'
+        } else if (rawStatus === 'Quitado Parcelado') {
+          labelStatus = 'Quitado (pago parcelado)'
         } else if (rawStatus === 'Parcelado') {
           labelStatus = 'Parcelado (em andamento)'
         } else if (rawStatus === 'Cancelado') {
           labelStatus = 'Cancelado'
         }
 
+        const ativos = fisicoOutros.filter((fo: any) => !fo.DtSaida)
+        const apenasTitularAtivoUnico = ativos.length === 1
+
         return {
           debito_id: debito?.IdGuia,
+          apenasTitularAtivoUnico,
           valor: debito?.VlrTotalGuia || 0,
           totalPago,
           qBaixas,
@@ -226,10 +233,15 @@ export default function WalletDetails() {
         if (statusFilter === 'Cancelado' && d.rawStatus !== 'Cancelado') return false
         if (statusFilter === 'PagosVista' && !(d.rawStatus === 'Quitado' && d.qBaixas <= 1))
           return false
-        if (statusFilter === 'PagosParcelado' && !(d.rawStatus === 'Quitado' && d.qBaixas > 1))
+        if (
+          statusFilter === 'PagosParcelado' &&
+          !(d.rawStatus === 'Quitado Parcelado' || (d.rawStatus === 'Quitado' && d.qBaixas > 1))
+        )
           return false
         if (statusFilter === 'Parcelados' && d.rawStatus !== 'Parcelado') return false
       }
+
+      if (filters.titularAtivoUnico && !d.apenasTitularAtivoUnico) return false
 
       if (filters.idGuia) {
         const match = String(d.debito_id) === filters.idGuia
@@ -337,7 +349,9 @@ export default function WalletDetails() {
   const metricAberto = debitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
   const metricCancelado = debitos.filter((d) => d.rawStatus === 'Cancelado')
   const metricPagosVista = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas <= 1)
-  const metricPagosParcelado = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas > 1)
+  const metricPagosParcelado = debitos.filter(
+    (d) => d.rawStatus === 'Quitado Parcelado' || (d.rawStatus === 'Quitado' && d.qBaixas > 1),
+  )
   const metricParcelados = debitos.filter((d) => d.rawStatus === 'Parcelado')
 
   const parceladosValoresPagos = metricParcelados.reduce((acc, d) => acc + d.totalPago, 0)
@@ -647,6 +661,20 @@ export default function WalletDetails() {
                     />
                   </div>
                 </div>
+
+                <div className="space-y-2 pt-2 border-t">
+                  <div className="flex items-center gap-2 mb-1">
+                    <Switch
+                      checked={filters.titularAtivoUnico}
+                      onCheckedChange={(c) => setFilters({ ...filters, titularAtivoUnico: c })}
+                    />
+                    <Label className="text-sm font-medium">Apenas Titular Ativo Único</Label>
+                  </div>
+                  <p className="text-xs text-muted-foreground ml-11">
+                    Exibe apenas débitos que possuem exatamente um contribuinte ativo (sem data de
+                    saída) vinculado ao imóvel.
+                  </p>
+                </div>
               </div>
               <SheetFooter>
                 <Button
@@ -663,6 +691,7 @@ export default function WalletDetails() {
                       cpfCnpjExclude: false,
                       valorMin: '',
                       valorMax: '',
+                      titularAtivoUnico: false,
                     })
                   }
                 >
@@ -765,9 +794,11 @@ export default function WalletDetails() {
                                 ? 'bg-blue-100 text-blue-700'
                                 : d.rawStatus === 'Quitado'
                                   ? 'bg-emerald-100 text-emerald-700'
-                                  : d.rawStatus === 'Parcelado'
-                                    ? 'bg-orange-100 text-orange-700'
-                                    : 'bg-red-100 text-red-700',
+                                  : d.rawStatus === 'Quitado Parcelado'
+                                    ? 'bg-teal-100 text-teal-700'
+                                    : d.rawStatus === 'Parcelado'
+                                      ? 'bg-orange-100 text-orange-700'
+                                      : 'bg-red-100 text-red-700',
                             )}
                           >
                             {d.labelStatus}

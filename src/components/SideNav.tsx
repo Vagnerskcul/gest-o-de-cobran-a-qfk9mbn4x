@@ -11,6 +11,7 @@ import {
   FileText,
   Wand2,
   Database,
+  BarChart3,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -44,12 +45,23 @@ export function SideNav() {
     },
     { icon: MessageSquare, path: '/messages', label: 'Mensagens' },
     { icon: ListTodo, path: '/tasks', label: 'Tarefas' },
-    { icon: Settings, path: '/settings', label: 'Configurações' },
+    {
+      icon: BarChart3,
+      path: '/relatorios',
+      label: 'Relatórios',
+      isActive: location.pathname === '/relatorios',
+    },
     { icon: UserCircle, path: '/profile', label: 'Perfil' },
+    {
+      icon: Settings,
+      path: '/configuracoes',
+      label: 'Configurações',
+      isActive: location.pathname.startsWith('/configuracoes'),
+    },
     {
       icon: FileText,
       path: '/ingestion',
-      label: 'Importação',
+      label: 'Importação de Dados',
       isActive: location.pathname === '/ingestion',
     },
   ]

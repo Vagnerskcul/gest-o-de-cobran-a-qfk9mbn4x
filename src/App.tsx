@@ -14,6 +14,7 @@ import EmailTemplates from './pages/EmailTemplates'
 import WhatsAppTemplates from './pages/WhatsAppTemplates'
 import SmsTemplates from './pages/SmsTemplates'
 import ReguaCobranca from './pages/ReguaCobranca'
+import Reports from './pages/Reports'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
@@ -44,6 +45,7 @@ const AppRoutes = () => {
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
         <Route path="/templates/sms" element={<SmsTemplates />} />
         <Route path="/regua" element={<ReguaCobranca />} />
+        <Route path="/relatorios" element={<Reports />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

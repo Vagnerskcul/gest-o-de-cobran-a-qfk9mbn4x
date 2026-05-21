@@ -202,7 +202,10 @@ export default function Ingestion() {
 
       const updates = new Map<
         number,
-        { status?: string; payments: { valor: number; parcela: number | null }[] }
+        {
+          status?: string
+          payments: { valor: number; parcela: number | null; dt_baixa?: string }[]
+        }
       >()
 
       let statusFileName = ''
@@ -231,6 +234,8 @@ export default function Ingestion() {
         const idGuiaKey = Object.keys(hMap).find((k) => k.includes('idguia')) || 'idguia'
         const vlrPagoKey = Object.keys(hMap).find((k) => k.includes('vlrpago')) || 'vlrpago'
         const parcelaKey = Object.keys(hMap).find((k) => k.includes('nroparcela')) || 'nroparcela'
+        const dtBaixaKey =
+          Object.keys(hMap).find((k) => k.includes('dtbaixa') || k.includes('data')) || 'dtbaixa'
 
         for (let i = 1; i < rows.length; i++) {
           if (!rows[i][0]) continue
@@ -240,12 +245,17 @@ export default function Ingestion() {
           const vlrPago = Number(String(vlrPagoStr || '').replace(',', '.'))
           const parcelaStr = rows[i][hMap[parcelaKey]]
           const parcela = parcelaStr ? parseInt(String(parcelaStr).trim(), 10) : null
+          const dtBaixa = rows[i][hMap[dtBaixaKey]] || ''
 
           if (isNaN(vlrPago) || vlrPago <= 0) continue
           if (!updates.has(idGuia)) updates.set(idGuia, { payments: [] })
           updates
             .get(idGuia)!
-            .payments.push({ valor: vlrPago, parcela: isNaN(parcela as number) ? null : parcela })
+            .payments.push({
+              valor: vlrPago,
+              parcela: isNaN(parcela as number) ? null : parcela,
+              dt_baixa: dtBaixa,
+            })
         }
       }
 
@@ -337,7 +347,7 @@ export default function Ingestion() {
             />
             <UploadCard
               title="Arquivo de Pagamentos"
-              desc="CSV com IdGuia, vlrPago e NroParcela."
+              desc="CSV com VlrPago, NroParcela, IdGuia e DtBaixa."
               file={filePagamentos}
               onSelect={setFilePagamentos}
               uploading={uploading}

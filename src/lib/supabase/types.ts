@@ -80,6 +80,7 @@ export type Database = {
       baixas_debitos: {
         Row: {
           created_at: string
+          data_pagamento: string | null
           debito_id: number
           id: string
           numero_parcela: number | null
@@ -87,6 +88,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          data_pagamento?: string | null
           debito_id: number
           id?: string
           numero_parcela?: number | null
@@ -94,6 +96,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          data_pagamento?: string | null
           debito_id?: number
           id?: string
           numero_parcela?: number | null
@@ -562,6 +565,36 @@ export type Database = {
         }
         Relationships: []
       }
+      historico_importacoes: {
+        Row: {
+          data_importacao: string
+          id: string
+          nome_arquivo: string
+          quantidade_registros: number
+          status_processamento: string
+          tipo_operacao: string
+          user_id: string | null
+        }
+        Insert: {
+          data_importacao?: string
+          id?: string
+          nome_arquivo: string
+          quantidade_registros?: number
+          status_processamento: string
+          tipo_operacao: string
+          user_id?: string | null
+        }
+        Update: {
+          data_importacao?: string
+          id?: string
+          nome_arquivo?: string
+          quantidade_registros?: number
+          status_processamento?: string
+          tipo_operacao?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       logs_higienizacao: {
         Row: {
           acao: string
@@ -786,6 +819,10 @@ export type Database = {
         }
         Returns: string
       }
+      process_baixas_batch: {
+        Args: { p_user_id: string; payload: Json }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
@@ -1000,6 +1037,7 @@ export const Constants = {
 //   valor_pago: real (not null)
 //   created_at: timestamp with time zone (not null, default: now())
 //   numero_parcela: integer (nullable)
+//   data_pagamento: date (nullable)
 // Table: carteira_debitos
 //   carteira_id: uuid (not null)
 //   debito_id: bigint (not null)
@@ -1053,6 +1091,14 @@ export const Constants = {
 //   rodape_assinatura: text (nullable)
 //   tem_anexo: boolean (nullable, default: false)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: historico_importacoes
+//   id: uuid (not null, default: gen_random_uuid())
+//   nome_arquivo: text (not null)
+//   tipo_operacao: text (not null)
+//   data_importacao: timestamp with time zone (not null, default: now())
+//   quantidade_registros: integer (not null, default: 0)
+//   status_processamento: text (not null)
+//   user_id: uuid (nullable)
 // Table: logs_higienizacao
 //   id: uuid (not null, default: gen_random_uuid())
 //   contribuinte_crc: bigint (nullable)
@@ -1137,6 +1183,9 @@ export const Constants = {
 //   PRIMARY KEY disparos_meta_pkey: PRIMARY KEY (id)
 // Table: email_templates
 //   PRIMARY KEY email_templates_pkey: PRIMARY KEY (id)
+// Table: historico_importacoes
+//   PRIMARY KEY historico_importacoes_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY historico_importacoes_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 // Table: logs_higienizacao
 //   FOREIGN KEY logs_higienizacao_contribuinte_crc_fkey: FOREIGN KEY (contribuinte_crc) REFERENCES "Contribuintes"("CRC") ON DELETE CASCADE
 //   PRIMARY KEY logs_higienizacao_pkey: PRIMARY KEY (id)
@@ -1160,28 +1209,43 @@ export const Constants = {
 
 // --- ROW LEVEL SECURITY POLICIES ---
 // Table: Contribuintes
+//   Policy "authenticated_all_Contribuintes" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_all_contribuintes" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 //   Policy "authenticated_select_contribuintes" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Debitos
+//   Policy "authenticated_all_Debitos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_all_debitos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 // Table: Fisico_outros
+//   Policy "authenticated_all_Fisico_outros" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_all_fisico_outros" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 //   Policy "authenticated_select_fisico_outros" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Fisicos
+//   Policy "authenticated_all_Fisicos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_all_fisicos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 //   Policy "authenticated_select_fisicos" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: Tributos
+//   Policy "authenticated_all_Tributos" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 //   Policy "authenticated_select_tributos" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
 // Table: acao_debitos
@@ -1224,18 +1288,46 @@ export const Constants = {
 //   Policy "authenticated_all_email_templates" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
+// Table: historico_importacoes
+//   Policy "authenticated_delete_historico_importacoes" (DELETE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_insert_historico_importacoes" (INSERT, PERMISSIVE) roles={authenticated}
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_select_historico_importacoes" (SELECT, PERMISSIVE) roles={authenticated}
+//     USING: true
+//   Policy "authenticated_update_historico_importacoes" (UPDATE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
 // Table: logs_higienizacao
-//   Policy "authenticated_all_logs_higienizacao" (ALL, PERMISSIVE) roles={authenticated}
+//   Policy "authenticated_delete_logs_higienizacao" (DELETE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_insert_logs_higienizacao" (INSERT, PERMISSIVE) roles={authenticated}
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_select_logs_higienizacao" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
-//     WITH CHECK: true
+//   Policy "authenticated_update_logs_higienizacao" (UPDATE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
 // Table: ocorrencias_debito
-//   Policy "authenticated_all_ocorrencias_debito" (ALL, PERMISSIVE) roles={authenticated}
+//   Policy "authenticated_delete_ocorrencias_debito" (DELETE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_insert_ocorrencias_debito" (INSERT, PERMISSIVE) roles={authenticated}
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_select_ocorrencias_debito" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
-//     WITH CHECK: true
+//   Policy "authenticated_update_ocorrencias_debito" (UPDATE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
 // Table: processos_enriquecimento
-//   Policy "authenticated_all_processos_enriquecimento" (ALL, PERMISSIVE) roles={authenticated}
+//   Policy "authenticated_delete_processos_enriquecimento" (DELETE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_insert_processos_enriquecimento" (INSERT, PERMISSIVE) roles={authenticated}
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
+//   Policy "authenticated_select_processos_enriquecimento" (SELECT, PERMISSIVE) roles={authenticated}
 //     USING: true
-//     WITH CHECK: true
+//   Policy "authenticated_update_processos_enriquecimento" (UPDATE, PERMISSIVE) roles={authenticated}
+//     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
+//     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
 // Table: sms_templates
 //   Policy "authenticated_all_sms_templates" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
@@ -1281,6 +1373,112 @@ export const Constants = {
 //     DELETE FROM public.carteira_debitos WHERE carteira_id = ANY(wallet_ids);
 //
 //     RETURN new_wallet_id;
+//   END;
+//   $function$
+//
+// FUNCTION process_baixas_batch(jsonb, uuid)
+//   CREATE OR REPLACE FUNCTION public.process_baixas_batch(payload jsonb, p_user_id uuid)
+//    RETURNS jsonb
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//       item record;
+//       pmt record;
+//       v_debito record;
+//       v_status text;
+//       v_total_pago real;
+//       v_total_guia real;
+//       st_changes int := 0;
+//       pmt_regs int := 0;
+//       not_found int := 0;
+//       v_parsed_date date;
+//       v_existing_pmt boolean;
+//   BEGIN
+//       FOR item IN SELECT * FROM jsonb_to_recordset(payload) AS x(id_guia bigint, status text, payments jsonb)
+//       LOOP
+//           -- Check if debito exists
+//           SELECT * INTO v_debito FROM public."Debitos" WHERE "IdGuia" = item.id_guia;
+//           IF NOT FOUND THEN
+//               not_found := not_found + 1;
+//               CONTINUE;
+//           END IF;
+//
+//           v_status := item.status;
+//           v_total_guia := COALESCE(v_debito."VlrTotalGuia", 0);
+//
+//           IF item.payments IS NOT NULL AND jsonb_array_length(item.payments) > 0 THEN
+//               FOR pmt IN SELECT * FROM jsonb_to_recordset(item.payments) AS p(valor real, parcela int, dt_baixa text)
+//               LOOP
+//                   -- Idempotency check
+//                   IF pmt.parcela IS NOT NULL THEN
+//                       SELECT true INTO v_existing_pmt FROM public.baixas_debitos
+//                       WHERE debito_id = item.id_guia AND numero_parcela = pmt.parcela
+//                       LIMIT 1;
+//                   ELSE
+//                       SELECT true INTO v_existing_pmt FROM public.baixas_debitos
+//                       WHERE debito_id = item.id_guia AND valor_pago = pmt.valor
+//                       LIMIT 1;
+//                   END IF;
+//
+//                   IF v_existing_pmt THEN
+//                       CONTINUE; -- Skip if already exists
+//                   END IF;
+//
+//                   v_parsed_date := NULL;
+//                   IF pmt.dt_baixa IS NOT NULL AND pmt.dt_baixa != '' THEN
+//                       BEGIN
+//                           v_parsed_date := pmt.dt_baixa::date;
+//                       EXCEPTION WHEN OTHERS THEN
+//                           v_parsed_date := NULL;
+//                       END;
+//                   END IF;
+//
+//                   INSERT INTO public.baixas_debitos (debito_id, valor_pago, numero_parcela, data_pagamento)
+//                   VALUES (item.id_guia, pmt.valor, pmt.parcela, v_parsed_date);
+//
+//                   INSERT INTO public.ocorrencias_debito (debito_id, etapa, descricao, user_id, created_at)
+//                   VALUES (
+//                       item.id_guia,
+//                       'Pagamento',
+//                       'Pagamento processado no valor de R$ ' || replace(trim(to_char(pmt.valor::numeric, '999999990.00')), '.', ',') || COALESCE(' referente à parcela ' || pmt.parcela::text, ''),
+//                       p_user_id,
+//                       COALESCE(v_parsed_date::timestamp with time zone, now())
+//                   );
+//
+//                   pmt_regs := pmt_regs + 1;
+//               END LOOP;
+//
+//               -- Re-calculate total pago
+//               SELECT COALESCE(SUM(valor_pago), 0) INTO v_total_pago FROM public.baixas_debitos WHERE debito_id = item.id_guia;
+//
+//               -- If no explicit status, check if total paid >= total guia
+//               IF v_status IS NULL OR v_status = '' THEN
+//                   IF v_total_pago >= v_total_guia AND v_total_guia > 0 THEN
+//                       v_status := 'Quitado';
+//                   ELSIF v_total_pago > 0 THEN
+//                       v_status := 'Parcelado';
+//                   END IF;
+//               END IF;
+//
+//               -- Update debt status if it changed
+//               IF v_status IS NOT NULL AND v_status != '' AND (v_debito.status IS NULL OR v_debito.status != v_status) THEN
+//                   UPDATE public."Debitos" SET status = v_status WHERE "IdGuia" = item.id_guia;
+//
+//                   INSERT INTO public.ocorrencias_debito (debito_id, etapa, descricao, user_id)
+//                   VALUES (item.id_guia, 'Baixa', 'Status alterado para ' || v_status, p_user_id);
+//
+//                   st_changes := st_changes + 1;
+//               END IF;
+//           END IF;
+//
+//       END LOOP;
+//
+//       RETURN jsonb_build_object(
+//           'status_changes', st_changes,
+//           'payments_registered', pmt_regs,
+//           'not_found', not_found
+//       );
 //   END;
 //   $function$
 //
