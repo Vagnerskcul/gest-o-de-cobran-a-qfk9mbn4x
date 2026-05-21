@@ -492,13 +492,13 @@ export default function WalletDetails() {
                     <span className="text-[18px] text-muted-foreground uppercase">
                       Valores Pagos
                     </span>
-                    <span className="text-xs font-semibold text-emerald-600">
+                    <span className="text-[18px] font-semibold text-emerald-600">
                       {formatCurrency(metricParcelado.reduce((acc, d) => acc + d.totalPago, 0))}
                     </span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[18px] text-muted-foreground uppercase">Em Aberto</span>
-                    <span className="text-xs font-semibold text-slate-800">
+                    <span className="text-[18px] font-semibold text-slate-800">
                       {formatCurrency(
                         metricParcelado.reduce(
                           (acc, d) => acc + Math.max(0, d.valor - d.totalPago),
@@ -741,7 +741,7 @@ export default function WalletDetails() {
                             onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
                           />
                         </TableCell>
-                        <TableCell className="font-mono text-xs">{d.debito_id}</TableCell>
+                        <TableCell className="font-mono text-[12px]">{d.debito_id}</TableCell>
                         <TableCell>
                           <span
                             className={cn(
