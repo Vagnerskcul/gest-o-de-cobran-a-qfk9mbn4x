@@ -245,17 +245,15 @@ export default function Ingestion() {
           const vlrPago = Number(String(vlrPagoStr || '').replace(',', '.'))
           const parcelaStr = rows[i][hMap[parcelaKey]]
           const parcela = parcelaStr ? parseInt(String(parcelaStr).trim(), 10) : null
-          const dtBaixa = rows[i][hMap[dtBaixaKey]] || ''
+          const dtBaixa = rows[i][hMap[dtBaixaKey]]?.split(' ')[0] || ''
 
           if (isNaN(vlrPago) || vlrPago <= 0) continue
           if (!updates.has(idGuia)) updates.set(idGuia, { payments: [] })
-          updates
-            .get(idGuia)!
-            .payments.push({
-              valor: vlrPago,
-              parcela: isNaN(parcela as number) ? null : parcela,
-              dt_baixa: dtBaixa,
-            })
+          updates.get(idGuia)!.payments.push({
+            valor: vlrPago,
+            parcela: isNaN(parcela as number) ? null : parcela,
+            dt_baixa: dtBaixa,
+          })
         }
       }
 

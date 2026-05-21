@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 export function SideNav() {
   const location = useLocation()
 
-  const navItems = [
+  const topNavItems = [
     {
       icon: LayoutDashboard,
       path: '/',
@@ -51,7 +51,15 @@ export function SideNav() {
       label: 'Relatórios',
       isActive: location.pathname === '/relatorios',
     },
-    { icon: UserCircle, path: '/profile', label: 'Perfil' },
+  ]
+
+  const bottomNavItems = [
+    {
+      icon: FileText,
+      path: '/ingestion',
+      label: 'Ingestão de Dados',
+      isActive: location.pathname === '/ingestion',
+    },
     {
       icon: Settings,
       path: '/configuracoes',
@@ -59,10 +67,10 @@ export function SideNav() {
       isActive: location.pathname.startsWith('/configuracoes'),
     },
     {
-      icon: FileText,
-      path: '/ingestion',
-      label: 'Importação de Dados',
-      isActive: location.pathname === '/ingestion',
+      icon: UserCircle,
+      path: '/profile',
+      label: 'Perfil',
+      isActive: location.pathname === '/profile',
     },
   ]
 
@@ -72,34 +80,65 @@ export function SideNav() {
         <ChevronUp className="w-5 h-5" />
       </button>
 
-      <div className="flex flex-col gap-2 w-full px-2">
-        <button className="p-2 text-white bg-primary rounded-full hover:bg-primary/90 transition-colors mx-auto shadow-sm">
+      <div className="flex flex-col gap-2 w-full px-2 h-full">
+        <button className="p-2 text-white bg-primary rounded-full hover:bg-primary/90 transition-colors mx-auto shadow-sm mb-2">
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        {navItems.map((item, i) => {
-          const Icon = item.icon
-          const isActive = item.isActive
+        <div className="flex flex-col gap-2">
+          {topNavItems.map((item, i) => {
+            const Icon = item.icon
+            const isActive = item.isActive
 
-          return (
-            <Link
-              key={i}
-              to={item.path}
-              title={item.label}
-              className={cn(
-                'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
-                isActive
-                  ? 'text-primary bg-primary/10'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )}
-            >
-              <Icon className="w-5 h-5" />
-              {isActive && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
-              )}
-            </Link>
-          )
-        })}
+            return (
+              <Link
+                key={i}
+                to={item.path}
+                title={item.label}
+                className={cn(
+                  'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+                  isActive
+                    ? 'text-primary bg-primary/10'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
+              >
+                <Icon className="w-5 h-5" />
+                {isActive && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+                )}
+              </Link>
+            )
+          })}
+        </div>
+
+        <div className="mt-auto flex flex-col gap-2 border-t pt-4">
+          <div className="text-[9px] text-muted-foreground font-semibold uppercase text-center mb-1">
+            Ajustes
+          </div>
+          {bottomNavItems.map((item, i) => {
+            const Icon = item.icon
+            const isActive = item.isActive
+
+            return (
+              <Link
+                key={i}
+                to={item.path}
+                title={item.label}
+                className={cn(
+                  'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+                  isActive
+                    ? 'text-primary bg-primary/10'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
+              >
+                <Icon className="w-5 h-5" />
+                {isActive && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+                )}
+              </Link>
+            )
+          })}
+        </div>
       </div>
     </aside>
   )

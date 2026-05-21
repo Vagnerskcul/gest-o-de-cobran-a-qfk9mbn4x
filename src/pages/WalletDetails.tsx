@@ -57,7 +57,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
-import { Eye } from 'lucide-react'
+import { TimelineModal } from '@/components/TimelineModal'
+import { Eye, GitCommitHorizontal } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -92,6 +93,9 @@ export default function WalletDetails() {
   // Pagination State
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+
+  // Timeline State
+  const [timelineDebitoId, setTimelineDebitoId] = useState<number | null>(null)
 
   // Edit / Delete State
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -815,14 +819,24 @@ export default function WalletDetails() {
                         <TableCell className="text-right font-medium">
                           {formatCurrency(d.valor)}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right whitespace-nowrap">
                           <Button
                             variant="outline"
                             size="sm"
                             className="h-8 bg-white"
                             onClick={() => setSelectedDebitId(d.debito_id)}
+                            title="Detalhes do Débito"
                           >
-                            <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
+                            <Eye className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 bg-white ml-2"
+                            onClick={() => setTimelineDebitoId(d.debito_id)}
+                            title="Régua de Cobrança"
+                          >
+                            <GitCommitHorizontal className="w-3.5 h-3.5 text-primary" />
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -890,6 +904,12 @@ export default function WalletDetails() {
         carteiraId={id!}
         open={!!selectedDebitId}
         onOpenChange={(o) => !o && setSelectedDebitId(null)}
+      />
+
+      <TimelineModal
+        debitoId={timelineDebitoId}
+        open={!!timelineDebitoId}
+        onOpenChange={(o) => !o && setTimelineDebitoId(null)}
       />
 
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
