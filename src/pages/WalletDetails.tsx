@@ -420,7 +420,7 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(null)}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[20px] text-muted-foreground uppercase">
+              <CardTitle className="text-muted-foreground uppercase text-[18px]">
                 Total da Carteira
               </CardTitle>
             </CardHeader>
@@ -442,7 +442,7 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Em Aberto' ? null : 'Em Aberto')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[20px] text-blue-600 uppercase">Em Aberto</CardTitle>
+              <CardTitle className="text-blue-600 uppercase text-[18px]">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{metricAberto.length}</div>
@@ -462,7 +462,7 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Quitado' ? null : 'Quitado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[20px] text-emerald-600 uppercase">Quitados</CardTitle>
+              <CardTitle className="text-emerald-600 uppercase text-[18px]">Quitados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{metricQuitado.length}</div>
@@ -482,14 +482,14 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Parcelado' ? null : 'Parcelado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[20px] text-yellow-600 uppercase">Parcelado</CardTitle>
+              <CardTitle className="text-yellow-600 uppercase text-[18px]">Parcelado</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="flex justify-between items-end gap-2 flex-wrap">
                 <div className="text-4xl font-bold">{metricParcelado.length}</div>
                 <div className="flex gap-3 text-right">
                   <div className="flex flex-col">
-                    <span className="text-[18px] text-muted-foreground uppercase">
+                    <span className="text-muted-foreground uppercase text-[16px]">
                       Valores Pagos
                     </span>
                     <span className="text-[18px] font-semibold text-emerald-600">
@@ -497,7 +497,7 @@ export default function WalletDetails() {
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[18px] text-muted-foreground uppercase">Em Aberto</span>
+                    <span className="text-muted-foreground uppercase text-[16px]">Em Aberto</span>
                     <span className="text-[18px] font-semibold text-slate-800">
                       {formatCurrency(
                         metricParcelado.reduce(
@@ -741,32 +741,19 @@ export default function WalletDetails() {
                             onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
                           />
                         </TableCell>
-                        <TableCell className="font-mono text-[12px]">{d.debito_id}</TableCell>
+                        <TableCell className="font-mono text-[14px]">{d.debito_id}</TableCell>
                         <TableCell>
-                          <span
-                            className={cn(
-                              'px-2 py-1 text-[10px] font-medium rounded-full whitespace-nowrap',
-                              d.labelStatus === 'Em Aberto'
-                                ? 'bg-blue-100 text-blue-700'
-                                : d.labelStatus === 'Quitado'
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : d.labelStatus === 'Parcelado'
-                                    ? 'bg-yellow-100 text-yellow-700'
-                                    : 'bg-red-100 text-red-700',
-                            )}
-                          >
-                            {d.labelStatus}
-                          </span>
+                          <span className="text-[14px]">{d.labelStatus}</span>
                         </TableCell>
-                        <TableCell className="font-mono text-xs">{d.inscricao}</TableCell>
+                        <TableCell className="font-mono text-[1rem]">{d.inscricao}</TableCell>
                         <TableCell
                           className="font-medium text-sm max-w-[250px] truncate"
                           title={d.nome}
                         >
                           {d.nome}
                         </TableCell>
-                        <TableCell className="text-xs">{d.cpfCnpj}</TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-[1rem]">{d.cpfCnpj}</TableCell>
+                        <TableCell className="text-right font-medium text-[1rem]">
                           {formatCurrency(d.valor)}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap">
