@@ -420,13 +420,13 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(null)}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-muted-foreground uppercase">
+              <CardTitle className="text-[20px] text-muted-foreground uppercase">
                 Total da Carteira
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{debitos.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-1">
+              <p className="text-[20px] text-muted-foreground mt-1">
                 {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -446,7 +446,7 @@ export default function WalletDetails() {
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{metricAberto.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-1">
+              <p className="text-[20px] text-muted-foreground mt-1">
                 {formatCurrency(metricAberto.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -462,11 +462,11 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Quitado' ? null : 'Quitado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-emerald-600 uppercase">Quitados</CardTitle>
+              <CardTitle className="text-[20px] text-emerald-600 uppercase">Quitados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{metricQuitado.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-1">
+              <p className="text-[20px] text-muted-foreground mt-1">
                 {formatCurrency(metricQuitado.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -482,14 +482,14 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Parcelado' ? null : 'Parcelado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-yellow-600 uppercase">Parcelado</CardTitle>
+              <CardTitle className="text-[20px] text-yellow-600 uppercase">Parcelado</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="flex justify-between items-end gap-2 flex-wrap">
                 <div className="text-4xl font-bold">{metricParcelado.length}</div>
                 <div className="flex gap-3 text-right">
                   <div className="flex flex-col">
-                    <span className="text-[9px] text-muted-foreground uppercase">
+                    <span className="text-[18px] text-muted-foreground uppercase">
                       Valores Pagos
                     </span>
                     <span className="text-xs font-semibold text-emerald-600">
@@ -497,7 +497,7 @@ export default function WalletDetails() {
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[9px] text-muted-foreground uppercase">Em Aberto</span>
+                    <span className="text-[18px] text-muted-foreground uppercase">Em Aberto</span>
                     <span className="text-xs font-semibold text-slate-800">
                       {formatCurrency(
                         metricParcelado.reduce(
