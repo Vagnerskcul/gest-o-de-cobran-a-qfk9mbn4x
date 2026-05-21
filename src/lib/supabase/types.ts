@@ -149,6 +149,7 @@ export type Database = {
           nome: string
           responsavel: string | null
           status: string
+          user_id: string | null
         }
         Insert: {
           created_at?: string
@@ -156,6 +157,7 @@ export type Database = {
           nome: string
           responsavel?: string | null
           status?: string
+          user_id?: string | null
         }
         Update: {
           created_at?: string
@@ -163,6 +165,7 @@ export type Database = {
           nome?: string
           responsavel?: string | null
           status?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -675,6 +678,33 @@ export type Database = {
           },
         ]
       }
+      perfis: {
+        Row: {
+          cpf: string | null
+          created_at: string
+          email: string | null
+          id: string
+          nome: string
+          role: string
+        }
+        Insert: {
+          cpf?: string | null
+          created_at?: string
+          email?: string | null
+          id: string
+          nome: string
+          role?: string
+        }
+        Update: {
+          cpf?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          nome?: string
+          role?: string
+        }
+        Relationships: []
+      }
       processos_enriquecimento: {
         Row: {
           carteira_id: string | null
@@ -810,6 +840,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_user_by_admin: {
+        Args: {
+          p_cpf: string
+          p_email: string
+          p_nome: string
+          p_password: string
+          p_role: string
+        }
+        Returns: Json
+      }
+      delete_user_by_admin: { Args: { p_user_id: string }; Returns: undefined }
       get_advanced_reports: {
         Args: {
           p_carteira_id?: string
@@ -831,15 +872,27 @@ export type Database = {
             }
             Returns: Json
           }
-      merge_carteiras: {
-        Args: {
-          new_name: string
-          new_responsavel: string
-          new_status: string
-          wallet_ids: string[]
-        }
-        Returns: string
-      }
+      limpar_dados_importacao: { Args: never; Returns: undefined }
+      merge_carteiras:
+        | {
+            Args: {
+              new_name: string
+              new_responsavel: string
+              new_status: string
+              wallet_ids: string[]
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              new_name: string
+              new_responsavel: string
+              new_status: string
+              new_user_id?: string
+              wallet_ids: string[]
+            }
+            Returns: string
+          }
       process_baixas_batch: {
         Args: { p_user_id: string; payload: Json }
         Returns: Json
@@ -1068,6 +1121,7 @@ export const Constants = {
 //   responsavel: text (nullable)
 //   status: text (not null, default: 'Ativa'::text)
 //   created_at: timestamp with time zone (not null, default: now())
+//   user_id: uuid (nullable)
 // Table: configuracoes_sms
 //   id: uuid (not null, default: gen_random_uuid())
 //   provedor: text (not null, default: ''::text)
@@ -1135,6 +1189,13 @@ export const Constants = {
 //   descricao: text (not null)
 //   user_id: uuid (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
+// Table: perfis
+//   id: uuid (not null)
+//   nome: text (not null)
+//   cpf: text (nullable)
+//   email: text (nullable)
+//   role: text (not null, default: 'Operador'::text)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: processos_enriquecimento
 //   id: uuid (not null, default: gen_random_uuid())
 //   carteira_id: uuid (nullable)
@@ -1190,6 +1251,7 @@ export const Constants = {
 //   PRIMARY KEY carteira_debitos_pkey: PRIMARY KEY (carteira_id, debito_id)
 // Table: carteiras
 //   PRIMARY KEY carteiras_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY carteiras_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id)
 // Table: configuracoes_sms
 //   PRIMARY KEY configuracoes_sms_pkey: PRIMARY KEY (id)
 // Table: configuracoes_smtp
@@ -1216,6 +1278,9 @@ export const Constants = {
 //   FOREIGN KEY ocorrencias_debito_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 //   PRIMARY KEY ocorrencias_debito_pkey: PRIMARY KEY (id)
 //   FOREIGN KEY ocorrencias_debito_user_id_fkey: FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+// Table: perfis
+//   FOREIGN KEY perfis_id_fkey: FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE
+//   PRIMARY KEY perfis_pkey: PRIMARY KEY (id)
 // Table: processos_enriquecimento
 //   FOREIGN KEY processos_enriquecimento_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY processos_enriquecimento_pkey: PRIMARY KEY (id)
@@ -1286,9 +1351,9 @@ export const Constants = {
 //     USING: true
 //     WITH CHECK: true
 // Table: carteiras
-//   Policy "authenticated_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
-//     USING: true
-//     WITH CHECK: true
+//   Policy "gestor_all_carteiras" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: ((EXISTS ( SELECT 1    FROM perfis   WHERE ((perfis.id = auth.uid()) AND (perfis.role = 'Gestor'::text)))) OR (user_id = auth.uid()) OR (user_id IS NULL))
+//     WITH CHECK: ((EXISTS ( SELECT 1    FROM perfis   WHERE ((perfis.id = auth.uid()) AND (perfis.role = 'Gestor'::text)))) OR (user_id = auth.uid()) OR (user_id IS NULL))
 // Table: configuracoes_sms
 //   Policy "authenticated_all_configuracoes_sms" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
@@ -1339,6 +1404,10 @@ export const Constants = {
 //   Policy "authenticated_update_ocorrencias_debito" (UPDATE, PERMISSIVE) roles={authenticated}
 //     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
 //     WITH CHECK: ((user_id = auth.uid()) OR (user_id IS NULL))
+// Table: perfis
+//   Policy "authenticated_all_perfis" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
 // Table: processos_enriquecimento
 //   Policy "authenticated_delete_processos_enriquecimento" (DELETE, PERMISSIVE) roles={authenticated}
 //     USING: ((user_id = auth.uid()) OR (user_id IS NULL))
@@ -1363,6 +1432,62 @@ export const Constants = {
 //     WITH CHECK: true
 
 // --- DATABASE FUNCTIONS ---
+// FUNCTION create_user_by_admin(text, text, text, text, text)
+//   CREATE OR REPLACE FUNCTION public.create_user_by_admin(p_email text, p_password text, p_nome text, p_cpf text, p_role text)
+//    RETURNS jsonb
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//     new_user_id UUID;
+//   BEGIN
+//     IF EXISTS (SELECT 1 FROM auth.users WHERE email = p_email) THEN
+//       RETURN jsonb_build_object('success', false, 'error', 'Usuário já existe');
+//     END IF;
+//
+//     new_user_id := gen_random_uuid();
+//
+//     INSERT INTO auth.users (
+//       id, instance_id, email, encrypted_password, email_confirmed_at,
+//       created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
+//       is_super_admin, role, aud,
+//       confirmation_token, recovery_token, email_change_token_new,
+//       email_change, email_change_token_current,
+//       phone, phone_change, phone_change_token, reauthentication_token
+//     ) VALUES (
+//       new_user_id,
+//       '00000000-0000-0000-0000-000000000000',
+//       p_email,
+//       crypt(p_password, gen_salt('bf')),
+//       NOW(), NOW(), NOW(),
+//       '{"provider": "email", "providers": ["email"]}',
+//       jsonb_build_object('name', p_nome),
+//       false, 'authenticated', 'authenticated',
+//       '', '', '', '', '',
+//       NULL,
+//       '', '', ''
+//     );
+//
+//     INSERT INTO public.perfis (id, nome, email, cpf, role)
+//     VALUES (new_user_id, p_nome, p_email, p_cpf, p_role);
+//
+//     RETURN jsonb_build_object('success', true, 'id', new_user_id);
+//   EXCEPTION WHEN OTHERS THEN
+//     RETURN jsonb_build_object('success', false, 'error', SQLERRM);
+//   END;
+//   $function$
+//
+// FUNCTION delete_user_by_admin(uuid)
+//   CREATE OR REPLACE FUNCTION public.delete_user_by_admin(p_user_id uuid)
+//    RETURNS void
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   BEGIN
+//     DELETE FROM auth.users WHERE id = p_user_id;
+//   END;
+//   $function$
+//
 // FUNCTION get_advanced_reports(date, date, uuid)
 //   CREATE OR REPLACE FUNCTION public.get_advanced_reports(p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date, p_carteira_id uuid DEFAULT NULL::uuid)
 //    RETURNS jsonb
@@ -1554,6 +1679,48 @@ export const Constants = {
 //   END;
 //   $function$
 //
+// FUNCTION limpar_dados_importacao()
+//   CREATE OR REPLACE FUNCTION public.limpar_dados_importacao()
+//    RETURNS void
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   BEGIN
+//     TRUNCATE TABLE public.baixas_debitos RESTART IDENTITY CASCADE;
+//     TRUNCATE TABLE public.ocorrencias_debito RESTART IDENTITY CASCADE;
+//   END;
+//   $function$
+//
+// FUNCTION merge_carteiras(uuid[], text, text, text, uuid)
+//   CREATE OR REPLACE FUNCTION public.merge_carteiras(wallet_ids uuid[], new_name text, new_responsavel text, new_status text, new_user_id uuid DEFAULT NULL::uuid)
+//    RETURNS uuid
+//    LANGUAGE plpgsql
+//    SECURITY DEFINER
+//   AS $function$
+//   DECLARE
+//     new_wallet_id uuid;
+//   BEGIN
+//     INSERT INTO public.carteiras (nome, responsavel, status, user_id)
+//     VALUES (new_name, new_responsavel, new_status, new_user_id)
+//     RETURNING id INTO new_wallet_id;
+//
+//     INSERT INTO public.carteira_debitos (carteira_id, debito_id)
+//     SELECT DISTINCT new_wallet_id, debito_id
+//     FROM public.carteira_debitos
+//     WHERE carteira_id = ANY(wallet_ids)
+//     ON CONFLICT DO NOTHING;
+//
+//     UPDATE public.acoes_carteira SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//     UPDATE public.ocorrencias_debito SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//     UPDATE public.processos_enriquecimento SET carteira_id = new_wallet_id WHERE carteira_id = ANY(wallet_ids);
+//
+//     UPDATE public.carteiras SET status = 'Excluída' WHERE id = ANY(wallet_ids);
+//     DELETE FROM public.carteira_debitos WHERE carteira_id = ANY(wallet_ids);
+//
+//     RETURN new_wallet_id;
+//   END;
+//   $function$
+//
 // FUNCTION merge_carteiras(uuid[], text, text, text)
 //   CREATE OR REPLACE FUNCTION public.merge_carteiras(wallet_ids uuid[], new_name text, new_responsavel text, new_status text)
 //    RETURNS uuid
@@ -1606,11 +1773,9 @@ export const Constants = {
 //       not_found int := 0;
 //       v_parsed_date date;
 //       v_existing_pmt boolean;
-//       v_distinct_dates int;
 //   BEGIN
 //       FOR item IN SELECT * FROM jsonb_to_recordset(payload) AS x(id_guia bigint, status text, payments jsonb)
 //       LOOP
-//           -- Check if debito exists
 //           SELECT * INTO v_debito FROM public."Debitos" WHERE "IdGuia" = item.id_guia;
 //           IF NOT FOUND THEN
 //               not_found := not_found + 1;
@@ -1623,7 +1788,6 @@ export const Constants = {
 //           IF item.payments IS NOT NULL AND jsonb_array_length(item.payments) > 0 THEN
 //               FOR pmt IN SELECT * FROM jsonb_to_recordset(item.payments) AS p(valor real, parcela int, dt_baixa text)
 //               LOOP
-//                   -- Idempotency check
 //                   IF pmt.parcela IS NOT NULL THEN
 //                       SELECT true INTO v_existing_pmt FROM public.baixas_debitos
 //                       WHERE debito_id = item.id_guia AND numero_parcela = pmt.parcela
@@ -1641,7 +1805,6 @@ export const Constants = {
 //                   v_parsed_date := NULL;
 //                   IF pmt.dt_baixa IS NOT NULL AND pmt.dt_baixa != '' THEN
 //                       BEGIN
-//                           -- Strip time part if present: '10/04/2026 00:00:00' -> '10/04/2026'
 //                           v_parsed_date := to_date(split_part(pmt.dt_baixa, ' ', 1), 'DD/MM/YYYY');
 //                       EXCEPTION WHEN OTHERS THEN
 //                           v_parsed_date := NULL;
@@ -1663,23 +1826,31 @@ export const Constants = {
 //                   pmt_regs := pmt_regs + 1;
 //               END LOOP;
 //
-//               -- Re-calculate total pago
 //               SELECT COALESCE(SUM(valor_pago), 0) INTO v_total_pago FROM public.baixas_debitos WHERE debito_id = item.id_guia;
 //
-//               -- If no explicit status, check if total paid >= total guia
+//               -- Refined Status Logic
 //               IF v_status IS NULL OR v_status = '' THEN
 //                   IF v_total_pago >= v_total_guia AND v_total_guia > 0 THEN
 //                       v_status := 'Quitado';
 //                   ELSIF v_total_pago > 0 THEN
-//                       v_status := 'Pagamento Parcial';
+//                       IF v_debito.status = 'Aberto' OR v_debito.status IS NULL THEN
+//                           v_status := 'Pagamento Parcial';
+//                       ELSE
+//                           v_status := v_debito.status;
+//                       END IF;
+//                   ELSE
+//                       v_status := v_debito.status;
 //                   END IF;
 //               ELSE
 //                   IF v_status ILIKE 'quitado%' THEN
 //                       v_status := 'Quitado';
+//                   ELSIF v_status = 'Pagamento Parcial' THEN
+//                       IF v_debito.status != 'Aberto' AND v_debito.status IS NOT NULL THEN
+//                           v_status := v_debito.status;
+//                       END IF;
 //                   END IF;
 //               END IF;
 //
-//               -- Update debt status if it changed
 //               IF v_status IS NOT NULL AND v_status != '' AND (v_debito.status IS NULL OR v_debito.status != v_status) THEN
 //                   UPDATE public."Debitos" SET status = v_status WHERE "IdGuia" = item.id_guia;
 //
