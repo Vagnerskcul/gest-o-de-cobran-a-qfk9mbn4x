@@ -8,7 +8,18 @@ import {
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { supabase } from '@/lib/supabase/client'
-import { Loader2, Plus, RefreshCw, Mail, Phone, MessageSquare, MapPin, User } from 'lucide-react'
+import {
+  Loader2,
+  Plus,
+  RefreshCw,
+  Mail,
+  Phone,
+  MessageSquare,
+  MapPin,
+  User,
+  Receipt,
+  AlertCircle,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DisparoManualModal } from './DisparoManualModal'
 import { toast } from 'sonner'
@@ -66,6 +77,7 @@ export function DebitDetailsSheet({
       .select(`
         *,
         Tributos (Descricao),
+        baixas_debitos (*),
         Fisicos (
           *,
           Fisico_outros (
@@ -122,6 +134,11 @@ export function DebitDetailsSheet({
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
+
+  const baixas = debito?.baixas_debitos || []
+  const totalPago = baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
+  const remaining = debito ? Math.max(0, debito.VlrTotalGuia - totalPago) : 0
+  const canSend = debito && (debito.status === 'Aberto' || !debito.status)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -189,6 +206,47 @@ export function DebitDetailsSheet({
                   </p>
                 </div>
               </div>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-lg border border-border mt-6 mb-6">
+              <h3 className="font-semibold flex items-center gap-2 mb-4 text-slate-800">
+                <Receipt className="w-4 h-4 text-primary" /> Histórico de Pagamentos
+              </h3>
+              <div className="flex gap-6 mb-4 bg-white p-3 rounded-md border border-border">
+                <div className="flex flex-col">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground">
+                    Total Pago
+                  </span>
+                  <span className="font-semibold text-emerald-600">
+                    {formatCurrency(totalPago)}
+                  </span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground">
+                    Saldo Devedor
+                  </span>
+                  <span className="font-semibold text-slate-800">{formatCurrency(remaining)}</span>
+                </div>
+              </div>
+              {baixas.length > 0 ? (
+                <div className="space-y-2">
+                  {baixas.map((b: any) => (
+                    <div
+                      key={b.id}
+                      className="flex justify-between items-center bg-white px-3 py-2 rounded border border-border text-sm"
+                    >
+                      <span className="text-slate-600">
+                        {new Date(b.created_at).toLocaleDateString('pt-BR')}
+                      </span>
+                      <span className="font-medium">{formatCurrency(b.valor_pago)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground italic text-center py-2">
+                  Nenhum pagamento registrado.
+                </p>
+              )}
             </div>
 
             <div>
@@ -290,64 +348,71 @@ export function DebitDetailsSheet({
                         )}
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
-                        <DisparoManualModal
-                          debitoId={debitoId!}
-                          carteiraId={carteiraId}
-                          contribuinteCrc={contrib.CRC}
-                          contribuinteNome={contrib.Nome}
-                          trigger={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-xs bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-800"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
-                            </Button>
-                          }
-                          defaultTab="WhatsApp"
-                        />
-                        <DisparoManualModal
-                          debitoId={debitoId!}
-                          carteiraId={carteiraId}
-                          contribuinteCrc={contrib.CRC}
-                          contribuinteNome={contrib.Nome}
-                          trigger={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-xs bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 hover:text-blue-800"
-                            >
-                              <Mail className="w-3.5 h-3.5 mr-1.5" /> E-mail
-                            </Button>
-                          }
-                          defaultTab="Email"
-                        />
-                        <DisparoManualModal
-                          debitoId={debitoId!}
-                          carteiraId={carteiraId}
-                          contribuinteCrc={contrib.CRC}
-                          contribuinteNome={contrib.Nome}
-                          trigger={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-xs bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100 hover:text-purple-800"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> SMS
-                            </Button>
-                          }
-                          defaultTab="SMS"
-                        />
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs ml-auto text-slate-600"
-                          onClick={() => handleEnriquecer(contrib.CRC)}
-                        >
-                          <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Enriquecer
-                        </Button>
-                      </div>
+                      {canSend ? (
+                        <div className="flex flex-wrap gap-2">
+                          <DisparoManualModal
+                            debitoId={debitoId!}
+                            carteiraId={carteiraId}
+                            contribuinteCrc={contrib.CRC}
+                            contribuinteNome={contrib.Nome}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-800"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
+                              </Button>
+                            }
+                            defaultTab="WhatsApp"
+                          />
+                          <DisparoManualModal
+                            debitoId={debitoId!}
+                            carteiraId={carteiraId}
+                            contribuinteCrc={contrib.CRC}
+                            contribuinteNome={contrib.Nome}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 hover:text-blue-800"
+                              >
+                                <Mail className="w-3.5 h-3.5 mr-1.5" /> E-mail
+                              </Button>
+                            }
+                            defaultTab="Email"
+                          />
+                          <DisparoManualModal
+                            debitoId={debitoId!}
+                            carteiraId={carteiraId}
+                            contribuinteCrc={contrib.CRC}
+                            contribuinteNome={contrib.Nome}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100 hover:text-purple-800"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> SMS
+                              </Button>
+                            }
+                            defaultTab="SMS"
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs ml-auto text-slate-600"
+                            onClick={() => handleEnriquecer(contrib.CRC)}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Enriquecer
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 p-3 rounded-md mt-2 flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          Comunicação bloqueada: Débito com status '{debito.status}'.
+                        </div>
+                      )}
                     </div>
                   )
                 })}

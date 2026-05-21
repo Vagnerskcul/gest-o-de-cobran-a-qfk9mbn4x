@@ -199,6 +199,7 @@ export default function Ingestion() {
       if (!entries.length) throw new Error('Nenhum dado válido.')
 
       const ocorrencias: any[] = []
+      const baixas: any[] = []
       let stChanges = 0,
         pmtRegs = 0
 
@@ -230,6 +231,10 @@ export default function Ingestion() {
                     ? `Pagamento de parcela: ${format}`
                     : `Pagamento registrado: ${format}`,
               })
+              baixas.push({
+                debito_id: id,
+                valor_pago: v,
+              })
               pmtRegs++
             })
           }),
@@ -238,6 +243,12 @@ export default function Ingestion() {
 
       for (let i = 0; i < ocorrencias.length; i += 500) {
         await supabase.from('ocorrencias_debito').insert(ocorrencias.slice(i, i + 500))
+      }
+
+      if (baixas.length > 0) {
+        for (let i = 0; i < baixas.length; i += 500) {
+          await supabase.from('baixas_debitos' as any).insert(baixas.slice(i, i + 500))
+        }
       }
 
       toast.success('Baixas processadas!', {

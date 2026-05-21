@@ -38,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { supabase } from '@/lib/supabase/client'
 import { format } from 'date-fns'
 import { Link, useNavigate } from 'react-router-dom'
@@ -66,7 +67,8 @@ export default function Wallets() {
     setLoading(true)
     const { data, error } = await supabase
       .from('carteiras')
-      .select(`
+      .select(
+        `
         id,
         nome,
         responsavel,
@@ -74,9 +76,10 @@ export default function Wallets() {
         created_at,
         carteira_debitos (
           debito_id,
-          Debitos ( VlrTotalGuia )
+          Debitos ( VlrTotalGuia, status, baixas_debitos ( valor_pago ) )
         )
-      `)
+      ` as any,
+      )
       .neq('status', 'Excluída')
       .order('created_at', { ascending: false })
 
@@ -84,6 +87,20 @@ export default function Wallets() {
       const mapped = data.map((c) => {
         const debitos = c.carteira_debitos?.map((cd: any) => cd.Debitos) || []
         const total = debitos.reduce((sum: number, d: any) => sum + (d?.VlrTotalGuia || 0), 0)
+
+        let recoveredCount = 0
+        let recoveredAmount = 0
+
+        debitos.forEach((d: any) => {
+          if (d?.status === 'Quitado') {
+            recoveredCount++
+          }
+          const paid =
+            d?.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
+          recoveredAmount += paid
+        })
+
+        const recoveryPercentage = total > 0 ? (recoveredAmount / total) * 100 : 0
         const arrecadado = 0
         const parcelado = 0
         const cancelado = 0
@@ -92,7 +109,16 @@ export default function Wallets() {
         return {
           ...c,
           qtdDebitos: c.carteira_debitos?.length || 0,
-          kpi: { total, arrecadado, parcelado, cancelado, aReceber },
+          kpi: {
+            total,
+            arrecadado,
+            parcelado,
+            cancelado,
+            aReceber,
+            recoveryPercentage,
+            recoveredCount,
+            recoveredAmount,
+          },
         }
       })
       setCarteiras(mapped)
@@ -186,72 +212,111 @@ export default function Wallets() {
         <>
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {carteiras.map((carteira) => (
-                <Card
-                  key={carteira.id}
-                  className={cn(
-                    'hover:shadow-md transition-all cursor-pointer group bg-white relative',
-                    selectedWallets.includes(carteira.id)
-                      ? 'border-primary ring-1 ring-primary/20'
-                      : 'border-border/50',
-                  )}
-                  onClick={() => navigate(`/wallets/${carteira.id}`)}
-                >
-                  <div className="absolute top-4 right-4 z-10" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selectedWallets.includes(carteira.id)}
-                      onCheckedChange={(c) => handleSelectWallet(carteira.id, !!c)}
-                    />
-                  </div>
-                  <CardHeader className="pb-3 border-b border-border/40">
-                    <div className="flex justify-between items-start pr-8">
-                      <CardTitle className="text-lg leading-tight group-hover:text-primary transition-colors">
-                        {carteira.nome}
-                      </CardTitle>
-                    </div>
-                    <CardDescription className="flex items-center justify-between mt-1">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" />{' '}
-                        {format(new Date(carteira.created_at), 'dd/MM/yyyy')}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <User className="w-3 h-3" /> {carteira.responsavel || 'Não atribuído'}
-                      </span>
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-4">
-                    <div className="flex items-center gap-2 mb-4">
-                      <span className="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full">
-                        {carteira.status}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 mb-4">
-                      <div className="flex flex-col">
-                        <span className="text-xs text-muted-foreground uppercase font-semibold">
-                          Valor Total
-                        </span>
-                        <span className="font-bold text-slate-800">
-                          {formatCurrency(carteira.kpi.total)}
-                        </span>
+              <TooltipProvider delayDuration={200}>
+                {carteiras.map((carteira) => (
+                  <Tooltip key={carteira.id}>
+                    <TooltipTrigger asChild>
+                      <div className="h-full">
+                        <Card
+                          className={cn(
+                            'hover:shadow-md transition-all cursor-pointer group bg-white relative h-full',
+                            selectedWallets.includes(carteira.id)
+                              ? 'border-primary ring-1 ring-primary/20'
+                              : 'border-border/50',
+                          )}
+                          onClick={() => navigate(`/wallets/${carteira.id}`)}
+                        >
+                          <div
+                            className="absolute top-4 right-4 z-10"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              checked={selectedWallets.includes(carteira.id)}
+                              onCheckedChange={(c) => handleSelectWallet(carteira.id, !!c)}
+                            />
+                          </div>
+                          <CardHeader className="pb-3 border-b border-border/40">
+                            <div className="flex justify-between items-start pr-8">
+                              <CardTitle className="text-lg leading-tight group-hover:text-primary transition-colors">
+                                {carteira.nome}
+                              </CardTitle>
+                            </div>
+                            <CardDescription className="flex items-center justify-between mt-1">
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-3 h-3" />{' '}
+                                {format(new Date(carteira.created_at), 'dd/MM/yyyy')}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <User className="w-3 h-3" />{' '}
+                                {carteira.responsavel || 'Não atribuído'}
+                              </span>
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent className="pt-4">
+                            <div className="flex items-center gap-2 mb-4">
+                              <span className="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full">
+                                {carteira.status}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                              <div className="flex flex-col">
+                                <span className="text-xs text-muted-foreground uppercase font-semibold">
+                                  Valor Total
+                                </span>
+                                <span className="font-bold text-slate-800">
+                                  {formatCurrency(carteira.kpi.total)}
+                                </span>
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-xs text-muted-foreground uppercase font-semibold">
+                                  Qtd Débitos
+                                </span>
+                                <span className="font-semibold text-slate-700">
+                                  {carteira.qtdDebitos}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="mt-2">
+                              <Button
+                                variant="outline"
+                                className="w-full text-primary border-primary/20 hover:bg-primary/5 justify-between group-hover:border-primary/40"
+                              >
+                                Acessar Carteira <ChevronRight className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </CardContent>
+                        </Card>
                       </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs text-muted-foreground uppercase font-semibold">
-                          Qtd Débitos
-                        </span>
-                        <span className="font-semibold text-slate-700">{carteira.qtdDebitos}</span>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="top"
+                      className="bg-slate-800 text-white border-none shadow-lg px-4 py-3"
+                    >
+                      <div className="space-y-2 min-w-[180px]">
+                        <p className="font-semibold text-sm mb-3 border-b border-slate-700 pb-2">
+                          Resumo de Recuperação
+                        </p>
+                        <div className="flex justify-between gap-4 text-xs">
+                          <span className="text-slate-400">Recuperação:</span>
+                          <span className="font-medium text-emerald-400">
+                            {carteira.kpi.recoveryPercentage.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4 text-xs">
+                          <span className="text-slate-400">Qtd Quitados:</span>
+                          <span className="font-medium">{carteira.kpi.recoveredCount}</span>
+                        </div>
+                        <div className="flex justify-between gap-4 text-xs">
+                          <span className="text-slate-400">Total Recuperado:</span>
+                          <span className="font-medium">
+                            {formatCurrency(carteira.kpi.recoveredAmount)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <div className="mt-2">
-                      <Button
-                        variant="outline"
-                        className="w-full text-primary border-primary/20 hover:bg-primary/5 justify-between group-hover:border-primary/40"
-                      >
-                        Acessar Carteira <ChevronRight className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+              </TooltipProvider>
               <Link to="/">
                 <Card className="h-full border-dashed bg-slate-50 flex items-center justify-center text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors min-h-[250px] shadow-none cursor-pointer">
                   <div className="flex flex-col items-center gap-2 p-6 text-center">
@@ -275,13 +340,14 @@ export default function Wallets() {
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Qtd Débitos</TableHead>
                     <TableHead className="text-right">Valor Total</TableHead>
+                    <TableHead className="text-right">Recuperação</TableHead>
                     <TableHead className="w-[100px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {carteiras.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                         Nenhuma carteira ativa encontrada.
                       </TableCell>
                     </TableRow>
@@ -312,6 +378,9 @@ export default function Wallets() {
                         <TableCell className="text-right">{carteira.qtdDebitos}</TableCell>
                         <TableCell className="text-right font-medium">
                           {formatCurrency(carteira.kpi.total)}
+                        </TableCell>
+                        <TableCell className="text-right text-emerald-600 font-medium">
+                          {carteira.kpi.recoveryPercentage.toFixed(1)}%
                         </TableCell>
                         <TableCell className="text-right">
                           <Button

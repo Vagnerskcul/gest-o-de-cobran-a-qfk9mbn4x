@@ -44,6 +44,7 @@ import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { Eye } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
@@ -56,6 +57,7 @@ export default function WalletDetails() {
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
 
   // Filters State
+  const [statusFilter, setStatusFilter] = useState<string | null>(null)
   const [walletFiltersOpen, setWalletFiltersOpen] = useState(false)
   const [filters, setFilters] = useState({
     idGuia: '',
@@ -92,10 +94,12 @@ export default function WalletDetails() {
 
     const { data: cartDebitos } = await supabase
       .from('carteira_debitos')
-      .select(`
+      .select(
+        `
         debito_id,
         Debitos (
           IdGuia,
+          status,
           ExercicioLancto,
           VlrTotalGuia,
           VlrOriginal,
@@ -103,6 +107,7 @@ export default function WalletDetails() {
           VlrJuros,
           VlrMulta,
           VlrHonorarios,
+          baixas_debitos ( valor_pago ),
           Fisicos (
             Inscricao,
             Fisico_outros (
@@ -116,7 +121,8 @@ export default function WalletDetails() {
             )
           )
         )
-      `)
+      ` as any,
+      )
       .eq('carteira_id', id)
 
     if (cartDebitos) {
@@ -151,9 +157,27 @@ export default function WalletDetails() {
           ? principal?.Contribuintes[0]
           : principal?.Contribuintes
 
+        const baixas = debito?.baixas_debitos || []
+        const totalPago = baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
+        const qBaixas = baixas.length
+        const rawStatus = debito?.status || 'Aberto'
+
+        let labelStatus = 'Em aberto'
+        if (rawStatus === 'Quitado') {
+          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (pagos a Vista)'
+        } else if (rawStatus === 'Parcelado') {
+          labelStatus = 'Parcelado (em andamento)'
+        } else if (rawStatus === 'Cancelado') {
+          labelStatus = 'Cancelado'
+        }
+
         return {
           debito_id: debito?.IdGuia,
           valor: debito?.VlrTotalGuia || 0,
+          totalPago,
+          qBaixas,
+          rawStatus,
+          labelStatus,
           inscricao: fisico?.Inscricao || 'N/I',
           crc: contribuinte?.CRC,
           nome: contribuinte?.Nome || 'Contribuinte Não Identificado',
@@ -172,6 +196,15 @@ export default function WalletDetails() {
 
   const filteredDebitos = useMemo(() => {
     return debitos.filter((d) => {
+      if (statusFilter) {
+        if (statusFilter === 'Aberto' && d.rawStatus !== 'Aberto' && d.rawStatus !== null)
+          return false
+        if (statusFilter === 'Cancelado' && d.rawStatus !== 'Cancelado') return false
+        if (statusFilter === 'PagosVista' && !(d.rawStatus === 'Quitado' && d.qBaixas <= 1))
+          return false
+        if (statusFilter === 'Parcelados' && d.rawStatus !== 'Parcelado') return false
+      }
+
       if (filters.idGuia) {
         const match = String(d.debito_id) === filters.idGuia
         if (filters.idGuiaExclude ? match : !match) return false
@@ -200,11 +233,15 @@ export default function WalletDetails() {
       }
       return true
     })
-  }, [debitos, filters])
+  }, [debitos, filters, statusFilter])
 
   const handleSelectAll = (checked: boolean) => {
-    if (checked) setSelectedDebitos(filteredDebitos.map((d) => d.debito_id))
-    else setSelectedDebitos([])
+    if (checked) {
+      const selectable = filteredDebitos
+        .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+        .map((d) => d.debito_id)
+      setSelectedDebitos(selectable)
+    } else setSelectedDebitos([])
   }
 
   const handleSelectOne = (debitoId: number, checked: boolean) => {
@@ -244,6 +281,22 @@ export default function WalletDetails() {
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
+
+  const metricAberto = debitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+  const metricCancelado = debitos.filter((d) => d.rawStatus === 'Cancelado')
+  const metricPagosVista = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas <= 1)
+  const metricParcelados = debitos.filter((d) => d.rawStatus === 'Parcelado')
+
+  const parceladosValoresPagos = metricParcelados.reduce((acc, d) => acc + d.totalPago, 0)
+  const parceladosValoresAReceber = metricParcelados.reduce(
+    (acc, d) => acc + Math.max(0, d.valor - d.totalPago),
+    0,
+  )
+
+  const selectableCount = filteredDebitos.filter(
+    (d) => d.rawStatus === 'Aberto' || !d.rawStatus,
+  ).length
+  const checkedAll = selectedDebitos.length > 0 && selectedDebitos.length === selectableCount
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-y-auto">
@@ -297,7 +350,13 @@ export default function WalletDetails() {
 
       <div className="p-6 flex-1 flex flex-col min-h-0 w-full">
         <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6 shrink-0">
-          <Card>
+          <Card
+            className={cn(
+              'cursor-pointer transition-all h-full',
+              !statusFilter ? 'ring-2 ring-primary border-primary' : 'hover:border-primary/50',
+            )}
+            onClick={() => setStatusFilter(null)}
+          >
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs text-muted-foreground uppercase">
                 Total da Carteira
@@ -310,57 +369,101 @@ export default function WalletDetails() {
               </p>
             </CardContent>
           </Card>
-          <Card>
+
+          <Card
+            className={cn(
+              'cursor-pointer transition-all h-full',
+              statusFilter === 'Aberto'
+                ? 'ring-2 ring-blue-500 border-blue-500'
+                : 'hover:border-blue-500/50',
+            )}
+            onClick={() => setStatusFilter(statusFilter === 'Aberto' ? null : 'Aberto')}
+          >
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{debitos.length}</div>
+              <div className="text-2xl font-bold">{metricAberto.length}</div>
               <p className="text-xs text-muted-foreground">
-                {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
+                {formatCurrency(metricAberto.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
           </Card>
-          <Card>
+
+          <Card
+            className={cn(
+              'cursor-pointer transition-all h-full',
+              statusFilter === 'PagosVista'
+                ? 'ring-2 ring-emerald-500 border-emerald-500'
+                : 'hover:border-emerald-500/50',
+            )}
+            onClick={() => setStatusFilter(statusFilter === 'PagosVista' ? null : 'PagosVista')}
+          >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-green-600 uppercase">Pagos</CardTitle>
+              <CardTitle className="text-xs text-emerald-600 uppercase">Pagos à Vista</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+              <div className="text-2xl font-bold">{metricPagosVista.length}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(metricPagosVista.reduce((acc, d) => acc + d.valor, 0))}
+              </p>
             </CardContent>
           </Card>
-          <Card>
+
+          <Card
+            className={cn(
+              'cursor-pointer transition-all col-span-2 h-full',
+              statusFilter === 'Parcelados'
+                ? 'ring-2 ring-orange-500 border-orange-500'
+                : 'hover:border-orange-500/50',
+            )}
+            onClick={() => setStatusFilter(statusFilter === 'Parcelados' ? null : 'Parcelados')}
+          >
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs text-orange-600 uppercase">Parcelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+              <div className="flex justify-between items-end gap-2 flex-wrap">
+                <div className="text-2xl font-bold">{metricParcelados.length}</div>
+                <div className="flex gap-4 text-right">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-muted-foreground uppercase">
+                      Valores Pagos
+                    </span>
+                    <span className="text-sm font-semibold text-emerald-600">
+                      {formatCurrency(parceladosValoresPagos)}
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-muted-foreground uppercase">A Receber</span>
+                    <span className="text-sm font-semibold text-slate-800">
+                      {formatCurrency(parceladosValoresAReceber)}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </CardContent>
           </Card>
-          <Card>
+
+          <Card
+            className={cn(
+              'cursor-pointer transition-all h-full',
+              statusFilter === 'Cancelado'
+                ? 'ring-2 ring-red-500 border-red-500'
+                : 'hover:border-red-500/50',
+            )}
+            onClick={() => setStatusFilter(statusFilter === 'Cancelado' ? null : 'Cancelado')}
+          >
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs text-red-600 uppercase">Cancelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground">R$ 0,00</p>
+              <div className="text-2xl font-bold">{metricCancelado.length}</div>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(metricCancelado.reduce((acc, d) => acc + d.valor, 0))}
+              </p>
             </CardContent>
           </Card>
-          {filteredDebitos.length !== debitos.length && (
-            <Card className="bg-slate-50 border-primary/20">
-              <CardHeader className="pb-2 pt-4 px-4">
-                <CardTitle className="text-xs text-primary uppercase">Filtrados</CardTitle>
-              </CardHeader>
-              <CardContent className="pb-4 px-4">
-                <div className="text-2xl font-bold">{filteredDebitos.length}</div>
-                <p className="text-xs text-muted-foreground">
-                  {formatCurrency(filteredDebitos.reduce((acc, d) => acc + d.valor, 0))}
-                </p>
-              </CardContent>
-            </Card>
-          )}
         </div>
 
         <div className="flex items-center gap-2 mb-4 bg-white p-3 border border-border rounded-lg shadow-sm shrink-0">
@@ -504,66 +607,85 @@ export default function WalletDetails() {
                 <TableRow>
                   <TableHead className="w-12">
                     <Checkbox
-                      checked={
-                        selectedDebitos.length > 0 &&
-                        selectedDebitos.length === filteredDebitos.length
-                      }
+                      disabled={selectableCount === 0}
+                      checked={checkedAll}
                       onCheckedChange={(c) => handleSelectAll(!!c)}
                     />
                   </TableHead>
                   <TableHead className="w-[100px]">ID Guia</TableHead>
+                  <TableHead className="w-[160px]">Status</TableHead>
                   <TableHead>Inscrição</TableHead>
                   <TableHead>Contribuinte</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead className="text-right w-[150px]">Ações</TableHead>
+                  <TableHead className="text-right w-[120px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredDebitos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
+                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
                       {carteira?.status === 'Excluída'
                         ? 'Os débitos desta carteira foram liberados após a exclusão.'
                         : 'Nenhum débito encontrado.'}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredDebitos.map((d) => (
-                    <TableRow
-                      key={d.debito_id}
-                      className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50' : ''}
-                    >
-                      <TableCell>
-                        <Checkbox
-                          checked={selectedDebitos.includes(d.debito_id)}
-                          onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
-                        />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{d.debito_id}</TableCell>
-                      <TableCell className="font-mono text-xs">{d.inscricao}</TableCell>
-                      <TableCell
-                        className="font-medium text-sm max-w-[250px] truncate"
-                        title={d.nome}
+                  filteredDebitos.map((d) => {
+                    const isSelectable = d.rawStatus === 'Aberto' || !d.rawStatus
+                    return (
+                      <TableRow
+                        key={d.debito_id}
+                        className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50' : ''}
                       >
-                        {d.nome}
-                      </TableCell>
-                      <TableCell className="text-xs">{d.cpfCnpj}</TableCell>
-                      <TableCell className="text-right font-medium">
-                        {formatCurrency(d.valor)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 bg-white"
-                          onClick={() => setSelectedDebitId(d.debito_id)}
+                        <TableCell>
+                          <Checkbox
+                            disabled={!isSelectable}
+                            checked={isSelectable && selectedDebitos.includes(d.debito_id)}
+                            onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
+                          />
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{d.debito_id}</TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              'px-2 py-1 text-[10px] font-medium rounded-full',
+                              d.rawStatus === 'Aberto' || !d.rawStatus
+                                ? 'bg-blue-100 text-blue-700'
+                                : d.rawStatus === 'Quitado'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : d.rawStatus === 'Parcelado'
+                                    ? 'bg-orange-100 text-orange-700'
+                                    : 'bg-red-100 text-red-700',
+                            )}
+                          >
+                            {d.labelStatus}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{d.inscricao}</TableCell>
+                        <TableCell
+                          className="font-medium text-sm max-w-[250px] truncate"
+                          title={d.nome}
                         >
-                          <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                          {d.nome}
+                        </TableCell>
+                        <TableCell className="text-xs">{d.cpfCnpj}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatCurrency(d.valor)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 bg-white"
+                            onClick={() => setSelectedDebitId(d.debito_id)}
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1.5 text-primary" /> Detalhes
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })
                 )}
               </TableBody>
             </Table>

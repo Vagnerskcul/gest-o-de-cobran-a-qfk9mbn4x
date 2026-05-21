@@ -273,6 +273,7 @@ export type Database = {
           in_active_wallet: boolean | null
           SetorDevedor: string | null
           SetorOrigem: string | null
+          status: string | null
           VlrCorrecao: number | null
           VlrHonorarios: number | null
           VlrJuros: number | null
@@ -290,6 +291,7 @@ export type Database = {
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
+          status?: string | null
           VlrCorrecao?: number | null
           VlrHonorarios?: number | null
           VlrJuros?: number | null
@@ -307,6 +309,7 @@ export type Database = {
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
+          status?: string | null
           VlrCorrecao?: number | null
           VlrHonorarios?: number | null
           VlrJuros?: number | null
@@ -916,6 +919,7 @@ export const Constants = {
 //   VlrOriginal: real (nullable)
 //   VlrCorrecao: real (nullable, default: 0)
 //   VlrHonorarios: real (nullable, default: 0)
+//   status: text (nullable, default: 'Aberto'::text)
 // Table: Fisico_outros
 //   IdFisicoOutro: bigint (not null)
 //   IdFisico: bigint (nullable)
