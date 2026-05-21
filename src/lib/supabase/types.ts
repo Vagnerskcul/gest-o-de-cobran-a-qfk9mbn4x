@@ -82,18 +82,21 @@ export type Database = {
           created_at: string
           debito_id: number
           id: string
+          numero_parcela: number | null
           valor_pago: number
         }
         Insert: {
           created_at?: string
           debito_id: number
           id?: string
+          numero_parcela?: number | null
           valor_pago: number
         }
         Update: {
           created_at?: string
           debito_id?: number
           id?: string
+          numero_parcela?: number | null
           valor_pago?: number
         }
         Relationships: [
@@ -996,6 +999,7 @@ export const Constants = {
 //   debito_id: bigint (not null)
 //   valor_pago: real (not null)
 //   created_at: timestamp with time zone (not null, default: now())
+//   numero_parcela: integer (nullable)
 // Table: carteira_debitos
 //   carteira_id: uuid (not null)
 //   debito_id: bigint (not null)
@@ -1285,6 +1289,7 @@ export const Constants = {
 //    RETURNS trigger
 //    LANGUAGE plpgsql
 //    SECURITY DEFINER
+//    SET search_path TO 'pg_catalog', 'public'
 //   AS $function$
 //   BEGIN
 //     IF TG_OP = 'INSERT' THEN
@@ -1309,6 +1314,7 @@ export const Constants = {
 //    RETURNS trigger
 //    LANGUAGE plpgsql
 //    SECURITY DEFINER
+//    SET search_path TO ''
 //   AS $function$
 //   BEGIN
 //     IF OLD.status != NEW.status THEN

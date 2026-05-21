@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { UploadCloud, FileSpreadsheet, CheckCircle2, Loader2, AlertCircle } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -46,6 +46,7 @@ function UploadCard({ title, desc, onSelect, file, uploading }: any) {
           ref={ref}
           onChange={(e) => {
             if (e.target.files?.[0]) onSelect(e.target.files[0])
+            if (ref.current) ref.current.value = ''
           }}
         />
         <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm mb-4">
@@ -68,22 +69,43 @@ export default function Ingestion() {
   const [uploading, setUploading] = useState(false)
   const [fileStatus, setFileStatus] = useState<File | null>(null)
   const [filePagamentos, setFilePagamentos] = useState<File | null>(null)
-  const [history, setHistory] = useState<ImportHistory[]>([
-    {
-      id: '1',
-      name: 'base_devedores_jan2025.csv',
-      date: new Date().toISOString(),
-      count: 15420,
-      type: 'Inclusão',
-      status: 'Concluído',
-    },
-  ])
+  const [history, setHistory] = useState<ImportHistory[]>([])
 
-  const addHistory = (name: string, count: number, type: string, status: any) => {
-    setHistory((prev) => [
-      { id: crypto.randomUUID(), name, date: new Date().toISOString(), count, type, status },
-      ...prev,
-    ])
+  const fetchHistory = async () => {
+    const { data, error } = await supabase
+      .from('historico_importacoes' as any)
+      .select('*')
+      .order('data_importacao', { ascending: false })
+      .limit(50)
+
+    if (!error && data) {
+      setHistory(
+        data.map((d: any) => ({
+          id: d.id,
+          name: d.nome_arquivo,
+          date: d.data_importacao,
+          count: d.quantidade_registros,
+          type: d.tipo_operacao,
+          status: d.status_processamento as any,
+        })),
+      )
+    }
+  }
+
+  useEffect(() => {
+    fetchHistory()
+  }, [])
+
+  const addHistory = async (name: string, count: number, type: string, status: string) => {
+    const { data: userAuth } = await supabase.auth.getUser()
+    await supabase.from('historico_importacoes' as any).insert({
+      nome_arquivo: name,
+      quantidade_registros: count,
+      tipo_operacao: type,
+      status_processamento: status,
+      user_id: userAuth.user?.id,
+    })
+    fetchHistory()
   }
 
   const processInclusao = async (file: File) => {
@@ -118,9 +140,10 @@ export default function Ingestion() {
         if (error) throw error
       }
       toast.success(`${debits.length} débitos importados!`)
-      addHistory(file.name, debits.length, 'Inclusão', 'Concluído')
+      await addHistory(file.name, debits.length, 'Inclusão', 'Concluído')
     } catch (err: any) {
       toast.error('Erro na importação', { description: err.message })
+      await addHistory(file.name, 0, 'Inclusão', 'Erro')
     } finally {
       setUploading(false)
     }
@@ -161,9 +184,10 @@ export default function Ingestion() {
         )
       }
       toast.success(`${items.length} débitos atualizados!`)
-      addHistory(file.name, items.length, 'Atualização', 'Concluído')
+      await addHistory(file.name, items.length, 'Atualização', 'Concluído')
     } catch (err: any) {
       toast.error('Erro na atualização', { description: err.message })
+      await addHistory(file.name, 0, 'Atualização', 'Erro')
     } finally {
       setUploading(false)
     }
@@ -173,28 +197,48 @@ export default function Ingestion() {
     if (!fileStatus && !filePagamentos) return toast.error('Selecione ao menos um arquivo')
     setUploading(true)
     try {
+      const { data: userAuth } = await supabase.auth.getUser()
+      const userId = userAuth.user?.id
+
       const updates = new Map<
         number,
         { status?: string; payments: { valor: number; parcela: number | null }[] }
       >()
+
+      let statusFileName = ''
+      let pmtFileName = ''
+
       if (fileStatus) {
+        statusFileName = fileStatus.name
         const { rows, hMap } = await parseCSV(fileStatus)
+        const idGuiaKey = Object.keys(hMap).find((k) => k.includes('idguia')) || 'idguia'
+        const statusKey =
+          Object.keys(hMap).find((k) => k.includes('statusguia') || k === 'status') || 'statusguia'
+
         for (let i = 1; i < rows.length; i++) {
           if (!rows[i][0]) continue
-          const idGuia = Number(rows[i][hMap['idguia']])
-          const status = rows[i][hMap['statusguia']] || rows[i][hMap['status']]
+          const idGuia = Number(rows[i][hMap[idGuiaKey]])
+          if (isNaN(idGuia)) continue
+          const status = rows[i][hMap[statusKey]]
           if (!updates.has(idGuia)) updates.set(idGuia, { payments: [] })
           if (status) updates.get(idGuia)!.status = status
         }
       }
+
       if (filePagamentos) {
+        pmtFileName = filePagamentos.name
         const { rows, hMap } = await parseCSV(filePagamentos)
+        const idGuiaKey = Object.keys(hMap).find((k) => k.includes('idguia')) || 'idguia'
+        const vlrPagoKey = Object.keys(hMap).find((k) => k.includes('vlrpago')) || 'vlrpago'
+        const parcelaKey = Object.keys(hMap).find((k) => k.includes('nroparcela')) || 'nroparcela'
+
         for (let i = 1; i < rows.length; i++) {
           if (!rows[i][0]) continue
-          const idGuia = Number(rows[i][hMap['idguia']])
-          const vlrPagoStr = rows[i][hMap['vlrpago']]
+          const idGuia = Number(rows[i][hMap[idGuiaKey]])
+          if (isNaN(idGuia)) continue
+          const vlrPagoStr = rows[i][hMap[vlrPagoKey]]
           const vlrPago = Number(String(vlrPagoStr || '').replace(',', '.'))
-          const parcelaStr = rows[i][hMap['nroparcela']]
+          const parcelaStr = rows[i][hMap[parcelaKey]]
           const parcela = parcelaStr ? parseInt(String(parcelaStr).trim(), 10) : null
 
           if (isNaN(vlrPago) || vlrPago <= 0) continue
@@ -205,71 +249,44 @@ export default function Ingestion() {
         }
       }
 
-      const entries = Array.from(updates.entries())
-      if (!entries.length) throw new Error('Nenhum dado válido.')
+      const entries = Array.from(updates.entries()).map(([id_guia, data]) => ({
+        id_guia,
+        status: data.status,
+        payments: data.payments,
+      }))
 
-      const ocorrencias: any[] = []
-      const baixas: any[] = []
-      let stChanges = 0,
-        pmtRegs = 0
+      if (!entries.length) throw new Error('Nenhum dado válido para processar.')
 
-      for (let i = 0; i < entries.length; i += 50) {
-        await Promise.all(
-          entries.slice(i, i + 50).map(async ([id, data]) => {
-            if (data.status) {
-              await supabase
-                .from('Debitos' as any)
-                .update({ status: data.status })
-                .eq('IdGuia', id)
-              ocorrencias.push({
-                debito_id: id,
-                etapa: 'Baixa',
-                descricao: `Status alterado para ${data.status}`,
-              })
-              stChanges++
-            }
-            data.payments.forEach((pmt) => {
-              const format = new Intl.NumberFormat('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              }).format(pmt.valor)
-              ocorrencias.push({
-                debito_id: id,
-                etapa: 'Pagamento',
-                descricao:
-                  pmt.parcela !== null
-                    ? `Pagamento da parcela ${pmt.parcela} no valor de ${format} processado`
-                    : `Pagamento processado no valor de ${format}`,
-              })
-              baixas.push({
-                debito_id: id,
-                valor_pago: pmt.valor,
-                numero_parcela: pmt.parcela,
-              })
-              pmtRegs++
-            })
-          }),
-        )
+      let totalStChanges = 0
+      let totalPmtRegs = 0
+      let totalNotFound = 0
+
+      for (let i = 0; i < entries.length; i += 1000) {
+        const chunk = entries.slice(i, i + 1000)
+        const { data, error } = await (supabase.rpc as any)('process_baixas_batch', {
+          payload: chunk,
+          p_user_id: userId,
+        })
+        if (error) throw error
+        totalStChanges += data.status_changes || 0
+        totalPmtRegs += data.payments_registered || 0
+        totalNotFound += data.not_found || 0
       }
 
-      for (let i = 0; i < ocorrencias.length; i += 500) {
-        await supabase.from('ocorrencias_debito').insert(ocorrencias.slice(i, i + 500))
-      }
-
-      if (baixas.length > 0) {
-        for (let i = 0; i < baixas.length; i += 500) {
-          await supabase.from('baixas_debitos' as any).insert(baixas.slice(i, i + 500))
-        }
-      }
-
+      const combinedName = [statusFileName, pmtFileName].filter(Boolean).join(' + ')
       toast.success('Baixas processadas!', {
-        description: `${stChanges} status, ${pmtRegs} pagamentos.`,
+        description: `${totalStChanges} status, ${totalPmtRegs} pagamentos processados. ${totalNotFound > 0 ? `${totalNotFound} não encontrados.` : ''}`,
       })
-      addHistory('Lote de Baixas', entries.length, 'Baixa', 'Concluído')
+
+      await addHistory(combinedName, entries.length, 'Baixa', 'Concluído')
       setFileStatus(null)
       setFilePagamentos(null)
     } catch (err: any) {
       toast.error('Erro ao processar', { description: err.message })
+      const combinedName = [fileStatus?.name, filePagamentos?.name].filter(Boolean).join(' + ')
+      if (combinedName) {
+        await addHistory(combinedName, 0, 'Baixa', 'Erro')
+      }
     } finally {
       setUploading(false)
     }
@@ -320,13 +337,23 @@ export default function Ingestion() {
             />
             <UploadCard
               title="Arquivo de Pagamentos"
-              desc="CSV com IdGuia e vlrPago."
+              desc="CSV com IdGuia, vlrPago e NroParcela."
               file={filePagamentos}
               onSelect={setFilePagamentos}
               uploading={uploading}
             />
           </div>
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFileStatus(null)
+                setFilePagamentos(null)
+              }}
+              disabled={uploading || (!fileStatus && !filePagamentos)}
+            >
+              Limpar Seleção
+            </Button>
             <Button
               onClick={processBaixas}
               disabled={uploading || (!fileStatus && !filePagamentos)}
@@ -344,39 +371,48 @@ export default function Ingestion() {
           Histórico de Importações
         </h3>
         <div className="bg-white rounded-lg border shadow-sm divide-y">
-          {history.map((h) => (
-            <div key={h.id} className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-                <div>
-                  <p className="font-medium text-sm flex items-center gap-2">
-                    {h.name}{' '}
-                    <span className="text-[10px] bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-                      {h.type}
+          {history.length === 0 ? (
+            <div className="p-8 text-center text-muted-foreground text-sm">
+              Nenhuma importação registrada no histórico.
+            </div>
+          ) : (
+            history.map((h) => (
+              <div
+                key={h.id}
+                className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                  <div>
+                    <p className="font-medium text-sm flex items-center gap-2">
+                      {h.name}{' '}
+                      <span className="text-[10px] bg-muted px-2 py-0.5 rounded-full text-muted-foreground border">
+                        {h.type}
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {format(new Date(h.date), "dd/MM/yyyy 'às' HH:mm")} • {h.count} registros
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {h.status === 'Concluído' ? (
+                    <span className="text-emerald-600 flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" /> Concluído
                     </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {format(new Date(h.date), "dd/MM/yyyy 'às' HH:mm")} • {h.count} registros
-                  </p>
+                  ) : h.status === 'Processando' ? (
+                    <span className="text-amber-600 flex items-center gap-1">
+                      <Loader2 className="w-4 h-4 animate-spin" /> Processando
+                    </span>
+                  ) : (
+                    <span className="text-destructive flex items-center gap-1">
+                      <AlertCircle className="w-4 h-4" /> Erro
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium">
-                {h.status === 'Concluído' ? (
-                  <span className="text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 className="w-4 h-4" /> Concluído
-                  </span>
-                ) : h.status === 'Processando' ? (
-                  <span className="text-amber-600 flex items-center gap-1">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Processando
-                  </span>
-                ) : (
-                  <span className="text-destructive flex items-center gap-1">
-                    <AlertCircle className="w-4 h-4" /> Erro
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>
