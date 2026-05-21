@@ -434,7 +434,7 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
+              'flex-1 min-w-[2500px] cursor-pointer transition-all h-full',
               statusFilter === 'Em Aberto'
                 ? 'ring-2 ring-blue-500 border-blue-500'
                 : 'hover:border-blue-500/50',
