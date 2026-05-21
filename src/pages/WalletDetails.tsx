@@ -434,7 +434,7 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'flex-1 min-w-[2500px] cursor-pointer transition-all h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
               statusFilter === 'Em Aberto'
                 ? 'ring-2 ring-blue-500 border-blue-500'
                 : 'hover:border-blue-500/50',
@@ -442,7 +442,7 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Em Aberto' ? null : 'Em Aberto')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-[10px] text-blue-600 uppercase">Em Aberto</CardTitle>
+              <CardTitle className="text-[20px] text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="text-4xl font-bold">{metricAberto.length}</div>
