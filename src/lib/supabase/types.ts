@@ -1493,7 +1493,8 @@ export const Constants = {
 //                   v_parsed_date := NULL;
 //                   IF pmt.dt_baixa IS NOT NULL AND pmt.dt_baixa != '' THEN
 //                       BEGIN
-//                           v_parsed_date := to_date(pmt.dt_baixa, 'DD/MM/YYYY');
+//                           -- Strip time part if present: '10/04/2026 00:00:00' -> '10/04/2026'
+//                           v_parsed_date := to_date(split_part(pmt.dt_baixa, ' ', 1), 'DD/MM/YYYY');
 //                       EXCEPTION WHEN OTHERS THEN
 //                           v_parsed_date := NULL;
 //                       END;

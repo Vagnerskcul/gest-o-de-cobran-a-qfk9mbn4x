@@ -236,7 +236,12 @@ export function DebitDetailsSheet({
                       className="flex justify-between items-center bg-white px-3 py-2 rounded border border-border text-sm"
                     >
                       <span className="text-slate-600">
-                        {new Date(b.created_at).toLocaleDateString('pt-BR')}
+                        {(() => {
+                          const dateStr = b.data_pagamento || b.created_at
+                          if (!dateStr) return ''
+                          const [year, month, day] = dateStr.split('T')[0].split('-')
+                          return `${day}/${month}/${year}`
+                        })()}
                         {b.numero_parcela !== null && b.numero_parcela !== undefined
                           ? ` • Parcela ${b.numero_parcela}`
                           : ''}
