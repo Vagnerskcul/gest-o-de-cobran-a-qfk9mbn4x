@@ -53,11 +53,11 @@ DECLARE
 BEGIN
     FOR t IN SELECT unnest(tables) LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', t);
-        EXECUTE format('DROP POLICY IF EXISTS "authenticated_all_%I" ON public.%I;', t, t);
-        EXECUTE format('DROP POLICY IF EXISTS "authenticated_select_%I" ON public.%I;', t, t);
-        EXECUTE format('DROP POLICY IF EXISTS "authenticated_insert_%I" ON public.%I;', t, t);
-        EXECUTE format('DROP POLICY IF EXISTS "authenticated_update_%I" ON public.%I;', t, t);
-        EXECUTE format('DROP POLICY IF EXISTS "authenticated_delete_%I" ON public.%I;', t, t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', 'authenticated_all_' || t, t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', 'authenticated_select_' || t, t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', 'authenticated_insert_' || t, t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', 'authenticated_update_' || t, t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', 'authenticated_delete_' || t, t);
     END LOOP;
 END $$;
 
@@ -73,7 +73,7 @@ DECLARE
     ];
 BEGIN
     FOR t IN SELECT unnest(shared_tables) LOOP
-        EXECUTE format('CREATE POLICY "authenticated_all_%I" ON public.%I FOR ALL TO authenticated USING (true) WITH CHECK (true);', t, t);
+        EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO authenticated USING (true) WITH CHECK (true);', 'authenticated_all_' || t, t);
     END LOOP;
 END $$;
 
@@ -87,12 +87,12 @@ DECLARE
 BEGIN
     FOR t IN SELECT unnest(user_tables) LOOP
         -- Everyone authenticated can select to see history/logs
-        EXECUTE format('CREATE POLICY "authenticated_select_%I" ON public.%I FOR SELECT TO authenticated USING (true);', t, t);
+        EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (true);', 'authenticated_select_' || t, t);
         -- Only insert if user_id matches or is null
-        EXECUTE format('CREATE POLICY "authenticated_insert_%I" ON public.%I FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid() OR user_id IS NULL);', t, t);
+        EXECUTE format('CREATE POLICY %I ON public.%I FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid() OR user_id IS NULL);', 'authenticated_insert_' || t, t);
         -- Only update/delete if it is yours
-        EXECUTE format('CREATE POLICY "authenticated_update_%I" ON public.%I FOR UPDATE TO authenticated USING (user_id = auth.uid() OR user_id IS NULL) WITH CHECK (user_id = auth.uid() OR user_id IS NULL);', t, t);
-        EXECUTE format('CREATE POLICY "authenticated_delete_%I" ON public.%I FOR DELETE TO authenticated USING (user_id = auth.uid() OR user_id IS NULL);', t, t);
+        EXECUTE format('CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated USING (user_id = auth.uid() OR user_id IS NULL) WITH CHECK (user_id = auth.uid() OR user_id IS NULL);', 'authenticated_update_' || t, t);
+        EXECUTE format('CREATE POLICY %I ON public.%I FOR DELETE TO authenticated USING (user_id = auth.uid() OR user_id IS NULL);', 'authenticated_delete_' || t, t);
     END LOOP;
 END $$;
 
