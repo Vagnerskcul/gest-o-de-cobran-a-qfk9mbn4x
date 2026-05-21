@@ -1,15 +1,40 @@
-import { useState, useEffect } from 'react'
-import { supabase } from '@/lib/supabase/client'
+import { useEffect, useState } from 'react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog'
-import { Loader2, CheckCircle2, Clock, AlertTriangle, CalendarDays } from 'lucide-react'
+  Loader2,
+  CheckCircle2,
+  FileText,
+  MessageSquare,
+  Mail,
+  Phone,
+  AlertTriangle,
+  ArrowRight,
+} from 'lucide-react'
+import { supabase } from '@/lib/supabase/client'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+
+const ETAPAS = [
+  { id: 'conferencia', label: 'Conferência Débito', icon: CheckCircle2 },
+  { id: 'higienizacao', label: 'Higienização', icon: FileText },
+  { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare },
+  { id: 'sms', label: 'SMS', icon: MessageSquare },
+  { id: 'email', label: 'E-mail', icon: Mail },
+  { id: 'ligacao', label: 'Ligação', icon: Phone },
+  { id: 'correios', label: 'Correios', icon: Mail },
+  { id: 'negativacao', label: 'Negativação', icon: AlertTriangle },
+  { id: 'protesto', label: 'Protesto', icon: AlertTriangle },
+  { id: 'execucao', label: 'Execução Fiscal', icon: ArrowRight },
+]
+
+type Ocorrencia = {
+  id: string
+  data: string
+  descricao: string
+  autor: string
+  tipo: 'manual' | 'sistema'
+  status?: string
+}
 
 interface TimelineModalProps {
   debitoId: number | null
@@ -17,163 +42,138 @@ interface TimelineModalProps {
   onOpenChange: (open: boolean) => void
 }
 
-type TimelineEvent = {
-  id: string
-  title: string
-  date: Date
-  status: 'Completed' | 'Pending' | 'Failed'
-  description?: string
-}
-
 export function TimelineModal({ debitoId, open, onOpenChange }: TimelineModalProps) {
   const [loading, setLoading] = useState(false)
-  const [events, setEvents] = useState<TimelineEvent[]>([])
+  const [ocorrenciasPorEtapa, setOcorrenciasPorEtapa] = useState<Record<string, Ocorrencia[]>>({})
 
   useEffect(() => {
     if (!open || !debitoId) return
-    loadTimeline()
-  }, [open, debitoId])
 
-  const loadTimeline = async () => {
-    setLoading(true)
-    try {
-      const fetchedEvents: TimelineEvent[] = []
-
-      const { data: ocorrencias } = await supabase
+    const loadTimeline = async () => {
+      setLoading(true)
+      const { data: ocs } = await supabase
         .from('ocorrencias_debito' as any)
         .select('*')
         .eq('debito_id', debitoId)
+        .order('created_at', { ascending: true })
 
-      if (ocorrencias) {
-        ocorrencias.forEach((o: any) => {
-          fetchedEvents.push({
+      const { data: disp } = await supabase
+        .from('disparos_meta')
+        .select('*, acoes_carteira(tipo_acao)')
+        .eq('debito_id', debitoId)
+        .order('created_at', { ascending: true })
+
+      const grouped: Record<string, Ocorrencia[]> = {}
+      ETAPAS.forEach((e) => (grouped[e.id] = []))
+
+      ocs?.forEach((o: any) => {
+        if (grouped[o.etapa]) {
+          grouped[o.etapa].push({
             id: o.id,
-            title: o.etapa,
-            date: new Date(o.created_at),
-            status: 'Completed',
-            description: o.descricao,
+            data: o.created_at,
+            descricao: o.descricao,
+            autor: 'Usuário',
+            tipo: 'manual',
           })
-        })
-      }
+        }
+      })
 
-      const { data: acaoDebs } = await supabase
-        .from('acao_debitos' as any)
-        .select('*, acoes_carteira(id, tipo_acao, status, data_agendada)')
-        .eq('debito_id', debitoId)
-
-      if (acaoDebs) {
-        acaoDebs.forEach((ad: any) => {
-          const acao = ad.acoes_carteira
-          if (acao && acao.status === 'Agendada') {
-            fetchedEvents.push({
-              id: acao.id,
-              title: `Agendado: ${acao.tipo_acao}`,
-              date: new Date(acao.data_agendada || new Date()),
-              status: 'Pending',
-              description: 'Ação programada na carteira.',
-            })
-          }
-        })
-      }
-
-      const { data: disparos } = await supabase
-        .from('disparos_meta' as any)
-        .select('id, status, created_at, mensagem_erro, acoes_carteira(tipo_acao)')
-        .eq('debito_id', debitoId)
-
-      if (disparos) {
-        disparos.forEach((d: any) => {
-          const isFailed =
-            d.status === 'Erro' || d.status === 'Invalido' || d.status === 'Sem_Telefone'
-          const isPending = d.status === 'Processando'
-          const title = `Disparo ${(d.acoes_carteira as any)?.tipo_acao || 'Mensagem'}`
-
-          fetchedEvents.push({
+      disp?.forEach((d) => {
+        const tipoAcao = (d.acoes_carteira as any)?.tipo_acao?.toLowerCase()
+        const etapaId = tipoAcao === 'email' ? 'email' : tipoAcao === 'sms' ? 'sms' : 'whatsapp'
+        if (grouped[etapaId]) {
+          grouped[etapaId].push({
             id: d.id,
-            title,
-            date: new Date(d.created_at),
-            status: isFailed ? 'Failed' : isPending ? 'Pending' : 'Completed',
-            description: d.mensagem_erro ? `Erro: ${d.mensagem_erro}` : `Status: ${d.status}`,
+            data: d.created_at,
+            descricao: `Disparo automático para ${d.telefone_destino || 'N/I'}. Status: ${d.status}. ${d.mensagem_erro || ''}`,
+            autor: 'Sistema',
+            tipo: 'sistema',
+            status: d.status,
           })
-        })
-      }
+        }
+      })
 
-      fetchedEvents.sort((a, b) => a.date.getTime() - b.date.getTime())
-      setEvents(fetchedEvents)
-    } catch (err) {
-      console.error(err)
-    } finally {
+      setOcorrenciasPorEtapa(grouped)
       setLoading(false)
     }
-  }
+
+    loadTimeline()
+  }, [debitoId, open])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl w-[90vw] overflow-hidden flex flex-col max-h-[90vh]">
-        <DialogHeader>
-          <DialogTitle>Régua de Cobrança (Timeline)</DialogTitle>
-          <DialogDescription>Histórico e ações futuras para o débito {debitoId}</DialogDescription>
+      <DialogContent className="max-w-6xl w-[95vw] max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="px-6 py-4 border-b shrink-0 bg-slate-50">
+          <DialogTitle>Linha do Tempo de Cobrança - Guia {debitoId}</DialogTitle>
         </DialogHeader>
 
-        <div className="py-8 overflow-x-auto flex-1 custom-scrollbar">
+        <div className="flex-1 overflow-x-auto overflow-y-auto px-6 py-12 bg-white">
           {loading ? (
-            <div className="flex justify-center p-8">
+            <div className="flex h-32 items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
             </div>
-          ) : events.length === 0 ? (
-            <div className="text-center text-muted-foreground py-8">
-              Nenhuma ação registrada ou agendada para este débito.
-            </div>
           ) : (
-            <div className="flex items-start min-w-max px-8 pb-4">
-              {events.map((event, i) => (
-                <div
-                  key={event.id}
-                  className="flex flex-col items-center relative w-48 shrink-0 group"
-                >
-                  {i < events.length - 1 && (
-                    <div
-                      className={`absolute top-4 left-[50%] w-full h-1 ${
-                        event.status === 'Completed' ? 'bg-emerald-500' : 'bg-slate-200'
-                      }`}
-                    />
-                  )}
+            <div className="flex w-max min-w-full px-4 gap-8">
+              {ETAPAS.map((etapa, index) => {
+                const ocorrencias = ocorrenciasPorEtapa[etapa.id] || []
+                const hasOccurrences = ocorrencias.length > 0
 
+                const nodeBgClass = hasOccurrences
+                  ? 'bg-emerald-500 border-emerald-600 text-white'
+                  : 'bg-slate-100 border-slate-300 text-slate-400'
+                const lineClass = hasOccurrences ? 'bg-emerald-400' : 'bg-slate-200'
+
+                return (
                   <div
-                    className={`w-9 h-9 rounded-full flex items-center justify-center z-10 border-4 border-white shadow-sm transition-transform group-hover:scale-110 ${
-                      event.status === 'Completed'
-                        ? 'bg-emerald-500 text-white'
-                        : event.status === 'Failed'
-                          ? 'bg-destructive text-white'
-                          : 'bg-slate-200 text-slate-500'
-                    }`}
+                    key={etapa.id}
+                    className="relative flex flex-col items-center w-[250px] shrink-0"
                   >
-                    {event.status === 'Completed' ? (
-                      <CheckCircle2 className="w-4 h-4" />
-                    ) : event.status === 'Failed' ? (
-                      <AlertTriangle className="w-4 h-4" />
-                    ) : (
-                      <Clock className="w-4 h-4" />
+                    {/* Connection Line */}
+                    {index < ETAPAS.length - 1 && (
+                      <div className={`absolute top-6 left-[50%] w-full h-1 z-0 ${lineClass}`} />
                     )}
-                  </div>
 
-                  <div className="mt-4 text-center px-2">
-                    <p className="font-semibold text-sm text-foreground mb-1">{event.title}</p>
-                    <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                      <CalendarDays className="w-3 h-3" />
-                      {format(event.date, 'dd/MM/yyyy HH:mm', { locale: ptBR })}
-                    </p>
-                    {event.description && (
-                      <p
-                        className="text-xs text-muted-foreground mt-2 line-clamp-3 leading-snug"
-                        title={event.description}
+                    {/* Node Circle */}
+                    <div
+                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shadow-sm z-10 shrink-0 transition-colors ${nodeBgClass}`}
+                    >
+                      <etapa.icon className="w-5 h-5" />
+                    </div>
+
+                    {/* Content below Node */}
+                    <div className="mt-4 flex flex-col items-center w-full px-2">
+                      <h3
+                        className={`text-sm font-semibold mb-4 text-center ${hasOccurrences ? 'text-emerald-700' : 'text-slate-600'}`}
                       >
-                        {event.description}
-                      </p>
-                    )}
+                        {etapa.label}
+                      </h3>
+
+                      {ocorrencias.length > 0 && (
+                        <div className="space-y-3 mb-4 w-full">
+                          {ocorrencias.map((o) => (
+                            <div
+                              key={o.id}
+                              className={`p-3 rounded-md border text-xs shadow-sm text-left ${o.tipo === 'sistema' ? 'bg-slate-50 border-slate-200' : 'bg-white border-blue-100'}`}
+                            >
+                              <div className="flex justify-between items-start mb-1.5 flex-col gap-1">
+                                <span
+                                  className={`font-semibold ${o.tipo === 'sistema' ? 'text-slate-600' : 'text-blue-700'}`}
+                                >
+                                  {o.tipo === 'sistema' ? 'Ação Automática' : 'Registro Manual'}
+                                </span>
+                                <span className="text-[10px] text-slate-500 font-mono">
+                                  {format(new Date(o.data), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                                </span>
+                              </div>
+                              <p className="text-slate-700 mt-1 leading-relaxed">{o.descricao}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

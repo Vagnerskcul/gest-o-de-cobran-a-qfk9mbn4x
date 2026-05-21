@@ -26,6 +26,22 @@ export default function Reports() {
 
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
+  const [carteiraId, setCarteiraId] = useState<string>('all')
+  const [carteiras, setCarteiras] = useState<any[]>([])
+
+  const [advancedData, setAdvancedData] = useState({
+    tempo_medio_quitacao_dias: 0,
+    indice_pagamento_vista: 0,
+    total_quitados: 0,
+    total_quitados_vista: 0,
+  })
+
+  useEffect(() => {
+    supabase
+      .from('carteiras')
+      .select('id, nome')
+      .then(({ data }) => setCarteiras(data || []))
+  }, [])
 
   const loadData = async () => {
     setLoading(true)
@@ -33,10 +49,20 @@ export default function Reports() {
       const { data: res, error } = await (supabase.rpc as any)('get_arrecadacao_reports', {
         p_start_date: startDate || null,
         p_end_date: endDate || null,
+        p_carteira_id: carteiraId === 'all' ? null : carteiraId,
       })
 
       if (error) throw error
       if (res) setData(res)
+
+      const { data: advData, error: advErr } = await (supabase.rpc as any)('get_advanced_reports', {
+        p_start_date: startDate || null,
+        p_end_date: endDate || null,
+        p_carteira_id: carteiraId === 'all' ? null : carteiraId,
+      })
+      if (!advErr && advData) {
+        setAdvancedData(advData)
+      }
     } catch (err) {
       console.error(err)
     } finally {
@@ -100,6 +126,21 @@ export default function Reports() {
               className="h-9 w-40"
             />
           </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Carteira</Label>
+            <select
+              value={carteiraId}
+              onChange={(e) => setCarteiraId(e.target.value)}
+              className="h-9 w-48 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <option value="all">Todas as Carteiras</option>
+              {carteiras.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </div>
           <Button onClick={loadData} disabled={loading} className="h-9">
             {loading ? (
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -122,6 +163,45 @@ export default function Reports() {
           </div>
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <Card className="border-border shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm text-muted-foreground font-medium uppercase">
+              Tempo Médio de Quitação
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold text-slate-800">
+              {advancedData.tempo_medio_quitacao_dias}{' '}
+              <span className="text-lg font-normal text-muted-foreground">dias</span>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm text-muted-foreground font-medium uppercase">
+              Índice de Pagamento à Vista
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline gap-3">
+              <div className="text-3xl font-bold text-emerald-600">
+                {advancedData.indice_pagamento_vista}%
+              </div>
+              <div className="text-sm text-muted-foreground">
+                ({advancedData.total_quitados_vista} de {advancedData.total_quitados} quitados)
+              </div>
+            </div>
+            <div className="mt-3 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                style={{ width: `${advancedData.indice_pagamento_vista}%` }}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <Tabs defaultValue="carteira" className="w-full flex-1 flex flex-col">
         <TabsList className="w-full max-w-md grid grid-cols-3 mb-4">

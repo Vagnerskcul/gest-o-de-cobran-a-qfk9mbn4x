@@ -1,5 +1,11 @@
 import { Link, useLocation } from 'react-router-dom'
 import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu'
+import {
   ChevronUp,
   ChevronLeft,
   LayoutDashboard,
@@ -55,16 +61,12 @@ export function SideNav() {
 
   const bottomNavItems = [
     {
-      icon: FileText,
-      path: '/ingestion',
-      label: 'Ingestão de Dados',
-      isActive: location.pathname === '/ingestion',
-    },
-    {
       icon: Settings,
       path: '/configuracoes',
       label: 'Configurações',
-      isActive: location.pathname.startsWith('/configuracoes'),
+      isActive:
+        location.pathname.startsWith('/configuracoes') || location.pathname === '/ingestion',
+      isDropdown: true,
     },
     {
       icon: UserCircle,
@@ -118,6 +120,41 @@ export function SideNav() {
           {bottomNavItems.map((item, i) => {
             const Icon = item.icon
             const isActive = item.isActive
+
+            if (item.isDropdown) {
+              return (
+                <DropdownMenu key={i}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      title={item.label}
+                      className={cn(
+                        'p-2.5 flex items-center justify-center rounded-md transition-colors relative group w-full',
+                        isActive
+                          ? 'text-primary bg-primary/10'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      <Icon className="w-5 h-5" />
+                      {isActive && (
+                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+                      )}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="right" align="end" className="ml-2 w-48">
+                    <DropdownMenuItem asChild>
+                      <Link to="/configuracoes" className="w-full cursor-pointer">
+                        Configurações Gerais
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to="/ingestion" className="w-full cursor-pointer">
+                        Ingestão de Dados
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            }
 
             return (
               <Link

@@ -79,7 +79,7 @@ export default function ReguaCobranca() {
         .from('carteira_debitos')
         .select(`
           debito_id,
-          Debitos_imoveis (
+          Debitos_imoveis:Debitos (
             IdGuia,
             VlrTotalGuia,
             Fisicos (
@@ -95,7 +95,7 @@ export default function ReguaCobranca() {
         .eq('carteira_id', carteiraId)
         .then(({ data }) => {
           if (data) {
-            const mapped = data.map((item) => {
+            const mapped = data.map((item: any) => {
               const debito = item.Debitos_imoveis
               const fisico = Array.isArray(debito?.Fisicos) ? debito?.Fisicos[0] : debito?.Fisicos
               const fisicoOutros = Array.isArray(fisico?.Fisico_outros)
@@ -162,12 +162,12 @@ export default function ReguaCobranca() {
 
     disp?.forEach((d) => {
       const tipoAcao = (d.acoes_carteira as any)?.tipo_acao?.toLowerCase()
-      const etapaId = tipoAcao === 'email' ? 'email' : 'whatsapp'
+      const etapaId = tipoAcao === 'email' ? 'email' : tipoAcao === 'sms' ? 'sms' : 'whatsapp'
       if (grouped[etapaId]) {
         grouped[etapaId].push({
           id: d.id,
           data: d.created_at,
-          descricao: `Disparo para ${d.telefone_destino || 'N/I'}. Status: ${d.status}. ${d.mensagem_erro || ''}`,
+          descricao: `Disparo automático para ${d.telefone_destino || 'N/I'}. Status: ${d.status}. ${d.mensagem_erro || ''}`,
           autor: 'Sistema',
           tipo: 'sistema',
           status: d.status,
@@ -222,15 +222,16 @@ export default function ReguaCobranca() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
-      <div className="bg-white border-b border-border p-6 shadow-sm">
+    <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-hidden">
+      <div className="bg-white border-b border-border p-6 shadow-sm shrink-0">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
               Régua de Cobrança
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              Acompanhe a linha do tempo de recuperação e registre interações com o contribuinte.
+              Acompanhe a linha do tempo de recuperação em formato horizontal e registre interações
+              com o contribuinte.
             </p>
           </div>
         </div>
@@ -285,7 +286,7 @@ export default function ReguaCobranca() {
         </div>
       </div>
 
-      <div className="p-6 flex-1 overflow-auto">
+      <div className="p-6 flex-1 overflow-x-auto overflow-y-auto">
         {!debitoId ? (
           <div className="flex flex-col h-full items-center justify-center text-muted-foreground py-12">
             <AlertTriangle className="w-12 h-12 mb-4 text-slate-300" />
@@ -300,66 +301,88 @@ export default function ReguaCobranca() {
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="max-w-3xl mx-auto space-y-6 pb-12">
+          <div className="flex w-max min-w-full pb-12 pt-8 px-4 gap-8">
             {ETAPAS.map((etapa, index) => {
               const ocorrencias = ocorrenciasPorEtapa[etapa.id] || []
               const isAdding = addingEtapa === etapa.id
+              const hasOccurrences = ocorrencias.length > 0
+
+              const nodeBgClass = hasOccurrences
+                ? 'bg-emerald-500 border-emerald-600 text-white'
+                : 'bg-slate-100 border-slate-300 text-slate-400'
+              const lineClass = hasOccurrences ? 'bg-emerald-400' : 'bg-slate-200'
 
               return (
-                <div key={etapa.id} className="relative flex gap-4">
+                <div
+                  key={etapa.id}
+                  className="relative flex flex-col items-center w-[300px] shrink-0"
+                >
+                  {/* Connection Line */}
                   {index < ETAPAS.length - 1 && (
-                    <div className="absolute left-[1.45rem] top-12 bottom-[-2rem] w-px bg-slate-200" />
+                    <div className={`absolute top-6 left-[50%] w-full h-1 z-0 ${lineClass}`} />
                   )}
 
-                  <div className="w-12 h-12 rounded-full bg-white border-2 border-slate-200 flex items-center justify-center shrink-0 z-10 shadow-sm mt-1">
-                    <etapa.icon className="w-5 h-5 text-slate-500" />
+                  {/* Node Circle */}
+                  <div
+                    className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shadow-sm z-10 shrink-0 transition-colors ${nodeBgClass}`}
+                  >
+                    <etapa.icon className="w-5 h-5" />
                   </div>
 
-                  <div className="flex-1 pb-6">
-                    <div className="pt-2.5 mb-3">
-                      <h3 className="text-lg font-semibold text-slate-800">{etapa.label}</h3>
-                    </div>
+                  {/* Content below Node */}
+                  <div className="mt-4 flex flex-col items-center w-full px-2">
+                    <h3
+                      className={`text-sm font-semibold mb-4 text-center ${hasOccurrences ? 'text-emerald-700' : 'text-slate-600'}`}
+                    >
+                      {etapa.label}
+                    </h3>
 
                     {ocorrencias.length > 0 && (
-                      <div className="space-y-3 mb-4">
+                      <div className="space-y-3 mb-4 w-full">
                         {ocorrencias.map((o) => (
                           <div
                             key={o.id}
-                            className={`p-3 rounded-md border text-sm shadow-sm ${o.tipo === 'sistema' ? 'bg-slate-50 border-slate-200' : 'bg-white border-blue-100'}`}
+                            className={`p-3 rounded-md border text-xs shadow-sm text-left ${o.tipo === 'sistema' ? 'bg-slate-50 border-slate-200' : 'bg-white border-blue-100'}`}
                           >
-                            <div className="flex justify-between items-start mb-1.5">
+                            <div className="flex justify-between items-start mb-1.5 flex-col gap-1">
                               <span
-                                className={`font-medium ${o.tipo === 'sistema' ? 'text-slate-600' : 'text-blue-700'}`}
+                                className={`font-semibold ${o.tipo === 'sistema' ? 'text-slate-600' : 'text-blue-700'}`}
                               >
                                 {o.tipo === 'sistema' ? 'Ação Automática' : 'Registro Manual'}
                               </span>
-                              <span className="text-xs text-slate-500 font-mono">
+                              <span className="text-[10px] text-slate-500 font-mono">
                                 {format(new Date(o.data), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
                               </span>
                             </div>
-                            <p className="text-slate-700">{o.descricao}</p>
+                            <p className="text-slate-700 mt-1 leading-relaxed">{o.descricao}</p>
                           </div>
                         ))}
                       </div>
                     )}
 
                     {isAdding ? (
-                      <div className="bg-slate-50 p-4 rounded-md border border-slate-200 mt-2 shadow-sm">
+                      <div className="bg-white p-3 rounded-md border border-primary/20 w-full shadow-sm">
                         <Textarea
-                          placeholder="Descreva a ocorrência (ex: Retorno do contribuinte pedindo boleto)..."
+                          placeholder="Descreva a ocorrência..."
                           value={novaOcorrencia}
                           onChange={(e) => setNovaOcorrencia(e.target.value)}
-                          className="mb-3 bg-white min-h-[100px]"
+                          className="mb-3 min-h-[80px] text-xs resize-none"
                           autoFocus
                         />
                         <div className="flex gap-2 justify-end">
-                          <Button variant="outline" size="sm" onClick={() => setAddingEtapa(null)}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setAddingEtapa(null)}
+                            className="h-7 text-xs"
+                          >
                             Cancelar
                           </Button>
                           <Button
                             size="sm"
                             onClick={() => saveOcorrencia(etapa.id)}
                             disabled={!novaOcorrencia.trim()}
+                            className="h-7 text-xs"
                           >
                             Salvar
                           </Button>
@@ -367,15 +390,15 @@ export default function ReguaCobranca() {
                       </div>
                     ) : (
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         onClick={() => {
                           setAddingEtapa(etapa.id)
                           setNovaOcorrencia('')
                         }}
-                        className="text-slate-500 hover:text-primary bg-white"
+                        className="text-slate-400 hover:text-primary mt-2 text-xs"
                       >
-                        <Plus className="w-4 h-4 mr-1" /> Registrar Ocorrência
+                        <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
                       </Button>
                     )}
                   </div>

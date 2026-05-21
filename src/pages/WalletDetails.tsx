@@ -189,9 +189,11 @@ export default function WalletDetails() {
 
         let labelStatus = 'Em aberto'
         if (rawStatus === 'Quitado') {
-          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (pago à vista)'
-        } else if (rawStatus === 'Quitado Parcelado') {
+          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (À Vista)'
+        } else if (rawStatus === 'Quitado Parcelado' || rawStatus === 'Quitado (pago parcelado)') {
           labelStatus = 'Quitado (pago parcelado)'
+        } else if (rawStatus === 'Quitado à vista' || rawStatus === 'Quitado (À Vista)') {
+          labelStatus = 'Quitado (À Vista)'
         } else if (rawStatus === 'Parcelado') {
           labelStatus = 'Parcelado (em andamento)'
         } else if (rawStatus === 'Cancelado') {
@@ -235,11 +237,23 @@ export default function WalletDetails() {
         if (statusFilter === 'Aberto' && d.rawStatus !== 'Aberto' && d.rawStatus !== null)
           return false
         if (statusFilter === 'Cancelado' && d.rawStatus !== 'Cancelado') return false
-        if (statusFilter === 'PagosVista' && !(d.rawStatus === 'Quitado' && d.qBaixas <= 1))
+        if (
+          statusFilter === 'PagosVista' &&
+          !(
+            d.rawStatus === 'Quitado (À Vista)' ||
+            d.rawStatus === 'Quitado à vista' ||
+            (d.rawStatus === 'Quitado' && d.qBaixas <= 1)
+          )
+        )
           return false
         if (
           statusFilter === 'PagosParcelado' &&
-          !(d.rawStatus === 'Quitado Parcelado' || (d.rawStatus === 'Quitado' && d.qBaixas > 1))
+          !(
+            d.rawStatus === 'Quitado (pago parcelado)' ||
+            d.rawStatus === 'Quitado Parcelado' ||
+            d.rawStatus === 'Quitado parcelado' ||
+            (d.rawStatus === 'Quitado' && d.qBaixas > 1)
+          )
         )
           return false
         if (statusFilter === 'Parcelados' && d.rawStatus !== 'Parcelado') return false
@@ -352,9 +366,18 @@ export default function WalletDetails() {
 
   const metricAberto = debitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
   const metricCancelado = debitos.filter((d) => d.rawStatus === 'Cancelado')
-  const metricPagosVista = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas <= 1)
+  const metricPagosVista = debitos.filter(
+    (d) =>
+      d.rawStatus === 'Quitado (À Vista)' ||
+      d.rawStatus === 'Quitado à vista' ||
+      (d.rawStatus === 'Quitado' && d.qBaixas <= 1),
+  )
   const metricPagosParcelado = debitos.filter(
-    (d) => d.rawStatus === 'Quitado Parcelado' || (d.rawStatus === 'Quitado' && d.qBaixas > 1),
+    (d) =>
+      d.rawStatus === 'Quitado (pago parcelado)' ||
+      d.rawStatus === 'Quitado Parcelado' ||
+      d.rawStatus === 'Quitado parcelado' ||
+      (d.rawStatus === 'Quitado' && d.qBaixas > 1),
   )
   const metricParcelados = debitos.filter((d) => d.rawStatus === 'Parcelado')
 
@@ -429,8 +452,8 @@ export default function WalletDetails() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-xl font-bold">{debitos.length}</div>
-              <p className="text-[10px] text-muted-foreground">
+              <div className="text-3xl font-bold">{debitos.length}</div>
+              <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -449,8 +472,8 @@ export default function WalletDetails() {
               <CardTitle className="text-[10px] text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-xl font-bold">{metricAberto.length}</div>
-              <p className="text-[10px] text-muted-foreground">
+              <div className="text-3xl font-bold">{metricAberto.length}</div>
+              <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(metricAberto.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -471,8 +494,8 @@ export default function WalletDetails() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-xl font-bold">{metricPagosVista.length}</div>
-              <p className="text-[10px] text-muted-foreground">
+              <div className="text-3xl font-bold">{metricPagosVista.length}</div>
+              <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(metricPagosVista.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -495,8 +518,8 @@ export default function WalletDetails() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-xl font-bold">{metricPagosParcelado.length}</div>
-              <p className="text-[10px] text-muted-foreground">
+              <div className="text-3xl font-bold">{metricPagosParcelado.length}</div>
+              <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(metricPagosParcelado.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -516,7 +539,7 @@ export default function WalletDetails() {
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="flex justify-between items-end gap-2 flex-wrap">
-                <div className="text-xl font-bold">{metricParcelados.length}</div>
+                <div className="text-3xl font-bold">{metricParcelados.length}</div>
                 <div className="flex gap-3 text-right">
                   <div className="flex flex-col">
                     <span className="text-[9px] text-muted-foreground uppercase">
@@ -550,8 +573,8 @@ export default function WalletDetails() {
               <CardTitle className="text-[10px] text-red-600 uppercase">Cancelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-xl font-bold">{metricCancelado.length}</div>
-              <p className="text-[10px] text-muted-foreground">
+              <div className="text-3xl font-bold">{metricCancelado.length}</div>
+              <p className="text-[10px] text-muted-foreground mt-1">
                 {formatCurrency(metricCancelado.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>

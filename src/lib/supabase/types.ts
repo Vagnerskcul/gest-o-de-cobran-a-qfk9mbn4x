@@ -1517,26 +1517,26 @@ export const Constants = {
 //
 //               -- Re-calculate total pago
 //               SELECT COALESCE(SUM(valor_pago), 0) INTO v_total_pago FROM public.baixas_debitos WHERE debito_id = item.id_guia;
-//               SELECT COUNT(DISTINCT data_pagamento) INTO v_distinct_dates FROM public.baixas_debitos WHERE debito_id = item.id_guia;
+//               SELECT COUNT(DISTINCT COALESCE(data_pagamento, CAST(created_at AS date))) INTO v_distinct_dates FROM public.baixas_debitos WHERE debito_id = item.id_guia;
 //
 //               -- If no explicit status, check if total paid >= total guia
 //               IF v_status IS NULL OR v_status = '' THEN
 //                   IF v_total_pago >= v_total_guia AND v_total_guia > 0 THEN
-//                       IF v_debito.status = 'Parcelado' THEN
-//                           v_status := 'Quitado Parcelado';
-//                       ELSIF v_debito.status = 'Quitado' AND v_distinct_dates > 1 THEN
-//                           v_status := 'Quitado Parcelado';
-//                       ELSIF v_distinct_dates > 1 THEN
-//                           v_status := 'Quitado Parcelado';
+//                       IF v_distinct_dates > 1 THEN
+//                           v_status := 'Quitado parcelado';
 //                       ELSE
-//                           v_status := 'Quitado';
+//                           v_status := 'Quitado à vista';
 //                       END IF;
 //                   ELSIF v_total_pago > 0 THEN
 //                       v_status := 'Parcelado';
 //                   END IF;
 //               ELSE
-//                   IF v_status = 'Quitado' AND v_distinct_dates > 1 THEN
-//                       v_status := 'Quitado Parcelado';
+//                   IF v_status ILIKE 'quitado%' THEN
+//                       IF v_distinct_dates > 1 THEN
+//                           v_status := 'Quitado parcelado';
+//                       ELSE
+//                           v_status := 'Quitado à vista';
+//                       END IF;
 //                   END IF;
 //               END IF;
 //
