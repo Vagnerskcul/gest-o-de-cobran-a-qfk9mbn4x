@@ -237,8 +237,13 @@ export function DebitDetailsSheet({
                     >
                       <span className="text-slate-600">
                         {new Date(b.created_at).toLocaleDateString('pt-BR')}
+                        {b.numero_parcela !== null && b.numero_parcela !== undefined
+                          ? ` • Parcela ${b.numero_parcela}`
+                          : ''}
                       </span>
-                      <span className="font-medium">{formatCurrency(b.valor_pago)}</span>
+                      <span className="font-medium text-emerald-700">
+                        {formatCurrency(b.valor_pago)}
+                      </span>
                     </div>
                   ))}
                 </div>

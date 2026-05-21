@@ -77,6 +77,35 @@ export type Database = {
           },
         ]
       }
+      baixas_debitos: {
+        Row: {
+          created_at: string
+          debito_id: number
+          id: string
+          valor_pago: number
+        }
+        Insert: {
+          created_at?: string
+          debito_id: number
+          id?: string
+          valor_pago: number
+        }
+        Update: {
+          created_at?: string
+          debito_id?: number
+          id?: string
+          valor_pago?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'fk_baixas_debitos_debito'
+            columns: ['debito_id']
+            isOneToOne: false
+            referencedRelation: 'Debitos'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
       carteira_debitos: {
         Row: {
           carteira_id: string
@@ -962,6 +991,11 @@ export const Constants = {
 //   data_agendada: timestamp with time zone (nullable)
 //   created_at: timestamp with time zone (not null, default: now())
 //   template_id: uuid (nullable)
+// Table: baixas_debitos
+//   id: uuid (not null, default: gen_random_uuid())
+//   debito_id: bigint (not null)
+//   valor_pago: real (not null)
+//   created_at: timestamp with time zone (not null, default: now())
 // Table: carteira_debitos
 //   carteira_id: uuid (not null)
 //   debito_id: bigint (not null)
@@ -1076,6 +1110,9 @@ export const Constants = {
 // Table: acoes_carteira
 //   FOREIGN KEY acoes_carteira_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   PRIMARY KEY acoes_carteira_pkey: PRIMARY KEY (id)
+// Table: baixas_debitos
+//   PRIMARY KEY baixas_debitos_pkey: PRIMARY KEY (id)
+//   FOREIGN KEY fk_baixas_debitos_debito: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
 // Table: carteira_debitos
 //   FOREIGN KEY carteira_debitos_carteira_id_fkey: FOREIGN KEY (carteira_id) REFERENCES carteiras(id) ON DELETE CASCADE
 //   FOREIGN KEY carteira_debitos_debito_id_fkey: FOREIGN KEY (debito_id) REFERENCES "Debitos"("IdGuia") ON DELETE CASCADE
@@ -1149,6 +1186,10 @@ export const Constants = {
 //     WITH CHECK: true
 // Table: acoes_carteira
 //   Policy "authenticated_all_acoes_carteira" (ALL, PERMISSIVE) roles={authenticated}
+//     USING: true
+//     WITH CHECK: true
+// Table: baixas_debitos
+//   Policy "authenticated_all_baixas_debitos" (ALL, PERMISSIVE) roles={authenticated}
 //     USING: true
 //     WITH CHECK: true
 // Table: carteira_debitos

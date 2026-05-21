@@ -18,10 +18,11 @@ interface ImportHistory {
 
 const parseCSV = async (file: File) => {
   const text = await file.text()
+  const delimiter = text.includes(';') ? ';' : ','
   const rows = text
     .split('\n')
     .filter((r) => r.trim())
-    .map((r) => r.split(/[,;]/).map((c) => c.trim()))
+    .map((r) => r.split(delimiter).map((c) => c.trim().replace(/^"|"$/g, '')))
   const headers = rows[0] || []
   const hMap: Record<string, number> = {}
   headers.forEach((h, i) => {
@@ -172,15 +173,18 @@ export default function Ingestion() {
     if (!fileStatus && !filePagamentos) return toast.error('Selecione ao menos um arquivo')
     setUploading(true)
     try {
-      const updates = new Map<number, { status?: string; payments: number[] }>()
+      const updates = new Map<
+        number,
+        { status?: string; payments: { valor: number; parcela: number | null }[] }
+      >()
       if (fileStatus) {
         const { rows, hMap } = await parseCSV(fileStatus)
         for (let i = 1; i < rows.length; i++) {
           if (!rows[i][0]) continue
           const idGuia = Number(rows[i][hMap['idguia']])
-          const status = rows[i][hMap['statusguia']]
+          const status = rows[i][hMap['statusguia']] || rows[i][hMap['status']]
           if (!updates.has(idGuia)) updates.set(idGuia, { payments: [] })
-          updates.get(idGuia)!.status = status
+          if (status) updates.get(idGuia)!.status = status
         }
       }
       if (filePagamentos) {
@@ -188,10 +192,16 @@ export default function Ingestion() {
         for (let i = 1; i < rows.length; i++) {
           if (!rows[i][0]) continue
           const idGuia = Number(rows[i][hMap['idguia']])
-          const vlrPago = Number(rows[i][hMap['vlrpago']])
-          if (isNaN(vlrPago)) continue
+          const vlrPagoStr = rows[i][hMap['vlrpago']]
+          const vlrPago = Number(String(vlrPagoStr || '').replace(',', '.'))
+          const parcelaStr = rows[i][hMap['nroparcela']]
+          const parcela = parcelaStr ? parseInt(String(parcelaStr).trim(), 10) : null
+
+          if (isNaN(vlrPago) || vlrPago <= 0) continue
           if (!updates.has(idGuia)) updates.set(idGuia, { payments: [] })
-          updates.get(idGuia)!.payments.push(vlrPago)
+          updates
+            .get(idGuia)!
+            .payments.push({ valor: vlrPago, parcela: isNaN(parcela as number) ? null : parcela })
         }
       }
 
@@ -218,22 +228,23 @@ export default function Ingestion() {
               })
               stChanges++
             }
-            data.payments.forEach((v) => {
+            data.payments.forEach((pmt) => {
               const format = new Intl.NumberFormat('pt-BR', {
                 style: 'currency',
                 currency: 'BRL',
-              }).format(v)
+              }).format(pmt.valor)
               ocorrencias.push({
                 debito_id: id,
                 etapa: 'Pagamento',
                 descricao:
-                  data.status === 'Parcelado'
-                    ? `Pagamento de parcela: ${format}`
-                    : `Pagamento registrado: ${format}`,
+                  pmt.parcela !== null
+                    ? `Pagamento da parcela ${pmt.parcela} no valor de ${format} processado`
+                    : `Pagamento processado no valor de ${format}`,
               })
               baixas.push({
                 debito_id: id,
-                valor_pago: v,
+                valor_pago: pmt.valor,
+                numero_parcela: pmt.parcela,
               })
               pmtRegs++
             })

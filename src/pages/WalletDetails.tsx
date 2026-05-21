@@ -1,7 +1,17 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Loader2, Send, Edit, Trash2, SlidersHorizontal } from 'lucide-react'
+import {
+  ArrowLeft,
+  Loader2,
+  Send,
+  Edit,
+  Trash2,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -39,6 +49,12 @@ import {
   SheetFooter,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { Eye } from 'lucide-react'
@@ -71,6 +87,10 @@ export default function WalletDetails() {
     valorMin: '',
     valorMax: '',
   })
+
+  // Pagination State
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   // Edit / Delete State
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -164,7 +184,7 @@ export default function WalletDetails() {
 
         let labelStatus = 'Em aberto'
         if (rawStatus === 'Quitado') {
-          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (pagos a Vista)'
+          labelStatus = qBaixas > 1 ? 'Quitado (pago parcelado)' : 'Quitado (pago à vista)'
         } else if (rawStatus === 'Parcelado') {
           labelStatus = 'Parcelado (em andamento)'
         } else if (rawStatus === 'Cancelado') {
@@ -194,6 +214,10 @@ export default function WalletDetails() {
     loadData()
   }, [loadData])
 
+  useEffect(() => {
+    setPage(1)
+  }, [filters, statusFilter])
+
   const filteredDebitos = useMemo(() => {
     return debitos.filter((d) => {
       if (statusFilter) {
@@ -201,6 +225,8 @@ export default function WalletDetails() {
           return false
         if (statusFilter === 'Cancelado' && d.rawStatus !== 'Cancelado') return false
         if (statusFilter === 'PagosVista' && !(d.rawStatus === 'Quitado' && d.qBaixas <= 1))
+          return false
+        if (statusFilter === 'PagosParcelado' && !(d.rawStatus === 'Quitado' && d.qBaixas > 1))
           return false
         if (statusFilter === 'Parcelados' && d.rawStatus !== 'Parcelado') return false
       }
@@ -235,13 +261,39 @@ export default function WalletDetails() {
     })
   }, [debitos, filters, statusFilter])
 
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      const selectable = filteredDebitos
-        .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
-        .map((d) => d.debito_id)
-      setSelectedDebitos(selectable)
-    } else setSelectedDebitos([])
+  const paginatedDebitos = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredDebitos.slice(start, start + pageSize)
+  }, [filteredDebitos, page, pageSize])
+
+  const totalPages = Math.ceil(filteredDebitos.length / pageSize)
+
+  const selectableCount = filteredDebitos.filter(
+    (d) => d.rawStatus === 'Aberto' || !d.rawStatus,
+  ).length
+
+  const handleSelectAll = () => {
+    const selectable = filteredDebitos
+      .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+      .map((d) => d.debito_id)
+    setSelectedDebitos(selectable)
+  }
+
+  const handleSelectPage = () => {
+    const selectableOnPage = paginatedDebitos
+      .filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+      .map((d) => d.debito_id)
+
+    const newSet = new Set(selectedDebitos)
+    selectableOnPage.forEach((id) => newSet.add(id))
+    setSelectedDebitos(Array.from(newSet))
+  }
+
+  const handleUnselectAll = () => setSelectedDebitos([])
+
+  const handleUnselectPage = () => {
+    const selectableOnPage = paginatedDebitos.map((d) => d.debito_id)
+    setSelectedDebitos((prev) => prev.filter((id) => !selectableOnPage.includes(id)))
   }
 
   const handleSelectOne = (debitoId: number, checked: boolean) => {
@@ -285,6 +337,7 @@ export default function WalletDetails() {
   const metricAberto = debitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
   const metricCancelado = debitos.filter((d) => d.rawStatus === 'Cancelado')
   const metricPagosVista = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas <= 1)
+  const metricPagosParcelado = debitos.filter((d) => d.rawStatus === 'Quitado' && d.qBaixas > 1)
   const metricParcelados = debitos.filter((d) => d.rawStatus === 'Parcelado')
 
   const parceladosValoresPagos = metricParcelados.reduce((acc, d) => acc + d.totalPago, 0)
@@ -292,11 +345,6 @@ export default function WalletDetails() {
     (acc, d) => acc + Math.max(0, d.valor - d.totalPago),
     0,
   )
-
-  const selectableCount = filteredDebitos.filter(
-    (d) => d.rawStatus === 'Aberto' || !d.rawStatus,
-  ).length
-  const checkedAll = selectedDebitos.length > 0 && selectedDebitos.length === selectableCount
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full overflow-y-auto">
@@ -349,22 +397,22 @@ export default function WalletDetails() {
       </div>
 
       <div className="p-6 flex-1 flex flex-col min-h-0 w-full">
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6 shrink-0">
+        <div className="flex flex-wrap gap-4 mb-6 shrink-0">
           <Card
             className={cn(
-              'cursor-pointer transition-all h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
               !statusFilter ? 'ring-2 ring-primary border-primary' : 'hover:border-primary/50',
             )}
             onClick={() => setStatusFilter(null)}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-muted-foreground uppercase">
+              <CardTitle className="text-[10px] text-muted-foreground uppercase">
                 Total da Carteira
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{debitos.length}</div>
-              <p className="text-xs text-muted-foreground">
+              <div className="text-xl font-bold">{debitos.length}</div>
+              <p className="text-[10px] text-muted-foreground">
                 {formatCurrency(debitos.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -372,7 +420,7 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'cursor-pointer transition-all h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
               statusFilter === 'Aberto'
                 ? 'ring-2 ring-blue-500 border-blue-500'
                 : 'hover:border-blue-500/50',
@@ -380,11 +428,11 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Aberto' ? null : 'Aberto')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-blue-600 uppercase">Em Aberto</CardTitle>
+              <CardTitle className="text-[10px] text-blue-600 uppercase">Em Aberto</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{metricAberto.length}</div>
-              <p className="text-xs text-muted-foreground">
+              <div className="text-xl font-bold">{metricAberto.length}</div>
+              <p className="text-[10px] text-muted-foreground">
                 {formatCurrency(metricAberto.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -392,7 +440,7 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'cursor-pointer transition-all h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
               statusFilter === 'PagosVista'
                 ? 'ring-2 ring-emerald-500 border-emerald-500'
                 : 'hover:border-emerald-500/50',
@@ -400,11 +448,13 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'PagosVista' ? null : 'PagosVista')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-emerald-600 uppercase">Pagos à Vista</CardTitle>
+              <CardTitle className="text-[10px] text-emerald-600 uppercase">
+                Quitados (À Vista)
+              </CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{metricPagosVista.length}</div>
-              <p className="text-xs text-muted-foreground">
+              <div className="text-xl font-bold">{metricPagosVista.length}</div>
+              <p className="text-[10px] text-muted-foreground">
                 {formatCurrency(metricPagosVista.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -412,7 +462,31 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'cursor-pointer transition-all col-span-2 h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
+              statusFilter === 'PagosParcelado'
+                ? 'ring-2 ring-teal-500 border-teal-500'
+                : 'hover:border-teal-500/50',
+            )}
+            onClick={() =>
+              setStatusFilter(statusFilter === 'PagosParcelado' ? null : 'PagosParcelado')
+            }
+          >
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-[10px] text-teal-600 uppercase">
+                Quitados (Parcelado)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div className="text-xl font-bold">{metricPagosParcelado.length}</div>
+              <p className="text-[10px] text-muted-foreground">
+                {formatCurrency(metricPagosParcelado.reduce((acc, d) => acc + d.valor, 0))}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card
+            className={cn(
+              'flex-[2] min-w-[220px] cursor-pointer transition-all h-full',
               statusFilter === 'Parcelados'
                 ? 'ring-2 ring-orange-500 border-orange-500'
                 : 'hover:border-orange-500/50',
@@ -420,23 +494,23 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Parcelados' ? null : 'Parcelados')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-orange-600 uppercase">Parcelados</CardTitle>
+              <CardTitle className="text-[10px] text-orange-600 uppercase">Parcelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
               <div className="flex justify-between items-end gap-2 flex-wrap">
-                <div className="text-2xl font-bold">{metricParcelados.length}</div>
-                <div className="flex gap-4 text-right">
+                <div className="text-xl font-bold">{metricParcelados.length}</div>
+                <div className="flex gap-3 text-right">
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-muted-foreground uppercase">
+                    <span className="text-[9px] text-muted-foreground uppercase">
                       Valores Pagos
                     </span>
-                    <span className="text-sm font-semibold text-emerald-600">
+                    <span className="text-xs font-semibold text-emerald-600">
                       {formatCurrency(parceladosValoresPagos)}
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-muted-foreground uppercase">A Receber</span>
-                    <span className="text-sm font-semibold text-slate-800">
+                    <span className="text-[9px] text-muted-foreground uppercase">A Receber</span>
+                    <span className="text-xs font-semibold text-slate-800">
                       {formatCurrency(parceladosValoresAReceber)}
                     </span>
                   </div>
@@ -447,7 +521,7 @@ export default function WalletDetails() {
 
           <Card
             className={cn(
-              'cursor-pointer transition-all h-full',
+              'flex-1 min-w-[130px] cursor-pointer transition-all h-full',
               statusFilter === 'Cancelado'
                 ? 'ring-2 ring-red-500 border-red-500'
                 : 'hover:border-red-500/50',
@@ -455,11 +529,11 @@ export default function WalletDetails() {
             onClick={() => setStatusFilter(statusFilter === 'Cancelado' ? null : 'Cancelado')}
           >
             <CardHeader className="pb-2 pt-4 px-4">
-              <CardTitle className="text-xs text-red-600 uppercase">Cancelados</CardTitle>
+              <CardTitle className="text-[10px] text-red-600 uppercase">Cancelados</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 px-4">
-              <div className="text-2xl font-bold">{metricCancelado.length}</div>
-              <p className="text-xs text-muted-foreground">
+              <div className="text-xl font-bold">{metricCancelado.length}</div>
+              <p className="text-[10px] text-muted-foreground">
                 {formatCurrency(metricCancelado.reduce((acc, d) => acc + d.valor, 0))}
               </p>
             </CardContent>
@@ -605,12 +679,49 @@ export default function WalletDetails() {
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                 <TableRow>
-                  <TableHead className="w-12">
-                    <Checkbox
-                      disabled={selectableCount === 0}
-                      checked={checkedAll}
-                      onCheckedChange={(c) => handleSelectAll(!!c)}
-                    />
+                  <TableHead className="w-16 px-4">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-1.5 data-[state=open]:bg-muted hover:bg-slate-200"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <Checkbox
+                              checked={
+                                selectedDebitos.length === 0
+                                  ? false
+                                  : selectedDebitos.length >= selectableCount && selectableCount > 0
+                                    ? true
+                                    : 'indeterminate'
+                              }
+                              className="pointer-events-none"
+                            />
+                            <ChevronDown className="w-3 h-3 text-muted-foreground" />
+                          </div>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem onClick={handleSelectAll}>
+                          Selecionar Todos ({selectableCount})
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleSelectPage}>
+                          Selecionar Página (
+                          {
+                            paginatedDebitos.filter((d) => d.rawStatus === 'Aberto' || !d.rawStatus)
+                              .length
+                          }
+                          )
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleUnselectAll}>
+                          Desmarcar Todos
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleUnselectPage}>
+                          Desmarcar Página
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableHead>
                   <TableHead className="w-[100px]">ID Guia</TableHead>
                   <TableHead className="w-[160px]">Status</TableHead>
@@ -622,7 +733,7 @@ export default function WalletDetails() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredDebitos.length === 0 ? (
+                {paginatedDebitos.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
                       {carteira?.status === 'Excluída'
@@ -631,14 +742,14 @@ export default function WalletDetails() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredDebitos.map((d) => {
+                  paginatedDebitos.map((d) => {
                     const isSelectable = d.rawStatus === 'Aberto' || !d.rawStatus
                     return (
                       <TableRow
                         key={d.debito_id}
                         className={selectedDebitos.includes(d.debito_id) ? 'bg-slate-50' : ''}
                       >
-                        <TableCell>
+                        <TableCell className="px-4">
                           <Checkbox
                             disabled={!isSelectable}
                             checked={isSelectable && selectedDebitos.includes(d.debito_id)}
@@ -649,7 +760,7 @@ export default function WalletDetails() {
                         <TableCell>
                           <span
                             className={cn(
-                              'px-2 py-1 text-[10px] font-medium rounded-full',
+                              'px-2 py-1 text-[10px] font-medium rounded-full whitespace-nowrap',
                               d.rawStatus === 'Aberto' || !d.rawStatus
                                 ? 'bg-blue-100 text-blue-700'
                                 : d.rawStatus === 'Quitado'
@@ -689,6 +800,56 @@ export default function WalletDetails() {
                 )}
               </TableBody>
             </Table>
+          </div>
+          <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-border shrink-0">
+            <div className="text-sm text-muted-foreground flex items-center gap-3">
+              <span>
+                Mostrando {paginatedDebitos.length} de {filteredDebitos.length} registros
+              </span>
+              <div className="flex items-center gap-2">
+                <span>Itens por página:</span>
+                <Select
+                  value={String(pageSize)}
+                  onValueChange={(v) => {
+                    setPageSize(Number(v))
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-[70px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex gap-1 items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="h-8"
+              >
+                <ChevronLeft className="w-4 h-4 mr-1" /> Anterior
+              </Button>
+              <div className="flex items-center px-3 text-sm text-muted-foreground font-medium">
+                Página {page} de {totalPages || 1}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="h-8"
+              >
+                Próxima <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
