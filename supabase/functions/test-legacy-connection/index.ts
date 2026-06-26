@@ -14,17 +14,22 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const host = Deno.env.get('LEGACY_DB_HOST') || 'Pcprojetos.com.br'
+    const host = Deno.env.get('LEGACY_DB_HOST') || '177.70.6.180'
+    const port = parseInt(Deno.env.get('LEGACY_DB_PORT') || '3306', 10)
     const user = Deno.env.get('LEGACY_DB_USER') || 'pcprojet_vagner'
     const password = Deno.env.get('LEGACY_DB_PASSWORD') || 'Ourinhos102030'
     const database = Deno.env.get('LEGACY_DB_NAME') || 'pcprojet_bispd'
 
     const connection = await createConnection({
       host,
+      port,
       user,
       password,
       database,
       connectTimeout: 15000,
+      ssl: {
+        rejectUnauthorized: false,
+      },
     })
 
     await connection.ping()
@@ -48,7 +53,7 @@ Deno.serve(async (req: Request) => {
     )
   } catch (error: any) {
     const safeErrorMessage = (error.message || 'Erro desconhecido').replace(
-      /Ourinhos102030|pcprojet_vagner|Pcprojetos\.com\.br/gi,
+      /Ourinhos102030|pcprojet_vagner|Pcprojetos\.com\.br|177\.70\.6\.180/gi,
       '***',
     )
 

@@ -98,7 +98,7 @@ export default function Ingestion() {
             <div className="flex items-center gap-4">
               <div className="flex flex-col">
                 <span className="text-sm font-medium text-slate-500">Host (Destino)</span>
-                <span className="font-semibold text-slate-900">Pcprojetos.com.br</span>
+                <span className="font-semibold text-slate-900">177.70.6.180:3306</span>
               </div>
               <ArrowRight className="w-4 h-4 text-slate-300" />
               <div className="flex flex-col">
