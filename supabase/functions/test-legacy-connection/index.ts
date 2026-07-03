@@ -1,12 +1,12 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
-import { createConnection } from 'npm:mysql2@3.9.7/promise'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS, PUT, DELETE',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, x-supabase-client-platform, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST',
+  'Access-Control-Allow-Headers': 'content-type, x-auth-token',
 }
+
+const BRIDGE_API_URL = 'https://v3rconsultoria.com.br/obter-debitos'
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -14,53 +14,40 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const host = Deno.env.get('LEGACY_DB_HOST') || '177.70.6.180'
-    const port = parseInt(Deno.env.get('LEGACY_DB_PORT') || '3306', 10)
-    const user = Deno.env.get('LEGACY_DB_USER') || 'pcprojet_vagner'
-    const password = Deno.env.get('LEGACY_DB_PASSWORD') || 'Ourinhos102030'
-    const database = Deno.env.get('LEGACY_DB_NAME') || 'pcprojet_bispd'
+    const bridgeApiKey = Deno.env.get('BRIDGE_API_KEY') || 'UmaChaveMuitoLongaEAlfanumericaAqui123!'
 
-    const connection = await createConnection({
-      host,
-      port,
-      user,
-      password,
-      database,
-      connectTimeout: 15000,
-      ssl: {
-        rejectUnauthorized: false,
+    const response = await fetch(BRIDGE_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Auth-Token': bridgeApiKey,
       },
     })
 
-    await connection.ping()
+    const data = await response.json()
 
-    const [schemaRows] = await connection.query('DESCRIBE DEBITOSMESV')
+    if (!response.ok) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: data?.error || data?.message || 'Erro na API ponte',
+        }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 500,
+        },
+      )
+    }
 
-    const [dataRows] = await connection.query('SELECT * FROM DEBITOSMESV LIMIT 100')
-
-    await connection.end()
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        schema: schemaRows,
-        data: dataRows,
-      }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200,
-      },
-    )
+    return new Response(JSON.stringify(data), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 200,
+    })
   } catch (error: any) {
-    const safeErrorMessage = (error.message || 'Erro desconhecido').replace(
-      /Ourinhos102030|pcprojet_vagner|Pcprojetos\.com\.br|177\.70\.6\.180/gi,
-      '***',
-    )
-
     return new Response(
       JSON.stringify({
         success: false,
-        error: safeErrorMessage,
+        error: error.message || 'Erro desconhecido',
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
