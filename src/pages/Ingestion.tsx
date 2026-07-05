@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase/client'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { LegacySyncSection } from '@/components/LegacySyncSection'
 
 interface SchemaColumn {
   Field: string
@@ -142,6 +143,8 @@ export default function Ingestion() {
           )}
         </CardContent>
       </Card>
+
+      <LegacySyncSection />
 
       {result && (
         <Tabs defaultValue="schema" className="w-full">
