@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
   Database,
   Play,
@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
+  Inbox,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -26,24 +27,26 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { LegacySyncSection } from '@/components/LegacySyncSection'
 
-interface SchemaColumn {
-  Field: string
-  Type: string
-  Null: string
-  Key: string
-  Default: any
-  Extra: string
+interface LegacyRow {
+  [key: string]: any
 }
 
 export default function Ingestion() {
   const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<{ schema: SchemaColumn[]; data: any[] } | null>(null)
+  const [result, setResult] = useState<LegacyRow[] | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [errorCode, setErrorCode] = useState<number | null>(null)
+
+  const columns = useMemo<string[]>(() => {
+    if (!result || result.length === 0) return []
+    return Object.keys(result[0])
+  }, [result])
 
   const testConnection = async () => {
     setLoading(true)
     setErrorMsg(null)
     setResult(null)
+    setErrorCode(null)
 
     try {
       const { data, error } = await supabase.functions.invoke('test-legacy-connection', {
@@ -51,24 +54,36 @@ export default function Ingestion() {
       })
 
       if (error) {
-        throw new Error(error.message || 'Erro ao invocar a função')
+        throw new Error('Falha ao enviar requisição para a Edge Function')
       }
 
       if (!data?.success) {
-        throw new Error(data?.error || 'Erro desconhecido ao conectar')
+        const code = data?.statusCode || 500
+        setErrorCode(code)
+        throw new Error(data?.error || `A Edge Function retornou um erro ${code}`)
       }
 
-      setResult({
-        schema: data.schema || [],
-        data: data.data || [],
-      })
+      const records: LegacyRow[] = data.data || []
+      setResult(records)
       toast.success('Conexão estabelecida com sucesso!')
     } catch (err: any) {
-      setErrorMsg(err.message)
-      toast.error('Falha na conexão com o banco legado')
+      const message = err.message || 'Erro desconhecido'
+      setErrorMsg(message)
+      toast.error(message)
     } finally {
       setLoading(false)
     }
+  }
+
+  const renderCellValue = (value: any) => {
+    if (value === null || value === undefined) {
+      return <span className="text-muted-foreground italic text-xs">null</span>
+    }
+    const str = String(value)
+    if (str.length > 80) {
+      return <span title={str}>{str.slice(0, 80)}…</span>
+    }
+    return str
   }
 
   return (
@@ -90,8 +105,8 @@ export default function Ingestion() {
             Status da Conexão
           </CardTitle>
           <CardDescription>
-            Realize um teste de ping e obtenha a estrutura da tabela <code>DEBITOSMESV</code> para
-            validar a ponte de dados.
+            Realize um teste de ping e obtenha os dados da tabela <code>FISICO3</code> para validar
+            a ponte de dados.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -106,6 +121,11 @@ export default function Ingestion() {
                 <span className="text-sm font-medium text-slate-500">Database</span>
                 <span className="font-semibold text-slate-900">pcprojet_bispd</span>
               </div>
+              <ArrowRight className="w-4 h-4 text-slate-300" />
+              <div className="flex flex-col">
+                <span className="text-sm font-medium text-slate-500">Tabela</span>
+                <span className="font-semibold text-slate-900">FISICO3</span>
+              </div>
             </div>
 
             <Button
@@ -119,14 +139,18 @@ export default function Ingestion() {
               ) : (
                 <Play className="w-4 h-4 mr-2" />
               )}
-              {loading ? 'Conectando...' : 'Testar Conexão'}
+              {loading ? 'Testando...' : 'Testar Conexão'}
             </Button>
           </div>
 
           {errorMsg && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Erro de Conexão</AlertTitle>
+              <AlertTitle>
+                {errorCode
+                  ? `Erro na Sincronização: A Edge Function retornou um erro ${errorCode}`
+                  : 'Erro de Conexão: Falha ao enviar requisição para a Edge Function'}
+              </AlertTitle>
               <AlertDescription>{errorMsg}</AlertDescription>
             </Alert>
           )}
@@ -136,8 +160,9 @@ export default function Ingestion() {
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               <AlertTitle className="text-emerald-800">Conexão bem sucedida</AlertTitle>
               <AlertDescription className="text-emerald-700">
-                O banco de dados respondeu ao ping. Foram encontrados {result.data.length} registros
-                (limite de amostra) e {result.schema.length} colunas mapeadas na tabela DEBITOSMESV.
+                {result.length > 0
+                  ? `O banco de dados respondeu com sucesso. Foram encontrados ${result.length} registros na tabela FISICO3.`
+                  : 'Conexão ok, mas nenhum dado foi retornado da tabela FISICO3.'}
               </AlertDescription>
             </Alert>
           )}
@@ -147,119 +172,52 @@ export default function Ingestion() {
       <LegacySyncSection />
 
       {result && (
-        <Tabs defaultValue="schema" className="w-full">
-          <TabsList className="grid w-full max-w-[400px] grid-cols-2 mb-4">
-            <TabsTrigger value="schema">Schema da Tabela</TabsTrigger>
-            <TabsTrigger value="data">Preview de Dados (Top 100)</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="schema">
-            <Card>
-              <CardHeader>
-                <CardTitle>Estrutura da Tabela DEBITOSMESV</CardTitle>
-                <CardDescription>
-                  Mapeamento de colunas retornadas do comando DESCRIBE para verificação de tipos.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-[450px] border rounded-md relative">
-                  <Table>
-                    <TableHeader className="sticky top-0 bg-slate-50 z-10 shadow-sm">
-                      <TableRow>
-                        <TableHead>Field</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Null</TableHead>
-                        <TableHead>Key</TableHead>
-                        <TableHead>Default</TableHead>
-                        <TableHead>Extra</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {result.schema.map((col, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="font-medium">{col.Field}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className="font-mono">
-                              {col.Type}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{col.Null}</TableCell>
-                          <TableCell>{col.Key}</TableCell>
-                          <TableCell>
-                            {col.Default !== null ? (
-                              String(col.Default)
-                            ) : (
-                              <span className="text-muted-foreground italic">null</span>
-                            )}
-                          </TableCell>
-                          <TableCell>{col.Extra}</TableCell>
-                        </TableRow>
+        <Card>
+          <CardHeader>
+            <CardTitle>Preview de Dados — Tabela FISICO3</CardTitle>
+            <CardDescription>
+              {result.length > 0
+                ? `${result.length} registros retornados. ${columns.length} colunas detectadas dinamicamente.`
+                : 'Nenhum registro retornado.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {result.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <Inbox className="w-12 h-12 text-muted-foreground/50" />
+                <p className="text-muted-foreground text-sm">
+                  Conexão ok, mas nenhum dado foi retornado da tabela FISICO3.
+                </p>
+              </div>
+            ) : (
+              <ScrollArea className="h-[550px] border rounded-md relative">
+                <Table>
+                  <TableHeader className="sticky top-0 bg-slate-50 z-10 shadow-sm">
+                    <TableRow>
+                      {columns.map((col) => (
+                        <TableHead key={col} className="whitespace-nowrap">
+                          {col}
+                        </TableHead>
                       ))}
-                    </TableBody>
-                  </Table>
-                  <ScrollBar orientation="horizontal" />
-                </ScrollArea>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="data">
-            <Card>
-              <CardHeader>
-                <CardTitle>Amostra de Dados</CardTitle>
-                <CardDescription>
-                  Primeiros 100 registros da tabela DEBITOSMESV extraídos para validação de
-                  conteúdo.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-[550px] border rounded-md relative">
-                  <Table>
-                    <TableHeader className="sticky top-0 bg-slate-50 z-10 shadow-sm">
-                      <TableRow>
-                        {result.schema.map((col, idx) => (
-                          <TableHead key={idx} className="whitespace-nowrap">
-                            {col.Field}
-                          </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {result.map((row, rIdx) => (
+                      <TableRow key={rIdx}>
+                        {columns.map((col) => (
+                          <TableCell key={col} className="whitespace-nowrap max-w-[250px] truncate">
+                            {renderCellValue(row[col])}
+                          </TableCell>
                         ))}
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {result.data.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={result.schema.length}
-                            className="text-center py-8 text-muted-foreground"
-                          >
-                            Nenhum registro encontrado na tabela DEBITOSMESV.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        result.data.map((row, rIdx) => (
-                          <TableRow key={rIdx}>
-                            {result.schema.map((col, cIdx) => (
-                              <TableCell
-                                key={cIdx}
-                                className="whitespace-nowrap max-w-[250px] truncate"
-                              >
-                                {row[col.Field] !== null && row[col.Field] !== undefined ? (
-                                  String(row[col.Field])
-                                ) : (
-                                  <span className="text-muted-foreground italic text-xs">null</span>
-                                )}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                  <ScrollBar orientation="horizontal" />
-                </ScrollArea>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+                    ))}
+                  </TableBody>
+                </Table>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   )

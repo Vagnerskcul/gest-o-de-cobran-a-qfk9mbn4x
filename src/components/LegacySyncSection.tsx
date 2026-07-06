@@ -97,8 +97,8 @@ export function LegacySyncSection() {
             Sincronização de Dados
           </CardTitle>
           <CardDescription>
-            Inicie a sincronização completa dos débitos do sistema legado (DEBITOSMESV) para o banco
-            de dados local.
+            Inicie a sincronização completa dos débitos do sistema legado (FISICO3) para o banco de
+            dados local.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
