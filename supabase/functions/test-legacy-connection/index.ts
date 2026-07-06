@@ -9,6 +9,34 @@ const corsHeaders = {
 
 const BRIDGE_API_URL = 'https://api.v3rconsultoria.com.br/obter-debitos'
 
+function parseErrorBody(body: string): { errorDetail: string; isMysqlError: boolean } {
+  if (!body) return { errorDetail: '', isMysqlError: false }
+
+  try {
+    const parsed = JSON.parse(body)
+    const detailStr =
+      parsed?.details ||
+      parsed?.error ||
+      parsed?.message ||
+      parsed?.errorMessage ||
+      (typeof parsed === 'string' ? parsed : JSON.stringify(parsed))
+    const isMysqlError =
+      detailStr.toLowerCase().includes('access denied') ||
+      detailStr.toLowerCase().includes('mysql') ||
+      detailStr.toLowerCase().includes('sql') ||
+      detailStr.toLowerCase().includes('connection refused') ||
+      detailStr.toLowerCase().includes("can't connect")
+
+    return { errorDetail: String(detailStr), isMysqlError }
+  } catch {
+    const isMysqlError =
+      body.toLowerCase().includes('access denied') ||
+      body.toLowerCase().includes('mysql') ||
+      body.toLowerCase().includes('connection refused')
+    return { errorDetail: body, isMysqlError }
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -22,6 +50,8 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({
           success: false,
           error: 'BRIDGE_API_KEY não configurada nos secrets do Supabase.',
+          details:
+            'A chave BRIDGE_API_KEY não foi encontrada nas variáveis de ambiente do Supabase. Configure-a em Project Settings → Edge Functions → Secrets.',
           statusCode: 500,
         }),
         {
@@ -31,16 +61,43 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const response = await fetch(BRIDGE_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Auth-Token': bridgeApiKey,
-      },
-    })
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 30000)
+
+    let response: Response
+    try {
+      response = await fetch(BRIDGE_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Auth-Token': bridgeApiKey,
+        },
+        signal: controller.signal,
+      })
+    } catch (fetchError: any) {
+      clearTimeout(timeoutId)
+      const isTimeout = fetchError?.name === 'AbortError'
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: isTimeout
+            ? 'Timeout: A API ponte demorou mais de 30 segundos para responder.'
+            : 'Falha ao conectar com a API ponte. Verifique a conectividade de rede.',
+          details: fetchError?.message || 'Erro de rede ao tentar acessar a API ponte.',
+          statusCode: 500,
+        }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 500,
+        },
+      )
+    }
+    clearTimeout(timeoutId)
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '')
+      const { errorDetail, isMysqlError } = parseErrorBody(errBody)
+
       let errorMsg = `Erro na API ponte (Status ${response.status})`
 
       if (response.status === 401) {
@@ -48,20 +105,32 @@ Deno.serve(async (req: Request) => {
       } else if (response.status === 403) {
         errorMsg = '403 Forbidden: Acesso negado pelo servidor ponte.'
       } else if (response.status >= 500) {
-        errorMsg =
-          'Erro no servidor ponte: O servidor não conseguiu processar a requisição ou conectar ao MySQL.'
+        if (isMysqlError) {
+          errorMsg =
+            'Erro no MySQL: O servidor ponte não conseguiu conectar ao banco de dados MySQL.'
+        } else {
+          errorMsg =
+            'Erro no servidor ponte: O servidor não conseguiu processar a requisição ou conectar ao MySQL.'
+        }
       }
+
+      const fullDetails = errorDetail
+        ? isMysqlError
+          ? `Erro no MySQL: ${errorDetail}`
+          : errorDetail
+        : errBody || 'Sem detalhes adicionais do servidor.'
 
       return new Response(
         JSON.stringify({
           success: false,
           error: errorMsg,
+          details: fullDetails,
+          isMysqlError,
           statusCode: response.status,
-          details: errBody,
         }),
         {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: response.status,
+          status: 200,
         },
       )
     }
@@ -81,17 +150,11 @@ Deno.serve(async (req: Request) => {
       },
     )
   } catch (error: any) {
-    const isNetworkError =
-      error?.message?.includes('fetch') ||
-      error?.message?.includes('network') ||
-      error?.message?.includes('connect')
-
     return new Response(
       JSON.stringify({
         success: false,
-        error: isNetworkError
-          ? 'Falha ao conectar com a API ponte. Verifique a conectividade de rede.'
-          : error.message || 'Erro desconhecido',
+        error: 'Erro inesperado na Edge Function.',
+        details: error?.message || 'Erro desconhecido',
         statusCode: 500,
       }),
       {

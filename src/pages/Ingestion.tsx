@@ -54,22 +54,41 @@ export default function Ingestion() {
       })
 
       if (error) {
-        throw new Error('Falha ao enviar requisição para a Edge Function')
+        const invokeErr = error as any
+        let detailMsg = invokeErr?.message || 'Falha ao enviar requisição para a Edge Function'
+        if (invokeErr?.context?.details) {
+          detailMsg = invokeErr.context.details
+        }
+        setErrorCode(invokeErr?.context?.statusCode || 500)
+        setErrorMsg(detailMsg)
+        toast.error('Erro de Conexão', { description: detailMsg })
+        return
       }
 
       if (!data?.success) {
         const code = data?.statusCode || 500
         setErrorCode(code)
-        throw new Error(data?.error || `A Edge Function retornou um erro ${code}`)
+        const baseError = data?.error || `A Edge Function retornou um erro ${code}`
+        const detailStr = data?.details
+          ? data.isMysqlError
+            ? `Erro no MySQL: ${data.details}`
+            : data.details
+          : null
+        const fullMsg = detailStr ? `${baseError}\n\nDetalhes: ${detailStr}` : baseError
+        setErrorMsg(fullMsg)
+        toast.error('Erro na Sincronização', {
+          description: detailStr || baseError,
+        })
+        return
       }
 
       const records: LegacyRow[] = data.data || []
       setResult(records)
       toast.success('Conexão estabelecida com sucesso!')
     } catch (err: any) {
-      const message = err.message || 'Erro desconhecido'
+      const message = err?.message || 'Erro desconhecido'
       setErrorMsg(message)
-      toast.error(message)
+      toast.error('Erro inesperado', { description: message })
     } finally {
       setLoading(false)
     }
@@ -147,11 +166,11 @@ export default function Ingestion() {
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>
-                {errorCode
-                  ? `Erro na Sincronização: A Edge Function retornou um erro ${errorCode}`
-                  : 'Erro de Conexão: Falha ao enviar requisição para a Edge Function'}
+                {errorCode ? `Erro na Sincronização (Código ${errorCode})` : 'Erro de Conexão'}
               </AlertTitle>
-              <AlertDescription>{errorMsg}</AlertDescription>
+              <AlertDescription>
+                <pre className="whitespace-pre-wrap break-words text-sm font-mono">{errorMsg}</pre>
+              </AlertDescription>
             </Alert>
           )}
 
