@@ -1,6 +1,6 @@
 {
   "_versions": {
-    "typebot-webhook": 20,
+    "typebot-webhook": 21,
     "test-legacy-connection": 9,
     "sync-legacy-data": 2
   }

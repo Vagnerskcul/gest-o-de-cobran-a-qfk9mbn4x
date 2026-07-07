@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
       contatosSelecionados,
       templateId,
       retryActionId,
+      contribuinteCrc,
     } = body
 
     const actualActionId = actionId || retryActionId
@@ -89,25 +90,95 @@ Deno.serve(async (req: Request) => {
 
       if (!debito) continue
 
-      // Related Context Lookup
+      // Related Context Lookup - Contribuinte (multi-strategy resolution)
       let contribuinte = null
-      if (debito.IdDevedor) {
-        const { data: contrib } = await supabase
+      let resolvedCrc: number | null = null
+
+      // Strategy 1: Use explicit contribuinteCrc from manual trigger (most reliable - user-selected)
+      if (contribuinteCrc) {
+        const crcNum = Number(contribuinteCrc)
+        if (!isNaN(crcNum)) {
+          const { data: contrib, error: contribError } = await supabase
+            .from('Contribuintes')
+            .select('*')
+            .eq('CRC', crcNum)
+            .maybeSingle()
+          if (!contribError && contrib) {
+            contribuinte = contrib
+            resolvedCrc = contrib.CRC
+          }
+        }
+      }
+
+      // Strategy 2: Use destinatario array (manual trigger passes CRCs as array)
+      if (!contribuinte && Array.isArray(destinatario) && destinatario.length > 0) {
+        const crcNum = Number(destinatario[0])
+        if (!isNaN(crcNum)) {
+          const { data: contrib, error: contribError } = await supabase
+            .from('Contribuintes')
+            .select('*')
+            .eq('CRC', crcNum)
+            .maybeSingle()
+          if (!contribError && contrib) {
+            contribuinte = contrib
+            resolvedCrc = contrib.CRC
+          }
+        }
+      }
+
+      // Strategy 3: Use debito.IdDevedor (batch trigger - acceptance criteria: Contribuintes.CRC = Debitos.IdDevedor)
+      if (!contribuinte && debito.IdDevedor) {
+        const { data: contrib, error: contribError } = await supabase
           .from('Contribuintes')
           .select('*')
           .eq('CRC', debito.IdDevedor)
-          .single()
-        contribuinte = contrib
+          .maybeSingle()
+        if (!contribError && contrib) {
+          contribuinte = contrib
+          resolvedCrc = contrib.CRC
+        }
+      }
+
+      // Strategy 4: Look up via Fisico_outros (principal owner of the property)
+      if (!contribuinte && debito.IdOrigem) {
+        const { data: fo } = await supabase
+          .from('Fisico_outros')
+          .select('Crc')
+          .eq('IdFisico', debito.IdOrigem)
+          .eq('EhPrincipal', 'SIM')
+          .is('DtSaida', null)
+          .limit(1)
+        if (fo && fo.length > 0 && fo[0].Crc) {
+          const { data: contrib, error: contribError } = await supabase
+            .from('Contribuintes')
+            .select('*')
+            .eq('CRC', fo[0].Crc)
+            .maybeSingle()
+          if (!contribError && contrib) {
+            contribuinte = contrib
+            resolvedCrc = contrib.CRC
+          }
+        }
       }
 
       let fisico = null
       if (debito.IdOrigem) {
-        const { data: fis } = await supabase
+        const { data: fis, error: fisError } = await supabase
           .from('Fisicos')
           .select('*')
           .eq('IdFisico', debito.IdOrigem)
-          .single()
-        fisico = fis
+          .maybeSingle()
+        if (!fisError) fisico = fis
+      }
+
+      let tributo = null
+      if (debito.CodTributo) {
+        const { data: trib, error: tribError } = await supabase
+          .from('Tributos')
+          .select('*')
+          .eq('IdTributo', debito.CodTributo)
+          .maybeSingle()
+        if (!tribError) tributo = trib
       }
 
       // Determine Contact Destiny
@@ -156,7 +227,7 @@ Deno.serve(async (req: Request) => {
         await supabase.from('disparos_meta').insert({
           acao_id: actualActionId,
           debito_id: debitoId,
-          contribuinte_crc: contribuinte?.CRC || null,
+          contribuinte_crc: resolvedCrc,
           telefone_destino: null,
           status: 'Sem_Telefone',
           mensagem_erro: 'Nenhum contato encontrado',
@@ -167,33 +238,28 @@ Deno.serve(async (req: Request) => {
       // Variable Replacement Logic
       const resolvedVars: Record<string, string> = {}
 
+      function resolveVariableValue(mapping: any): string {
+        if (!mapping || !mapping.table || !mapping.column) return 'N/I'
+        let val: any = null
+        if (mapping.table === 'Debitos' && debito) val = debito[mapping.column]
+        else if (mapping.table === 'Contribuintes' && contribuinte)
+          val = contribuinte[mapping.column]
+        else if (mapping.table === 'Fisicos' && fisico) val = fisico[mapping.column]
+        else if (mapping.table === 'Tributos' && tributo) val = tributo[mapping.column]
+        if (val !== null && val !== undefined) {
+          if (typeof val === 'number' && mapping.column.startsWith('Vlr')) {
+            return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+              val,
+            )
+          }
+          return String(val)
+        }
+        return 'N/I'
+      }
+
       // Process all variables explicitly defined in template.variaveis
       for (const v of templateVars) {
-        const mapping = mapeamento[v]
-        if (mapping && mapping.table && mapping.column) {
-          let val = null
-
-          if (mapping.table === 'Debitos' && debito) val = debito[mapping.column]
-          else if (mapping.table === 'Contribuintes' && contribuinte)
-            val = contribuinte[mapping.column]
-          else if (mapping.table === 'Fisicos' && fisico) val = fisico[mapping.column]
-
-          if (val !== null && val !== undefined) {
-            // Handle money formatting if the mapped column starts with "Vlr"
-            if (typeof val === 'number' && mapping.column.startsWith('Vlr')) {
-              resolvedVars[v] = new Intl.NumberFormat('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              }).format(val)
-            } else {
-              resolvedVars[v] = String(val)
-            }
-          } else {
-            resolvedVars[v] = 'N/I'
-          }
-        } else {
-          resolvedVars[v] = 'N/I'
-        }
+        resolvedVars[v] = resolveVariableValue(mapeamento[v])
       }
 
       // Fallback: extract any embedded variables in texto_completo that might have been skipped in the variaveis array
@@ -207,29 +273,7 @@ Deno.serve(async (req: Request) => {
 
       for (const v of Array.from(extraVars)) {
         if (!resolvedVars[v]) {
-          const mapping = mapeamento[v]
-          if (mapping && mapping.table && mapping.column) {
-            let val = null
-            if (mapping.table === 'Debitos' && debito) val = debito[mapping.column]
-            else if (mapping.table === 'Contribuintes' && contribuinte)
-              val = contribuinte[mapping.column]
-            else if (mapping.table === 'Fisicos' && fisico) val = fisico[mapping.column]
-
-            if (val !== null && val !== undefined) {
-              if (typeof val === 'number' && mapping.column.startsWith('Vlr')) {
-                resolvedVars[v] = new Intl.NumberFormat('pt-BR', {
-                  style: 'currency',
-                  currency: 'BRL',
-                }).format(val)
-              } else {
-                resolvedVars[v] = String(val)
-              }
-            } else {
-              resolvedVars[v] = 'N/I'
-            }
-          } else {
-            resolvedVars[v] = 'N/I'
-          }
+          resolvedVars[v] = resolveVariableValue(mapeamento[v])
         }
       }
 
@@ -279,9 +323,9 @@ Deno.serve(async (req: Request) => {
         await supabase.from('disparos_meta').insert({
           acao_id: actualActionId,
           debito_id: debitoId,
-          contribuinte_crc: contribuinte?.CRC || null,
+          contribuinte_crc: resolvedCrc,
           telefone_destino: contato.valor,
-          status: 'Entregue', // Simulating successful processing and dispatch
+          status: 'Entregue',
           mensagem_erro: null,
           payload_enviado,
         })

@@ -161,6 +161,7 @@ export function DisparoManualModal({
             selectedIds: [debitoId],
             tipoAcao: defaultTab,
             destinatario: [contribuinteCrc],
+            contribuinteCrc,
             contatosSelecionados: selectedContatos,
             templateId: selectedTemplate,
           },
