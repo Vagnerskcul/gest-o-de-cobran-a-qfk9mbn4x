@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Table,
   TableBody,
@@ -22,6 +23,9 @@ import {
 } from '@/components/ui/dialog'
 import { ArrowLeft, Plus, MessageSquare, Trash2, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
+import { extractAllVariables } from '@/lib/parse-variables'
+import { VariableMappingEditor } from '@/components/VariableMappingEditor'
+import type { VariableMapping } from '@/lib/template-schema'
 
 export default function SmsTemplates() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -31,6 +35,12 @@ export default function SmsTemplates() {
   const [editingId, setEditingId] = useState<string | null>(null)
 
   const [formTemplate, setFormTemplate] = useState({ nome: '', texto: '' })
+  const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
+
+  const detectedVariables = useMemo(
+    () => extractAllVariables(formTemplate.texto),
+    [formTemplate.texto],
+  )
 
   const loadData = async () => {
     setLoading(true)
@@ -51,12 +61,14 @@ export default function SmsTemplates() {
   const handleNew = () => {
     setEditingId(null)
     setFormTemplate({ nome: '', texto: '' })
+    setMapeamentoVariaveis({})
     setOpenTemplate(true)
   }
 
   const openEdit = (t: any) => {
     setEditingId(t.id)
     setFormTemplate({ nome: t.nome, texto: t.texto })
+    setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpenTemplate(true)
   }
 
@@ -67,12 +79,14 @@ export default function SmsTemplates() {
     }
     setSaving(true)
 
+    const payload = { ...formTemplate, mapeamento_variaveis: mapeamentoVariaveis }
+
     let error
     if (editingId) {
-      const res = await supabase.from('sms_templates').update(formTemplate).eq('id', editingId)
+      const res = await supabase.from('sms_templates').update(payload).eq('id', editingId)
       error = res.error
     } else {
-      const res = await supabase.from('sms_templates').insert(formTemplate)
+      const res = await supabase.from('sms_templates').insert(payload)
       error = res.error
     }
 
@@ -184,7 +198,7 @@ export default function SmsTemplates() {
       </div>
 
       <Dialog open={openTemplate} onOpenChange={setOpenTemplate}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingId ? 'Editar Template de SMS' : 'Novo Template de SMS'}
@@ -205,13 +219,19 @@ export default function SmsTemplates() {
 
             <div className="space-y-2">
               <Label>Texto da Mensagem</Label>
-              <textarea
-                className="flex min-h-[100px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                placeholder="Evite textos muito longos. Você pode usar {{nome}}, {{cadastro}}, {{valor_a_pagar}}..."
+              <Textarea
+                className="min-h-[100px]"
+                placeholder="Evite textos muito longos. Você pode usar {{nome}}, {{cadastro}}, {{valor_total}}..."
                 value={formTemplate.texto}
                 onChange={(e) => setFormTemplate({ ...formTemplate, texto: e.target.value })}
               />
             </div>
+
+            <VariableMappingEditor
+              variables={detectedVariables}
+              mapping={mapeamentoVariaveis}
+              onMappingChange={setMapeamentoVariaveis}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenTemplate(false)}>

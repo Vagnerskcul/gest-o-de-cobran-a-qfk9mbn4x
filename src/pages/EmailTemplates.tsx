@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,9 @@ import {
   Pencil,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { extractAllVariables } from '@/lib/parse-variables'
+import { VariableMappingEditor } from '@/components/VariableMappingEditor'
+import type { VariableMapping } from '@/lib/template-schema'
 
 export default function EmailTemplates() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -48,6 +51,12 @@ export default function EmailTemplates() {
     rodape_assinatura: '',
     tem_anexo: false,
   })
+  const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
+
+  const detectedVariables = useMemo(
+    () => extractAllVariables(formData.assunto, formData.corpo),
+    [formData.assunto, formData.corpo],
+  )
 
   const loadTemplates = async () => {
     setLoading(true)
@@ -77,6 +86,7 @@ export default function EmailTemplates() {
       rodape_assinatura: '',
       tem_anexo: false,
     })
+    setMapeamentoVariaveis({})
     setOpen(true)
   }
 
@@ -90,6 +100,7 @@ export default function EmailTemplates() {
       rodape_assinatura: t.rodape_assinatura || '',
       tem_anexo: t.tem_anexo || false,
     })
+    setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpen(true)
   }
 
@@ -100,15 +111,13 @@ export default function EmailTemplates() {
     }
     setSaving(true)
     try {
+      const payload = { ...formData, mapeamento_variaveis: mapeamentoVariaveis }
       if (editingId) {
-        const { error } = await supabase
-          .from('email_templates')
-          .update(formData)
-          .eq('id', editingId)
+        const { error } = await supabase.from('email_templates').update(payload).eq('id', editingId)
         if (error) throw error
         toast.success('Modelo atualizado com sucesso!')
       } else {
-        const { error } = await supabase.from('email_templates').insert(formData)
+        const { error } = await supabase.from('email_templates').insert(payload)
         if (error) throw error
         toast.success('Modelo salvo com sucesso!')
       }
@@ -268,14 +277,20 @@ export default function EmailTemplates() {
               <Label>Corpo da Mensagem</Label>
               <Textarea
                 className="min-h-[150px]"
-                placeholder="Olá {{nome}}, verificamos que o débito da inscrição {{cadastro}}..."
+                placeholder="Olá {{nome_contribuinte}}, verificamos que o débito da inscrição {{cadastro}} no valor de {{valor_total}}..."
                 value={formData.corpo}
                 onChange={(e) => setFormData({ ...formData, corpo: e.target.value })}
               />
               <p className="text-xs text-muted-foreground">
-                Variáveis suportadas: {`{{nome}}, {{cadastro}}, {{endereco}}, {{valor_a_pagar}}`}
+                Variáveis suportadas: {`{{nome}}, {{cadastro}}, {{endereco}}, {{valor_total}}`}
               </p>
             </div>
+
+            <VariableMappingEditor
+              variables={detectedVariables}
+              mapping={mapeamentoVariaveis}
+              onMappingChange={setMapeamentoVariaveis}
+            />
 
             <div className="space-y-2">
               <Label>Assinatura (Rodapé)</Label>

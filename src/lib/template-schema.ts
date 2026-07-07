@@ -1,0 +1,70 @@
+export interface TableColumn {
+  name: string
+  label: string
+}
+
+export interface TableSchema {
+  name: string
+  label: string
+  columns: TableColumn[]
+}
+
+export const DATABASE_SCHEMA: TableSchema[] = [
+  {
+    name: 'Contribuintes',
+    label: 'Contribuintes',
+    columns: [
+      { name: 'CRC', label: 'CRC' },
+      { name: 'Nome', label: 'Nome' },
+      { name: 'TpPessoa', label: 'Tipo de Pessoa' },
+      { name: 'CgcCpf', label: 'CPF / CNPJ' },
+      { name: 'Email', label: 'E-mail' },
+      { name: 'Telefones', label: 'Telefones' },
+    ],
+  },
+  {
+    name: 'Debitos',
+    label: 'Débitos',
+    columns: [
+      { name: 'IdGuia', label: 'ID da Guia' },
+      { name: 'SetorOrigem', label: 'Setor de Origem' },
+      { name: 'ExercicioLancto', label: 'Exercício' },
+      { name: 'SetorDevedor', label: 'Setor Devedor' },
+      { name: 'VlrOriginal', label: 'Valor Original' },
+      { name: 'VlrJuros', label: 'Valor Juros' },
+      { name: 'VlrMulta', label: 'Valor Multa' },
+      { name: 'VlrCorrecao', label: 'Valor Correção' },
+      { name: 'VlrHonorarios', label: 'Valor Honorários' },
+      { name: 'VlrTotalGuia', label: 'Valor Total' },
+      { name: 'status', label: 'Status' },
+    ],
+  },
+  {
+    name: 'Fisicos',
+    label: 'Imóveis (Físicos)',
+    columns: [
+      { name: 'IdFisico', label: 'ID do Imóvel' },
+      { name: 'Inscricao', label: 'Inscrição' },
+      { name: 'ImovelEndereco', label: 'Endereço' },
+      { name: 'ImovelCep', label: 'CEP' },
+      { name: 'ImovelBairro', label: 'Bairro' },
+      { name: 'ImovelQuadra', label: 'Quadra' },
+      { name: 'ImovelLotes', label: 'Lotes' },
+      { name: 'AreaTerreno', label: 'Área do Terreno' },
+      { name: 'AreaEdificada', label: 'Área Edificada' },
+      { name: 'Matricula', label: 'Matrícula' },
+      { name: 'CodZona', label: 'Código de Zona' },
+    ],
+  },
+  {
+    name: 'Tributos',
+    label: 'Tributos',
+    columns: [
+      { name: 'IdTributo', label: 'ID do Tributo' },
+      { name: 'Abreviacao', label: 'Abreviação' },
+      { name: 'Descricao', label: 'Descrição' },
+    ],
+  },
+]
+
+export type VariableMapping = Record<string, { table: string; column: string } | undefined>

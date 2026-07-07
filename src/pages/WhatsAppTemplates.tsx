@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Table,
   TableBody,
@@ -39,6 +40,9 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { extractAllVariables } from '@/lib/parse-variables'
+import { VariableMappingEditor } from '@/components/VariableMappingEditor'
+import type { VariableMapping } from '@/lib/template-schema'
 
 export default function WhatsAppTemplates() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -55,8 +59,12 @@ export default function WhatsAppTemplates() {
     tipo_id: '',
     texto_completo: '',
   })
+  const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
 
-  const [formTipo, setFormTipo] = useState({ nome: '' })
+  const detectedVariables = useMemo(
+    () => extractAllVariables(formTemplate.texto_completo, formTemplate.variaveis_str),
+    [formTemplate.texto_completo, formTemplate.variaveis_str],
+  )
 
   const loadData = async () => {
     setLoading(true)
@@ -99,6 +107,7 @@ export default function WhatsAppTemplates() {
   const handleNewTemplate = () => {
     setEditingId(null)
     setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '', texto_completo: '' })
+    setMapeamentoVariaveis({})
     setOpenTemplate(true)
   }
 
@@ -110,6 +119,7 @@ export default function WhatsAppTemplates() {
       tipo_id: t.tipo_id || '',
       texto_completo: t.texto_completo || '',
     })
+    setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpenTemplate(true)
   }
 
@@ -129,6 +139,7 @@ export default function WhatsAppTemplates() {
       tipo_id: formTemplate.tipo_id,
       variaveis,
       texto_completo: formTemplate.texto_completo,
+      mapeamento_variaveis: mapeamentoVariaveis,
     }
 
     let error
@@ -172,9 +183,12 @@ export default function WhatsAppTemplates() {
       texto_completo:
         'Olá {{contribuinte}}, identificamos um débito de {{valor_a_pagar}} para o imóvel {{cadastro}} localizado em {{endereco}}.',
     })
+    setMapeamentoVariaveis({})
     setOpenTemplate(true)
     setLoading(false)
   }
+
+  const [formTipo, setFormTipo] = useState({ nome: '' })
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
@@ -292,7 +306,7 @@ export default function WhatsAppTemplates() {
       </div>
 
       <Dialog open={openTemplate} onOpenChange={setOpenTemplate}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingId ? 'Editar Template' : 'Importar Template da Meta'}</DialogTitle>
             <DialogDescription>Gerencie o template aprovado no WhatsApp Manager.</DialogDescription>
@@ -323,8 +337,8 @@ export default function WhatsAppTemplates() {
 
             <div className="space-y-2">
               <Label>Texto Completo (Exemplos nas Variáveis)</Label>
-              <textarea
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              <Textarea
+                className="min-h-[80px]"
                 placeholder="Olá {{contribuinte}}, seu boleto de {{valor_a_pagar}}..."
                 value={formTemplate.texto_completo}
                 onChange={(e) =>
@@ -332,6 +346,12 @@ export default function WhatsAppTemplates() {
                 }
               />
             </div>
+
+            <VariableMappingEditor
+              variables={detectedVariables}
+              mapping={mapeamentoVariaveis}
+              onMappingChange={setMapeamentoVariaveis}
+            />
 
             <div className="space-y-2">
               <Label>Tipo / Finalidade da Mensagem</Label>
