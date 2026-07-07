@@ -11,6 +11,7 @@ import {
   Layers,
   RefreshCw,
   Eye,
+  Send,
 } from 'lucide-react'
 import {
   Select,
@@ -125,7 +126,9 @@ export default function Disparos() {
   const stats = {
     total: disparos.length,
     processando: disparos.filter((d) => d.status === 'Processando').length,
+    enviado: disparos.filter((d) => d.status === 'Enviado').length,
     entregue: disparos.filter((d) => d.status === 'Entregue').length,
+    lido: disparos.filter((d) => d.status === 'Lido').length,
     erro: disparos.filter((d) => d.status === 'Erro').length,
     invalido: disparos.filter((d) => d.status === 'Invalido').length,
     sem_telefone: disparos.filter((d) => d.status === 'Sem_Telefone').length,
@@ -246,7 +249,7 @@ export default function Disparos() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6 shrink-0">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4 mb-6 shrink-0">
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-muted-foreground uppercase font-semibold">
               Total Disparos
@@ -260,10 +263,22 @@ export default function Disparos() {
             <span className="text-lg font-bold text-slate-800">{stats.processando}</span>
           </div>
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-cyan-600 uppercase font-semibold flex items-center gap-1">
+              <Send className="w-3.5 h-3.5" /> Enviados
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.enviado}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-emerald-600 uppercase font-semibold flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5" /> Entregues
             </span>
             <span className="text-lg font-bold text-slate-800">{stats.entregue}</span>
+          </div>
+          <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
+            <span className="text-xs text-violet-600 uppercase font-semibold flex items-center gap-1">
+              <Eye className="w-3.5 h-3.5" /> Lidos
+            </span>
+            <span className="text-lg font-bold text-slate-800">{stats.lido}</span>
           </div>
           <div className="bg-white p-4 rounded-lg border border-border shadow-sm flex flex-col">
             <span className="text-xs text-destructive uppercase font-semibold flex items-center gap-1">
@@ -328,15 +343,19 @@ export default function Disparos() {
                           className={
                             d.status === 'Processando'
                               ? 'bg-blue-50 text-blue-700 border-blue-200 animate-pulse'
-                              : d.status === 'Entregue'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : d.status === 'Erro'
-                                  ? 'bg-red-50 text-red-700 border-red-200'
-                                  : d.status === 'Invalido'
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : d.status === 'Sem_Telefone'
-                                      ? 'bg-slate-100 text-slate-700 border-slate-200'
-                                      : ''
+                              : d.status === 'Enviado'
+                                ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                : d.status === 'Entregue'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : d.status === 'Lido'
+                                    ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                    : d.status === 'Erro'
+                                      ? 'bg-red-50 text-red-700 border-red-200'
+                                      : d.status === 'Invalido'
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : d.status === 'Sem_Telefone'
+                                          ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                          : ''
                           }
                         >
                           {d.status === 'Processando' ? (
@@ -360,6 +379,7 @@ export default function Disparos() {
                           size="sm"
                           onClick={() => setPayloadView(d)}
                           title="Exibir Mensagem"
+                          className="h-8 w-8 p-0"
                         >
                           <Eye className="w-4 h-4 text-primary" />
                         </Button>

@@ -319,16 +319,96 @@ Deno.serve(async (req: Request) => {
           payload_enviado = { text: finalMsg, to: contato.valor }
         }
 
-        // Ensure idempotency for dispatch insert
-        await supabase.from('disparos_meta').insert({
-          acao_id: actualActionId,
-          debito_id: debitoId,
-          contribuinte_crc: resolvedCrc,
-          telefone_destino: contato.valor,
-          status: 'Entregue',
-          mensagem_erro: null,
-          payload_enviado,
-        })
+        if (acaoType === 'WhatsApp') {
+          const apiToken = Deno.env.get('WHATSAPP_API_TOKEN')
+          const phoneNumberId = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
+
+          if (!apiToken || !phoneNumberId) {
+            await supabase.from('disparos_meta').insert({
+              acao_id: actualActionId,
+              debito_id: debitoId,
+              contribuinte_crc: resolvedCrc,
+              telefone_destino: contato.valor,
+              status: 'Erro',
+              mensagem_erro: 'Credenciais WhatsApp não configuradas',
+              payload_enviado,
+            })
+            continue
+          }
+
+          const metaApiPayload = {
+            messaging_product: payload_enviado.messaging_product,
+            recipient_type: payload_enviado.recipient_type,
+            to: payload_enviado.to,
+            type: payload_enviado.type,
+            template: {
+              name: payload_enviado.template.name,
+              language: payload_enviado.template.language,
+              components: payload_enviado.template.components,
+            },
+          }
+
+          try {
+            const metaResponse = await fetch(
+              `https://graph.facebook.com/v20.0/${phoneNumberId}/messages`,
+              {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${apiToken}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(metaApiPayload),
+              },
+            )
+
+            const metaResult = await metaResponse.json()
+
+            if (metaResponse.ok && metaResult.messages?.[0]?.id) {
+              const wamid = metaResult.messages[0].id
+              await supabase.from('disparos_meta').insert({
+                acao_id: actualActionId,
+                debito_id: debitoId,
+                contribuinte_crc: resolvedCrc,
+                telefone_destino: contato.valor,
+                status: 'Enviado',
+                mensagem_erro: null,
+                payload_enviado,
+                meta_message_id: wamid,
+              })
+            } else {
+              const errorMsg = metaResult.error?.message || 'Erro desconhecido na API do WhatsApp'
+              await supabase.from('disparos_meta').insert({
+                acao_id: actualActionId,
+                debito_id: debitoId,
+                contribuinte_crc: resolvedCrc,
+                telefone_destino: contato.valor,
+                status: 'Erro',
+                mensagem_erro: errorMsg,
+                payload_enviado,
+              })
+            }
+          } catch (fetchErr: any) {
+            await supabase.from('disparos_meta').insert({
+              acao_id: actualActionId,
+              debito_id: debitoId,
+              contribuinte_crc: resolvedCrc,
+              telefone_destino: contato.valor,
+              status: 'Erro',
+              mensagem_erro: fetchErr.message || 'Erro de conexão com a API do WhatsApp',
+              payload_enviado,
+            })
+          }
+        } else {
+          await supabase.from('disparos_meta').insert({
+            acao_id: actualActionId,
+            debito_id: debitoId,
+            contribuinte_crc: resolvedCrc,
+            telefone_destino: contato.valor,
+            status: 'Entregue',
+            mensagem_erro: null,
+            payload_enviado,
+          })
+        }
       }
     }
 
