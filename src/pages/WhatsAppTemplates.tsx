@@ -52,6 +52,7 @@ export default function WhatsAppTemplates() {
   const [openTipo, setOpenTipo] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [formTipo, setFormTipo] = useState({ nome: '' })
 
   const [formTemplate, setFormTemplate] = useState({
     nome_meta: '',
@@ -187,8 +188,6 @@ export default function WhatsAppTemplates() {
     setOpenTemplate(true)
     setLoading(false)
   }
-
-  const [formTipo, setFormTipo] = useState({ nome: '' })
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">

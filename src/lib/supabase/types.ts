@@ -437,6 +437,7 @@ export type Database = {
           corpo: string
           created_at: string
           id: string
+          mapeamento_variaveis: Json | null
           nome: string
           rodape_assinatura: string | null
           tem_anexo: boolean | null
@@ -447,6 +448,7 @@ export type Database = {
           corpo: string
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome: string
           rodape_assinatura?: string | null
           tem_anexo?: boolean | null
@@ -457,6 +459,7 @@ export type Database = {
           corpo?: string
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome?: string
           rodape_assinatura?: string | null
           tem_anexo?: boolean | null
@@ -744,18 +747,21 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          mapeamento_variaveis: Json | null
           nome: string
           texto: string
         }
         Insert: {
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome: string
           texto: string
         }
         Update: {
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome?: string
           texto?: string
         }
@@ -804,6 +810,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          mapeamento_variaveis: Json | null
           nome_meta: string
           texto_completo: string | null
           tipo_id: string | null
@@ -812,6 +819,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome_meta: string
           texto_completo?: string | null
           tipo_id?: string | null
@@ -820,6 +828,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          mapeamento_variaveis?: Json | null
           nome_meta?: string
           texto_completo?: string | null
           tipo_id?: string | null

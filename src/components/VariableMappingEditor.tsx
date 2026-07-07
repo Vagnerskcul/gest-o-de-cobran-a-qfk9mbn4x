@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -52,7 +52,7 @@ export function VariableMappingEditor({
     return cleaned
   }, [variables, mapping])
 
-  useMemo(() => {
+  useEffect(() => {
     const current = JSON.stringify(mapping)
     const cleaned = JSON.stringify(cleanMapping)
     if (current !== cleaned) {
