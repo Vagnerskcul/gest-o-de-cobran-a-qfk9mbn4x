@@ -47,27 +47,8 @@ Deno.serve(async (req: Request) => {
       for (const entry of entries) {
         const changes: any[] = entry?.changes || []
         for (const change of changes) {
-          const statuses: any[] = change?.value?.statuses || []
-          for (const statusObj of statuses) {
-            const wamid: string | undefined = statusObj.id
-            const rawStatus: string | undefined = statusObj.status
-            const errors: any[] | undefined = statusObj.errors
-
-            if (!wamid || !rawStatus) continue
-
-            const mappedStatus = STATUS_MAP[rawStatus] || rawStatus
-            const updateData: Record<string, any> = { status: mappedStatus }
-
-            if (rawStatus === 'failed' && errors && errors.length > 0) {
-              updateData.mensagem_erro = errors
-                .map((e) => `${e.title || 'Erro'}: ${e.message || ''}`.trim())
-                .join('; ')
-            } else if (mappedStatus !== 'Erro') {
-              updateData.mensagem_erro = null
-            }
-
-            await supabase.from('disparos_meta').update(updateData).eq('meta_message_id', wamid)
-          }
+          await processStatuses(supabase, change)
+          await processIncomingMessages(supabase, change)
         }
       }
 
@@ -89,3 +70,87 @@ Deno.serve(async (req: Request) => {
     headers: corsHeaders,
   })
 })
+
+async function processStatuses(supabase: any, change: any) {
+  const statuses: any[] = change?.value?.statuses || []
+  for (const statusObj of statuses) {
+    const wamid: string | undefined = statusObj.id
+    const rawStatus: string | undefined = statusObj.status
+    const errors: any[] | undefined = statusObj.errors
+
+    if (!wamid || !rawStatus) continue
+
+    const mappedStatus = STATUS_MAP[rawStatus] || rawStatus
+    const updateData: Record<string, any> = { status: mappedStatus }
+
+    if (rawStatus === 'failed' && errors && errors.length > 0) {
+      updateData.mensagem_erro = errors
+        .map((e) => `${e.title || 'Erro'}: ${e.message || ''}`.trim())
+        .join('; ')
+    } else if (mappedStatus !== 'Erro') {
+      updateData.mensagem_erro = null
+    }
+
+    await supabase.from('disparos_meta').update(updateData).eq('meta_message_id', wamid)
+  }
+}
+
+async function processIncomingMessages(supabase: any, change: any) {
+  const messages: any[] = change?.value?.messages || []
+  for (const message of messages) {
+    const from: string | undefined = message.from
+    const messageType: string = message.type
+    const contextWamid: string | undefined = message.context?.id
+
+    let buttonPayload: string | undefined
+    let buttonText: string | undefined
+
+    if (messageType === 'button' && message.button) {
+      buttonPayload = message.button.payload || message.button.text
+      buttonText = message.button.text
+    } else if (messageType === 'interactive' && message.interactive) {
+      const interactiveType = message.interactive.type
+      if (interactiveType === 'button_reply' && message.interactive.button_reply) {
+        buttonPayload = message.interactive.button_reply.id
+        buttonText = message.interactive.button_reply.title
+      } else if (interactiveType === 'list_reply' && message.interactive.list_reply) {
+        buttonPayload = message.interactive.list_reply.id
+        buttonText = message.interactive.list_reply.title
+      }
+    }
+
+    if (!buttonPayload && !buttonText) continue
+
+    const wamidToLookup = contextWamid || message.context?.message_id
+    if (!wamidToLookup) continue
+
+    const { data: disparo, error: lookupError } = await supabase
+      .from('disparos_meta')
+      .select('debito_id, contribuinte_crc, carteira_id')
+      .eq('meta_message_id', wamidToLookup)
+      .maybeSingle()
+
+    if (lookupError || !disparo || !disparo.debito_id) continue
+
+    const clickedText = buttonText || buttonPayload
+    const isPagar =
+      clickedText?.toLowerCase().includes('pagar') || buttonPayload?.toLowerCase().includes('pagar')
+    const isParcelar =
+      clickedText?.toLowerCase().includes('parcelar') ||
+      buttonPayload?.toLowerCase().includes('parcelar')
+
+    if (!isPagar && !isParcelar) continue
+
+    const descricao = isPagar
+      ? 'Contribuinte clicou em: Pagar Agora!'
+      : 'Contribuinte clicou em: Quero Parcelar!'
+
+    await supabase.from('ocorrencias_debito').insert({
+      debito_id: disparo.debito_id,
+      carteira_id: disparo.carteira_id || null,
+      etapa: 'Interação WhatsApp',
+      descricao,
+      user_id: null,
+    })
+  }
+}

@@ -380,6 +380,7 @@ export type Database = {
           debito_id: number | null
           id: string
           mensagem_erro: string | null
+          meta_message_id: string | null
           payload_enviado: Json | null
           status: string
           telefone_destino: string | null
@@ -391,6 +392,7 @@ export type Database = {
           debito_id?: number | null
           id?: string
           mensagem_erro?: string | null
+          meta_message_id?: string | null
           payload_enviado?: Json | null
           status?: string
           telefone_destino?: string | null
@@ -402,6 +404,7 @@ export type Database = {
           debito_id?: number | null
           id?: string
           mensagem_erro?: string | null
+          meta_message_id?: string | null
           payload_enviado?: Json | null
           status?: string
           telefone_destino?: string | null
