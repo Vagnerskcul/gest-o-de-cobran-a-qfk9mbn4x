@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { useSearchParams, Link } from 'react-router-dom'
+import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Loader2,
   Layers,
   RefreshCw,
+  Eye,
 } from 'lucide-react'
 import {
   Select,
@@ -30,10 +31,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Eye } from 'lucide-react'
 
 export default function Disparos() {
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const carteiraId = searchParams.get('carteiraId')
   const [disparos, setDisparos] = useState<any[]>([])
   const [acoes, setAcoes] = useState<any[]>([])
@@ -100,7 +101,6 @@ export default function Disparos() {
 
   useEffect(() => {
     load()
-    // Poll every 5 seconds to update processing status automatically
     const intervalId = setInterval(() => {
       load(true)
     }, 5000)
@@ -149,7 +149,7 @@ export default function Disparos() {
           de mensagens.
         </p>
         <div className="w-full max-w-xs">
-          <Select onValueChange={(val) => (window.location.href = `/disparos?carteiraId=${val}`)}>
+          <Select onValueChange={(val) => navigate(`/disparos?carteiraId=${val}`)}>
             <SelectTrigger>
               <SelectValue placeholder="Selecionar Carteira..." />
             </SelectTrigger>
@@ -174,7 +174,8 @@ export default function Disparos() {
             to={carteiraId ? `/wallets/${carteiraId}` : '/wallets'}
             className="inline-flex items-center text-sm font-medium text-primary hover:underline mb-2"
           >
-            <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para a Carteira
+            <ArrowLeft className="w-4 h-4 mr-1" />
+            <span>Voltar para a Carteira</span>
           </Link>
           <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
             Acompanhamento de Disparos
@@ -304,7 +305,7 @@ export default function Disparos() {
               <TableBody>
                 {disparos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
                       Nenhum disparo encontrado para esta carteira.
                     </TableCell>
                   </TableRow>
