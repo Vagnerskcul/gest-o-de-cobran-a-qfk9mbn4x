@@ -1,30 +1,35 @@
 import { supabase } from '@/lib/supabase/client'
 
-export interface SyncResult {
+export interface BatchSyncResult {
   success: boolean
   message: string
-  imported: number
-  total?: number
-  contribuintes?: number
-  fisicos?: number
-  tributos?: number
-  guias?: number
+  batch_processed: number
+  total_records: number
+  batch_offset: number
+  has_more: boolean
+  reset_performed: boolean
   error?: string
-  statusCode?: number
-  reset_performed?: boolean
 }
 
-export async function syncLegacyData(options?: { reset?: boolean }): Promise<SyncResult> {
+export async function syncBatch(options: {
+  offset: number
+  size: number
+  reset: boolean
+}): Promise<BatchSyncResult> {
   const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
     method: 'POST',
-    body: { reset: options?.reset ?? false },
+    body: {
+      batch_offset: options.offset,
+      batch_size: options.size,
+      reset: options.reset,
+    },
   })
 
   if (error) {
     throw new Error(error.message || 'Erro ao invocar função de sincronização')
   }
 
-  return data as SyncResult
+  return data as BatchSyncResult
 }
 
 export async function recordImportHistory(

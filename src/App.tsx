@@ -18,6 +18,7 @@ import Reports from './pages/Reports'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
+import { SyncStoreProvider } from '@/stores/use-sync-store'
 import { Login } from '@/components/Login'
 import { ThemeProvider } from '@/components/ThemeProvider'
 
@@ -55,13 +56,15 @@ const AppRoutes = () => {
 const App = () => (
   <ThemeProvider defaultTheme="system" defaultColor="purple">
     <AuthProvider>
-      <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: false }}>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner position="bottom-right" />
-          <AppRoutes />
-        </TooltipProvider>
-      </BrowserRouter>
+      <SyncStoreProvider>
+        <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: false }}>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner position="bottom-right" />
+            <AppRoutes />
+          </TooltipProvider>
+        </BrowserRouter>
+      </SyncStoreProvider>
     </AuthProvider>
   </ThemeProvider>
 )

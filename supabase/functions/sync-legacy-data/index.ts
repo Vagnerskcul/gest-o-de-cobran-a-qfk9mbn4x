@@ -25,8 +25,7 @@ function toStr(val: any): string | null {
 function toDate(val: any): string | null {
   if (val === null || val === undefined || val === '') return null
   const s = String(val).trim()
-  if (s === '') return null
-  return s
+  return s === '' ? null : s
 }
 
 function pick(row: any, ...keys: string[]): any {
@@ -44,6 +43,8 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json().catch(() => ({}))
     const doReset = body?.reset === true
+    const batchOffset = Number(body?.batch_offset ?? 0)
+    const batchSize = Number(body?.batch_size ?? 50)
 
     const bridgeApiKey = Deno.env.get('BRIDGE_API_KEY')
     if (!bridgeApiKey) {
@@ -62,31 +63,20 @@ Deno.serve(async (req: Request) => {
 
     if (doReset) {
       const { error: resetError } = await supabase.rpc('reset_debt_data')
-      if (resetError) {
-        console.error('Reset error:', resetError.message)
-      }
+      if (resetError) console.error('Reset error:', resetError.message)
     }
 
     const response = await fetch(BRIDGE_API_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Auth-Token': bridgeApiKey,
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeApiKey },
     })
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '')
-      let errorMsg = `Erro na API ponte (Status ${response.status})`
-      if (response.status === 401) {
-        errorMsg = '401 Unauthorized: Token de autenticação inválido ou ausente.'
-      } else if (response.status >= 500) {
-        errorMsg = 'Erro no servidor ponte: não foi possível processar a requisição.'
-      }
       return new Response(
         JSON.stringify({
           success: false,
-          error: errorMsg,
+          error: `Erro na API ponte (Status ${response.status})`,
           details: errBody,
         }),
         {
@@ -104,7 +94,26 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({
           success: true,
           message: 'Nenhum registro encontrado para sincronização.',
-          imported: 0,
+          batch_processed: 0,
+          total_records: 0,
+          has_more: false,
+          reset_performed: doReset,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 },
+      )
+    }
+
+    const batch = records.slice(batchOffset, batchOffset + batchSize)
+    const hasMore = batchOffset + batchSize < records.length
+
+    if (batch.length === 0) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Todos os registros já foram processados.',
+          batch_processed: 0,
+          total_records: records.length,
+          has_more: false,
           reset_performed: doReset,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 },
@@ -115,27 +124,28 @@ Deno.serve(async (req: Request) => {
     const fisicosSet = new Set<number>()
     const tributoAbreviacoes = new Set<string>()
 
-    for (const row of records) {
+    for (const row of batch) {
       const idGuia = toNumber(pick(row, 'IDGUIA', 'IdGuia', 'idguia'))
       const idOrigem = toNumber(pick(row, 'IDORIGEM', 'IdOrigem', 'idorigem'))
       const docto = toStr(pick(row, 'DOCTO', 'Docto', 'docto'))
-
       if (idGuia) guiasSet.add(idGuia)
       if (idOrigem) fisicosSet.add(idOrigem)
       if (docto) tributoAbreviacoes.add(docto)
     }
 
     if (guiasSet.size > 0) {
-      const guiasItems = Array.from(guiasSet).map((id) => ({ IdGuia: id }))
-      const { error } = await supabase.from('Guias').upsert(guiasItems, { onConflict: 'IdGuia' })
+      const { error } = await supabase.from('Guias').upsert(
+        Array.from(guiasSet).map((id) => ({ IdGuia: id })),
+        { onConflict: 'IdGuia' },
+      )
       if (error) console.error('Guias upsert error:', error.message)
     }
 
     if (fisicosSet.size > 0) {
-      const fisicosItems = Array.from(fisicosSet).map((id) => ({ IdFisico: id }))
-      const { error } = await supabase
-        .from('Fisicos')
-        .upsert(fisicosItems, { onConflict: 'IdFisico' })
+      const { error } = await supabase.from('Fisicos').upsert(
+        Array.from(fisicosSet).map((id) => ({ IdFisico: id })),
+        { onConflict: 'IdFisico' },
+      )
       if (error) console.error('Fisicos upsert error:', error.message)
     }
 
@@ -143,12 +153,12 @@ Deno.serve(async (req: Request) => {
 
     if (tributoAbreviacoes.size > 0) {
       const abreviacoes = Array.from(tributoAbreviacoes)
-      const { data: existingTributos, error: tribError } = await supabase
+      const { data: existingTributos } = await supabase
         .from('Tributos')
         .select('IdTributo, Abreviacao')
         .in('Abreviacao', abreviacoes)
 
-      if (!tribError && existingTributos) {
+      if (existingTributos) {
         for (const t of existingTributos) {
           if (t.Abreviacao) tributoMap.set(t.Abreviacao, t.IdTributo)
         }
@@ -161,20 +171,19 @@ Deno.serve(async (req: Request) => {
           .select('IdTributo')
           .order('IdTributo', { ascending: false })
           .limit(1)
-
         let nextId = (maxData?.[0]?.IdTributo || 0) + 1
-        const newTributos = missingAbrevs.map((abrev) => ({
-          IdTributo: nextId++,
-          Abreviacao: abrev,
-          Descricao: abrev,
-        }))
-
-        const { data: inserted, error: insertError } = await supabase
+        const { data: inserted } = await supabase
           .from('Tributos')
-          .upsert(newTributos, { onConflict: 'IdTributo' })
+          .upsert(
+            missingAbrevs.map((abrev) => ({
+              IdTributo: nextId++,
+              Abreviacao: abrev,
+              Descricao: abrev,
+            })),
+            { onConflict: 'IdTributo' },
+          )
           .select('IdTributo, Abreviacao')
-
-        if (!insertError && inserted) {
+        if (inserted) {
           for (const t of inserted) {
             if (t.Abreviacao) tributoMap.set(t.Abreviacao, t.IdTributo)
           }
@@ -182,12 +191,17 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const debitosToUpsert = records
+    const debitosToUpsert = batch
       .map((row) => {
         const idParcela = toNumber(pick(row, 'IDPARCELA', 'IdParcela', 'idparcela'))
         const idGuia = toNumber(pick(row, 'IDGUIA', 'IdGuia', 'idguia'))
         const docto = toStr(pick(row, 'DOCTO', 'Docto', 'docto'))
         const setorOrigem = toStr(pick(row, 'SETORORIGEM', 'SetorOrigem', 'setororigem'))
+        const codTributo = docto ? (tributoMap.get(docto) ?? null) : null
+
+        if (docto && !codTributo) {
+          console.warn(`Tributo não encontrado para DOCTO=${docto}, definindo CodTributo como NULL`)
+        }
 
         return {
           IdParcela: idParcela,
@@ -206,31 +220,32 @@ Deno.serve(async (req: Request) => {
           VlrTotalGuia: toNumber(pick(row, 'TOTAL', 'Total', 'total')) ?? 0,
           DtCorrecao: toDate(pick(row, 'DTCORRECAO', 'DtCorrecao', 'dtcorrecao')),
           ExercicioLancto: toNumber(pick(row, 'EXERCICIO', 'Exercicio', 'exercicio')),
-          CodTributo: docto ? (tributoMap.get(docto) ?? null) : null,
+          CodTributo: codTributo,
           status: 'Aberto',
         }
       })
       .filter((d) => d.IdParcela !== null && d.IdGuia !== null)
 
     let importedCount = 0
-    const CHUNK = 500
-
-    for (let i = 0; i < debitosToUpsert.length; i += CHUNK) {
-      const chunk = debitosToUpsert.slice(i, i + CHUNK)
-      const { error } = await supabase.from('Debitos').upsert(chunk, { onConflict: 'IdParcela' })
-      if (error) console.error('Debitos upsert error:', error.message)
-      importedCount += chunk.length
+    if (debitosToUpsert.length > 0) {
+      const { error } = await supabase
+        .from('Debitos')
+        .upsert(debitosToUpsert, { onConflict: 'IdParcela' })
+      if (error) {
+        console.error('Debitos upsert error:', error.message)
+      } else {
+        importedCount = debitosToUpsert.length
+      }
     }
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `${importedCount} registros sincronizados com sucesso.`,
-        imported: importedCount,
-        total: records.length,
-        guias: guiasSet.size,
-        fisicos: fisicosSet.size,
-        tributos: tributoAbreviacoes.size,
+        message: `Lote processado: ${importedCount} registros.`,
+        batch_processed: importedCount,
+        total_records: records.length,
+        batch_offset: batchOffset,
+        has_more: hasMore,
         reset_performed: doReset,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 },

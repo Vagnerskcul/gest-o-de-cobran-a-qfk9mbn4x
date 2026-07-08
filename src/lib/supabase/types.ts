@@ -35,7 +35,7 @@ export type Database = {
             columns: ['debito_id']
             isOneToOne: false
             referencedRelation: 'Debitos'
-            referencedColumns: ['IdGuia']
+            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -108,7 +108,7 @@ export type Database = {
             columns: ['debito_id']
             isOneToOne: false
             referencedRelation: 'Debitos'
-            referencedColumns: ['IdGuia']
+            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -138,7 +138,7 @@ export type Database = {
             columns: ['debito_id']
             isOneToOne: false
             referencedRelation: 'Debitos'
-            referencedColumns: ['IdGuia']
+            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -304,58 +304,80 @@ export type Database = {
         Row: {
           CodTributo: number | null
           created_at: string
+          Desconto: number | null
+          DtCorrecao: string | null
           ExercicioLancto: number | null
           IdDevedor: number | null
           IdGuia: number
           IdOrigem: number | null
+          IdParcela: number
           in_active_wallet: boolean | null
           SetorDevedor: string | null
           SetorOrigem: string | null
           status: string | null
+          Vencto: string | null
           VlrCorrecao: number | null
           VlrHonorarios: number | null
           VlrJuros: number | null
           VlrMulta: number | null
           VlrOriginal: number | null
+          VlrParcela: number | null
           VlrTotalGuia: number | null
         }
         Insert: {
           CodTributo?: number | null
           created_at?: string
+          Desconto?: number | null
+          DtCorrecao?: string | null
           ExercicioLancto?: number | null
           IdDevedor?: number | null
           IdGuia?: number
           IdOrigem?: number | null
+          IdParcela: number
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           status?: string | null
+          Vencto?: string | null
           VlrCorrecao?: number | null
           VlrHonorarios?: number | null
           VlrJuros?: number | null
           VlrMulta?: number | null
           VlrOriginal?: number | null
+          VlrParcela?: number | null
           VlrTotalGuia?: number | null
         }
         Update: {
           CodTributo?: number | null
           created_at?: string
+          Desconto?: number | null
+          DtCorrecao?: string | null
           ExercicioLancto?: number | null
           IdDevedor?: number | null
           IdGuia?: number
           IdOrigem?: number | null
+          IdParcela?: number
           in_active_wallet?: boolean | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           status?: string | null
+          Vencto?: string | null
           VlrCorrecao?: number | null
           VlrHonorarios?: number | null
           VlrJuros?: number | null
           VlrMulta?: number | null
           VlrOriginal?: number | null
+          VlrParcela?: number | null
           VlrTotalGuia?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: 'Debitos_IdGuia_fkey'
+            columns: ['IdGuia']
+            isOneToOne: false
+            referencedRelation: 'Guias'
+            referencedColumns: ['IdGuia']
+          },
           {
             foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
             columns: ['CodTributo']
@@ -429,7 +451,7 @@ export type Database = {
             columns: ['debito_id']
             isOneToOne: false
             referencedRelation: 'Debitos'
-            referencedColumns: ['IdGuia']
+            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -574,6 +596,21 @@ export type Database = {
         }
         Relationships: []
       }
+      Guias: {
+        Row: {
+          created_at: string
+          IdGuia: number
+        }
+        Insert: {
+          created_at?: string
+          IdGuia: number
+        }
+        Update: {
+          created_at?: string
+          IdGuia?: number
+        }
+        Relationships: []
+      }
       historico_importacoes: {
         Row: {
           data_importacao: string
@@ -680,7 +717,7 @@ export type Database = {
             columns: ['debito_id']
             isOneToOne: false
             referencedRelation: 'Debitos'
-            referencedColumns: ['IdGuia']
+            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -909,6 +946,7 @@ export type Database = {
         Args: { p_user_id: string; payload: Json }
         Returns: Json
       }
+      reset_debt_data: { Args: never; Returns: undefined }
     }
     Enums: {
       [_ in never]: never
