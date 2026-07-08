@@ -113,7 +113,8 @@ export default function Ingestion() {
           Integração Legado
         </h1>
         <p className="text-muted-foreground">
-          Dashboard de diagnóstico para conexão e sincronização com o banco de dados MySQL legado.
+          Dashboard de diagnóstico para conexão e sincronização com o banco de dados MySQL legado
+          (tabela DEBITOSMESV — formato baseado em parcelas).
         </p>
       </div>
 
@@ -124,8 +125,8 @@ export default function Ingestion() {
             Status da Conexão
           </CardTitle>
           <CardDescription>
-            Realize um teste de ping e obtenha os dados da tabela <code>FISICO3</code> para validar
-            a ponte de dados.
+            Realize um teste de ping e obtenha os dados da tabela <code>DEBITOSMESV</code> para
+            validar a ponte de dados.{' '}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -143,7 +144,7 @@ export default function Ingestion() {
               <ArrowRight className="w-4 h-4 text-slate-300" />
               <div className="flex flex-col">
                 <span className="text-sm font-medium text-slate-500">Tabela</span>
-                <span className="font-semibold text-slate-900">FISICO3</span>
+                <span className="font-semibold text-slate-900">DEBITOSMESV</span>
               </div>
             </div>
 
@@ -180,8 +181,8 @@ export default function Ingestion() {
               <AlertTitle className="text-emerald-800">Conexão bem sucedida</AlertTitle>
               <AlertDescription className="text-emerald-700">
                 {result.length > 0
-                  ? `O banco de dados respondeu com sucesso. Foram encontrados ${result.length} registros na tabela FISICO3.`
-                  : 'Conexão ok, mas nenhum dado foi retornado da tabela FISICO3.'}
+                  ? `O banco de dados respondeu com sucesso. Foram encontrados ${result.length} registros na tabela DEBITOSMESV.`
+                  : 'Conexão ok, mas nenhum dado foi retornado da tabela DEBITOSMESV.'}
               </AlertDescription>
             </Alert>
           )}
@@ -193,7 +194,7 @@ export default function Ingestion() {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle>Preview de Dados — Tabela FISICO3</CardTitle>
+            <CardTitle>Preview de Dados — Tabela DEBITOSMESV</CardTitle>
             <CardDescription>
               {result.length > 0
                 ? `${result.length} registros retornados. ${columns.length} colunas detectadas dinamicamente.`
@@ -205,7 +206,7 @@ export default function Ingestion() {
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <Inbox className="w-12 h-12 text-muted-foreground/50" />
                 <p className="text-muted-foreground text-sm">
-                  Conexão ok, mas nenhum dado foi retornado da tabela FISICO3.
+                  Conexão ok, mas nenhum dado foi retornado da tabela DEBITOSMESV.
                 </p>
               </div>
             ) : (

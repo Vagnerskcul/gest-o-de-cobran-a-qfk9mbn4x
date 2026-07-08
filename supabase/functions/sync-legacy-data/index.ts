@@ -22,12 +22,29 @@ function toStr(val: any): string | null {
   return s === '' ? null : s
 }
 
+function toDate(val: any): string | null {
+  if (val === null || val === undefined || val === '') return null
+  const s = String(val).trim()
+  if (s === '') return null
+  return s
+}
+
+function pick(row: any, ...keys: string[]): any {
+  for (const k of keys) {
+    if (row[k] !== undefined && row[k] !== null && row[k] !== '') return row[k]
+  }
+  return null
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
+    const body = await req.json().catch(() => ({}))
+    const doReset = body?.reset === true
+
     const bridgeApiKey = Deno.env.get('BRIDGE_API_KEY')
     if (!bridgeApiKey) {
       return new Response(
@@ -37,6 +54,17 @@ Deno.serve(async (req: Request) => {
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 },
       )
+    }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    const supabase = createClient(supabaseUrl, supabaseKey)
+
+    if (doReset) {
+      const { error: resetError } = await supabase.rpc('reset_debt_data')
+      if (resetError) {
+        console.error('Reset error:', resetError.message)
+      }
     }
 
     const response = await fetch(BRIDGE_API_URL, {
@@ -49,21 +77,22 @@ Deno.serve(async (req: Request) => {
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '')
-      let errorMsg = 'Erro na API ponte'
-      let statusCode = response.status
+      let errorMsg = `Erro na API ponte (Status ${response.status})`
       if (response.status === 401) {
         errorMsg = '401 Unauthorized: Token de autenticação inválido ou ausente.'
       } else if (response.status >= 500) {
-        errorMsg = '500 Internal Server Error: O servidor ponte não conseguiu conectar ao MySQL.'
+        errorMsg = 'Erro no servidor ponte: não foi possível processar a requisição.'
       }
       return new Response(
         JSON.stringify({
           success: false,
           error: errorMsg,
-          statusCode,
           details: errBody,
         }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: statusCode },
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: response.status,
+        },
       )
     }
 
@@ -76,111 +105,119 @@ Deno.serve(async (req: Request) => {
           success: true,
           message: 'Nenhum registro encontrado para sincronização.',
           imported: 0,
+          reset_performed: doReset,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 },
       )
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const supabase = createClient(supabaseUrl, supabaseKey)
-
-    const contribuintesMap = new Map<number, any>()
-    const tributosMap = new Map<number, any>()
-    const fisicosMap = new Map<number, any>()
-    const debitosToUpsert: any[] = []
+    const guiasSet = new Set<number>()
+    const fisicosSet = new Set<number>()
+    const tributoAbreviacoes = new Set<string>()
 
     for (const row of records) {
-      const crc = toNumber(row.CRC ?? row.crc ?? row.IdDevedor)
-      if (crc && !contribuintesMap.has(crc)) {
-        contribuintesMap.set(crc, {
-          CRC: crc,
-          Nome: toStr(row.Nome ?? row.nome),
-          TpPessoa: toStr(row.TpPessoa ?? row.tp_pessoa),
-          CgcCpf: toStr(row.CgcCpf ?? row.cgc_cpf ?? row.CpfCnpj ?? row.CPF),
-          Email: toStr(row.Email ?? row.email),
-          Telefones: toStr(row.Telefones ?? row.telefones),
-        })
+      const idGuia = toNumber(pick(row, 'IDGUIA', 'IdGuia', 'idguia'))
+      const idOrigem = toNumber(pick(row, 'IDORIGEM', 'IdOrigem', 'idorigem'))
+      const docto = toStr(pick(row, 'DOCTO', 'Docto', 'docto'))
+
+      if (idGuia) guiasSet.add(idGuia)
+      if (idOrigem) fisicosSet.add(idOrigem)
+      if (docto) tributoAbreviacoes.add(docto)
+    }
+
+    if (guiasSet.size > 0) {
+      const guiasItems = Array.from(guiasSet).map((id) => ({ IdGuia: id }))
+      const { error } = await supabase.from('Guias').upsert(guiasItems, { onConflict: 'IdGuia' })
+      if (error) console.error('Guias upsert error:', error.message)
+    }
+
+    if (fisicosSet.size > 0) {
+      const fisicosItems = Array.from(fisicosSet).map((id) => ({ IdFisico: id }))
+      const { error } = await supabase
+        .from('Fisicos')
+        .upsert(fisicosItems, { onConflict: 'IdFisico' })
+      if (error) console.error('Fisicos upsert error:', error.message)
+    }
+
+    const tributoMap = new Map<string, number>()
+
+    if (tributoAbreviacoes.size > 0) {
+      const abreviacoes = Array.from(tributoAbreviacoes)
+      const { data: existingTributos, error: tribError } = await supabase
+        .from('Tributos')
+        .select('IdTributo, Abreviacao')
+        .in('Abreviacao', abreviacoes)
+
+      if (!tribError && existingTributos) {
+        for (const t of existingTributos) {
+          if (t.Abreviacao) tributoMap.set(t.Abreviacao, t.IdTributo)
+        }
       }
 
-      const codTributo = toNumber(row.CodTributo ?? row.cod_tributo ?? row.IdTributo)
-      if (codTributo && !tributosMap.has(codTributo)) {
-        tributosMap.set(codTributo, {
-          IdTributo: codTributo,
-          Abreviacao: toStr(row.Abreviacao ?? row.abreviacao),
-          Descricao: toStr(row.DescricaoTributo ?? row.descricao_tributo ?? row.Descricao),
-        })
-      }
+      const missingAbrevs = abreviacoes.filter((a) => !tributoMap.has(a))
+      if (missingAbrevs.length > 0) {
+        const { data: maxData } = await supabase
+          .from('Tributos')
+          .select('IdTributo')
+          .order('IdTributo', { ascending: false })
+          .limit(1)
 
-      const idOrigem = toNumber(row.IdOrigem ?? row.id_origem ?? row.IdFisico)
-      if (idOrigem && !fisicosMap.has(idOrigem)) {
-        fisicosMap.set(idOrigem, {
-          IdFisico: idOrigem,
-          Inscricao: toStr(row.Inscricao ?? row.inscricao),
-          ImovelEndereco: toStr(row.ImovelEndereco ?? row.imovel_endereco ?? row.Endereco),
-          ImovelCep: toStr(row.ImovelCep ?? row.imovel_cep ?? row.Cep),
-          ImovelBairro: toStr(row.ImovelBairro ?? row.imovel_bairro ?? row.Bairro),
-          ImovelQuadra: toStr(row.ImovelQuadra ?? row.imovel_quadra),
-          ImovelLotes: toStr(row.ImovelLotes ?? row.imovel_lotes),
-          SituacaoFisico: toStr(row.SituacaoFisico ?? row.situacao_fisico),
-          Matricula: toStr(row.Matricula ?? row.matricula),
-          CodZona: toStr(row.CodZona ?? row.cod_zona),
-        })
-      }
+        let nextId = (maxData?.[0]?.IdTributo || 0) + 1
+        const newTributos = missingAbrevs.map((abrev) => ({
+          IdTributo: nextId++,
+          Abreviacao: abrev,
+          Descricao: abrev,
+        }))
 
-      const idGuia = toNumber(row.IdGuia ?? row.id_guia)
-      if (idGuia) {
-        debitosToUpsert.push({
-          IdGuia: idGuia,
-          SetorOrigem: toStr(row.SetorOrigem ?? row.setor_origem),
-          IdOrigem: idOrigem,
-          CodTributo: codTributo,
-          ExercicioLancto: toNumber(row.ExercicioLancto ?? row.Exercicio ?? row.exercicio),
-          SetorDevedor: toStr(row.SetorDevedor ?? row.setor_devedor),
-          IdDevedor: toNumber(row.IdDevedor),
-          VlrJuros: toNumber(row.VlrJuros ?? row.vlr_juros) ?? 0,
-          VlrMulta: toNumber(row.VlrMulta ?? row.vlr_multa) ?? 0,
-          VlrTotalGuia: toNumber(row.VlrTotalGuia ?? row.vlr_total_guia) ?? 0,
-          VlrOriginal: toNumber(row.VlrOriginal ?? row.vlr_original) ?? 0,
-          VlrCorrecao: toNumber(row.VlrCorrecao ?? row.vlr_correcao) ?? 0,
-          VlrHonorarios: toNumber(row.VlrHonorarios ?? row.vlr_honorarios) ?? 0,
-          status: 'Aberto',
-        })
+        const { data: inserted, error: insertError } = await supabase
+          .from('Tributos')
+          .upsert(newTributos, { onConflict: 'IdTributo' })
+          .select('IdTributo, Abreviacao')
+
+        if (!insertError && inserted) {
+          for (const t of inserted) {
+            if (t.Abreviacao) tributoMap.set(t.Abreviacao, t.IdTributo)
+          }
+        }
       }
     }
+
+    const debitosToUpsert = records
+      .map((row) => {
+        const idParcela = toNumber(pick(row, 'IDPARCELA', 'IdParcela', 'idparcela'))
+        const idGuia = toNumber(pick(row, 'IDGUIA', 'IdGuia', 'idguia'))
+        const docto = toStr(pick(row, 'DOCTO', 'Docto', 'docto'))
+        const setorOrigem = toStr(pick(row, 'SETORORIGEM', 'SetorOrigem', 'setororigem'))
+
+        return {
+          IdParcela: idParcela,
+          IdGuia: idGuia,
+          SetorOrigem: setorOrigem,
+          SetorDevedor: setorOrigem,
+          IdOrigem: toNumber(pick(row, 'IDORIGEM', 'IdOrigem', 'idorigem')),
+          Vencto: toDate(pick(row, 'VENCTO', 'Vencto', 'vencto')),
+          VlrParcela: toNumber(pick(row, 'VLRPARCELA', 'VlrParcela', 'vlrparcela')) ?? 0,
+          VlrOriginal: toNumber(pick(row, 'ORIGINAL', 'Original', 'original')) ?? 0,
+          VlrCorrecao: toNumber(pick(row, 'CORRECAO', 'Correcao', 'correcao')) ?? 0,
+          VlrJuros: toNumber(pick(row, 'JUROS', 'Juros', 'juros')) ?? 0,
+          VlrMulta: toNumber(pick(row, 'MULTA', 'Multa', 'multa')) ?? 0,
+          VlrHonorarios: toNumber(pick(row, 'HONORARIOS', 'Honorarios', 'honorarios')) ?? 0,
+          Desconto: toNumber(pick(row, 'DESCONTO', 'Desconto', 'desconto')) ?? 0,
+          VlrTotalGuia: toNumber(pick(row, 'TOTAL', 'Total', 'total')) ?? 0,
+          DtCorrecao: toDate(pick(row, 'DTCORRECAO', 'DtCorrecao', 'dtcorrecao')),
+          ExercicioLancto: toNumber(pick(row, 'EXERCICIO', 'Exercicio', 'exercicio')),
+          CodTributo: docto ? (tributoMap.get(docto) ?? null) : null,
+          status: 'Aberto',
+        }
+      })
+      .filter((d) => d.IdParcela !== null && d.IdGuia !== null)
 
     let importedCount = 0
     const CHUNK = 500
 
-    if (contribuintesMap.size > 0) {
-      const items = Array.from(contribuintesMap.values())
-      for (let i = 0; i < items.length; i += CHUNK) {
-        const { error } = await supabase
-          .from('Contribuintes')
-          .upsert(items.slice(i, i + CHUNK), { onConflict: 'CRC' })
-        if (error) console.error('Contribuintes upsert error:', error.message)
-      }
-    }
-
-    if (tributosMap.size > 0) {
-      const items = Array.from(tributosMap.values())
-      const { error } = await supabase.from('Tributos').upsert(items, { onConflict: 'IdTributo' })
-      if (error) console.error('Tributos upsert error:', error.message)
-    }
-
-    if (fisicosMap.size > 0) {
-      const items = Array.from(fisicosMap.values())
-      for (let i = 0; i < items.length; i += CHUNK) {
-        const { error } = await supabase
-          .from('Fisicos')
-          .upsert(items.slice(i, i + CHUNK), { onConflict: 'IdFisico' })
-        if (error) console.error('Fisicos upsert error:', error.message)
-      }
-    }
-
     for (let i = 0; i < debitosToUpsert.length; i += CHUNK) {
       const chunk = debitosToUpsert.slice(i, i + CHUNK)
-      const { error } = await supabase.from('Debitos').upsert(chunk, { onConflict: 'IdGuia' })
+      const { error } = await supabase.from('Debitos').upsert(chunk, { onConflict: 'IdParcela' })
       if (error) console.error('Debitos upsert error:', error.message)
       importedCount += chunk.length
     }
@@ -191,9 +228,10 @@ Deno.serve(async (req: Request) => {
         message: `${importedCount} registros sincronizados com sucesso.`,
         imported: importedCount,
         total: records.length,
-        contribuintes: contribuintesMap.size,
-        fisicos: fisicosMap.size,
-        tributos: tributosMap.size,
+        guias: guiasSet.size,
+        fisicos: fisicosSet.size,
+        tributos: tributoAbreviacoes.size,
+        reset_performed: doReset,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 },
     )

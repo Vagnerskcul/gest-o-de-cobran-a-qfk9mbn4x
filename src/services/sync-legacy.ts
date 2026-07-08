@@ -8,13 +8,16 @@ export interface SyncResult {
   contribuintes?: number
   fisicos?: number
   tributos?: number
+  guias?: number
   error?: string
   statusCode?: number
+  reset_performed?: boolean
 }
 
-export async function syncLegacyData(): Promise<SyncResult> {
+export async function syncLegacyData(options?: { reset?: boolean }): Promise<SyncResult> {
   const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
     method: 'POST',
+    body: { reset: options?.reset ?? false },
   })
 
   if (error) {
