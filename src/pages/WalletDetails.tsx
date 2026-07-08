@@ -56,6 +56,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { DisparoLoteModal } from '@/components/DisparoLoteModal'
+import { WalletDisparosTabs } from '@/components/WalletDisparosTabs'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { TimelineModal } from '@/components/TimelineModal'
 import { Eye, GitCommitHorizontal } from 'lucide-react'
@@ -833,6 +834,13 @@ export default function WalletDetails() {
               </Button>
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 shrink-0">
+          <h3 className="text-sm font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
+            Comunicação & Disparos
+          </h3>
+          <WalletDisparosTabs carteiraId={id!} />
         </div>
       </div>
 
