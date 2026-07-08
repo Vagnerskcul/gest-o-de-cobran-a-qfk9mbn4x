@@ -10,15 +10,15 @@ ALTER TABLE IF EXISTS public.ocorrencias_debito DROP CONSTRAINT IF EXISTS ocorre
 ALTER TABLE IF EXISTS public.disparos_meta DROP CONSTRAINT IF EXISTS disparos_meta_debito_id_fkey;
 
 -- 3. TRUNCATE all data tables for clean migration
-TRUNCATE TABLE IF EXISTS public.disparos_meta CASCADE;
-TRUNCATE TABLE IF EXISTS public.acao_debitos CASCADE;
-TRUNCATE TABLE IF EXISTS public.acoes_carteira CASCADE;
-TRUNCATE TABLE IF EXISTS public.baixas_debitos CASCADE;
-TRUNCATE TABLE IF EXISTS public.ocorrencias_debito CASCADE;
-TRUNCATE TABLE IF EXISTS public.processos_enriquecimento CASCADE;
-TRUNCATE TABLE IF EXISTS public.carteira_debitos CASCADE;
-TRUNCATE TABLE IF EXISTS public.carteiras CASCADE;
-TRUNCATE TABLE IF EXISTS public."Debitos" CASCADE;
+TRUNCATE TABLE public.disparos_meta CASCADE;
+TRUNCATE TABLE public.acao_debitos CASCADE;
+TRUNCATE TABLE public.acoes_carteira CASCADE;
+TRUNCATE TABLE public.baixas_debitos CASCADE;
+TRUNCATE TABLE public.ocorrencias_debito CASCADE;
+TRUNCATE TABLE public.processos_enriquecimento CASCADE;
+TRUNCATE TABLE public.carteira_debitos CASCADE;
+TRUNCATE TABLE public.carteiras CASCADE;
+TRUNCATE TABLE public."Debitos" CASCADE;
 
 -- 4. Create Guias table
 CREATE TABLE IF NOT EXISTS public."Guias" (
@@ -186,16 +186,16 @@ FOR EACH ROW EXECUTE FUNCTION public.update_debitos_on_carteira_status_change();
 CREATE OR REPLACE FUNCTION public.reset_debt_data()
 RETURNS void AS $$
 BEGIN
-  TRUNCATE TABLE IF EXISTS public.disparos_meta CASCADE;
-  TRUNCATE TABLE IF EXISTS public.acao_debitos CASCADE;
-  TRUNCATE TABLE IF EXISTS public.acoes_carteira CASCADE;
-  TRUNCATE TABLE IF EXISTS public.baixas_debitos CASCADE;
-  TRUNCATE TABLE IF EXISTS public.ocorrencias_debito CASCADE;
-  TRUNCATE TABLE IF EXISTS public.processos_enriquecimento CASCADE;
-  TRUNCATE TABLE IF EXISTS public.carteira_debitos CASCADE;
-  TRUNCATE TABLE IF EXISTS public.carteiras CASCADE;
-  TRUNCATE TABLE IF EXISTS public."Debitos" CASCADE;
-  TRUNCATE TABLE IF EXISTS public."Guias" CASCADE;
+  TRUNCATE TABLE public.disparos_meta CASCADE;
+  TRUNCATE TABLE public.acao_debitos CASCADE;
+  TRUNCATE TABLE public.acoes_carteira CASCADE;
+  TRUNCATE TABLE public.baixas_debitos CASCADE;
+  TRUNCATE TABLE public.ocorrencias_debito CASCADE;
+  TRUNCATE TABLE public.processos_enriquecimento CASCADE;
+  TRUNCATE TABLE public.carteira_debitos CASCADE;
+  TRUNCATE TABLE public.carteiras CASCADE;
+  TRUNCATE TABLE public."Debitos" CASCADE;
+  TRUNCATE TABLE public."Guias" CASCADE;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
