@@ -1,49 +1,61 @@
 import { supabase } from '@/lib/supabase/client'
 
-export interface BatchSyncResult {
-  success: boolean
-  message: string
-  batch_processed: number
+export interface SyncProgress {
+  id: string
+  status: string
   total_records: number
-  batch_offset: number
-  has_more: boolean
-  reset_performed: boolean
+  processed_records: number
+  last_offset: number
+  batch_size: number
+  error_message: string | null
+  started_at: string
+  completed_at: string | null
+  updated_at: string
+}
+
+export interface TriggerSyncResponse {
+  success: boolean
+  syncId?: string
+  message?: string
+  status?: string
+  total_records?: number
+  processed_records?: number
   error?: string
 }
 
-export async function syncBatch(options: {
-  offset: number
-  size: number
-  reset: boolean
-}): Promise<BatchSyncResult> {
+export async function triggerSync(): Promise<TriggerSyncResponse> {
   const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
     method: 'POST',
-    body: {
-      tabela: 'DEBITOSMESV',
-      offset: options.offset,
-      limit: options.size,
-      reset: options.reset,
-    },
+    body: { action: 'start' },
   })
 
   if (error) {
-    throw new Error(error.message || 'Erro ao invocar função de sincronização')
+    throw new Error(error.message || 'Erro ao iniciar sincronização')
   }
 
-  return data as BatchSyncResult
+  return data as TriggerSyncResponse
 }
 
-export async function recordImportHistory(
-  userId: string | undefined,
-  recordCount: number,
-  status: string,
-): Promise<void> {
-  if (!userId) return
-  await supabase.from('historico_importacoes').insert({
-    nome_arquivo: 'Sincronização Legado - DEBITOSMESV',
-    tipo_operacao: 'Sincronização',
-    quantidade_registros: recordCount,
-    status_processamento: status,
-    user_id: userId,
-  })
+export async function getSyncProgress(syncId: string): Promise<SyncProgress | null> {
+  const { data, error } = await (supabase as any)
+    .from('sync_progress')
+    .select('*')
+    .eq('id', syncId)
+    .maybeSingle()
+
+  if (error || !data) return null
+  return data as SyncProgress
+}
+
+export async function getActiveSync(): Promise<SyncProgress | null> {
+  const { data, error } = await (supabase as any)
+    .from('sync_progress')
+    .select('*')
+    .eq('status', 'processing')
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error || !data) return null
+  return data as SyncProgress
 }

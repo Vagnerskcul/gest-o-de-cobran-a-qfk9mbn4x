@@ -6,9 +6,9 @@ import {
   Database,
   History,
   ShieldAlert,
-  RotateCcw,
   Zap,
   Loader2,
+  Activity,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -24,14 +24,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { supabase } from '@/lib/supabase/client'
 import { useSyncStore } from '@/stores/use-sync-store'
 
@@ -45,20 +37,9 @@ interface ImportRecord {
 }
 
 export function LegacySyncSection() {
-  const {
-    isSyncing,
-    status,
-    currentBatch,
-    totalBatches,
-    processedCount,
-    totalCount,
-    error,
-    resetPerformed,
-    statusMessage,
-    startSync,
-  } = useSyncStore()
+  const { isSyncing, status, processedCount, totalCount, error, statusMessage, triggerSync } =
+    useSyncStore()
 
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [history, setHistory] = useState<ImportRecord[]>([])
   const [loadingHistory, setLoadingHistory] = useState(true)
 
@@ -78,7 +59,7 @@ export function LegacySyncSection() {
   }, [fetchHistory])
 
   useEffect(() => {
-    if (status === 'completed' || status === 'error') fetchHistory()
+    if (status === 'completed' || status === 'failed') fetchHistory()
   }, [status, fetchHistory])
 
   const progressPct = totalCount > 0 ? Math.round((processedCount / totalCount) * 100) : 0
@@ -92,53 +73,39 @@ export function LegacySyncSection() {
             Sincronização de Dados
           </CardTitle>
           <CardDescription>
-            Sincronize os débitos do sistema legado (tabela DEBITOSMESV) em lotes de 50 registros,
-            com processamento em segundo plano.
+            Sincronize os débitos do sistema legado (tabela DEBITOSMESV) com processamento em
+            segundo plano no servidor.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between bg-slate-50 border rounded-lg p-4 gap-4">
             <div className="flex items-center gap-3">
-              <RefreshCw
-                className={`w-5 h-5 text-muted-foreground ${isSyncing ? 'animate-spin' : ''}`}
+              <Activity
+                className={`w-5 h-5 text-muted-foreground ${isSyncing ? 'animate-pulse' : ''}`}
               />
               <div>
                 <p className="text-sm font-medium">
                   Endpoint: <code className="text-xs">api.v3rconsultoria.com.br/obter-debitos</code>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Tabela origem: DEBITOSMESV • Lotes de 50 registros • Processamento em segundo
-                  plano
+                  Tabela origem: DEBITOSMESV • Upsert (ON CONFLICT DO UPDATE) • Processamento no
+                  servidor
                 </p>
               </div>
             </div>
-            <div className="flex gap-2 w-full md:w-auto">
-              <Button
-                onClick={() => startSync(false)}
-                disabled={isSyncing}
-                variant="outline"
-                className="flex-1 md:flex-none"
-              >
-                {isSyncing ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                )}
-                Sincronizar
-              </Button>
-              <Button
-                onClick={() => setResetConfirmOpen(true)}
-                disabled={isSyncing}
-                className="flex-1 md:flex-none bg-amber-600 hover:bg-amber-700"
-              >
-                {isSyncing ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <RotateCcw className="w-4 h-4 mr-2" />
-                )}
-                Resetar e Sincronizar
-              </Button>
-            </div>
+            <Button
+              onClick={triggerSync}
+              disabled={isSyncing}
+              size="lg"
+              className="w-full md:w-auto"
+            >
+              {isSyncing ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4 mr-2" />
+              )}
+              {isSyncing ? 'Sincronizando...' : 'Sincronizar Dados'}
+            </Button>
           </div>
 
           {isSyncing && (
@@ -149,11 +116,19 @@ export function LegacySyncSection() {
               </div>
               <Progress value={progressPct} className="h-2" />
               <p className="text-sm text-muted-foreground">
-                Processando lote {currentBatch} de {totalBatches || '...'} • Registros inseridos:{' '}
-                {processedCount} de {totalCount || '...'}
+                Registros processados: {processedCount} de {totalCount || '...'}
               </p>
             </div>
           )}
+
+          <Alert className="bg-blue-50 text-blue-900 border-blue-200">
+            <Zap className="h-4 w-4 text-blue-600" />
+            <AlertTitle className="text-blue-800">Processamento em Segundo Plano</AlertTitle>
+            <AlertDescription className="text-blue-700">
+              A sincronização é executada no servidor via Edge Function. Você pode fechar o
+              navegador ou navegar pelo sistema que a sincronização continuará em execução.
+            </AlertDescription>
+          </Alert>
 
           <Alert className="bg-amber-50 text-amber-900 border-amber-200">
             <ShieldAlert className="h-4 w-4 text-amber-600" />
@@ -161,16 +136,6 @@ export function LegacySyncSection() {
             <AlertDescription className="text-amber-700">
               Certifique-se de que o IP do servidor está na lista de permissões do firewall MySQL do
               parceiro.
-            </AlertDescription>
-          </Alert>
-
-          <Alert className="bg-blue-50 text-blue-900 border-blue-200">
-            <Zap className="h-4 w-4 text-blue-600" />
-            <AlertTitle className="text-blue-800">Processamento em Lotes</AlertTitle>
-            <AlertDescription className="text-blue-700">
-              A sincronização processa os dados em lotes de 50 registros para evitar timeouts e
-              otimizar o desempenho. Você pode navegar pelo sistema enquanto a sincronização ocorre
-              em segundo plano.
             </AlertDescription>
           </Alert>
 
@@ -185,16 +150,9 @@ export function LegacySyncSection() {
           {status === 'completed' && !error && (
             <Alert className="bg-emerald-50 text-emerald-900 border-emerald-200">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <AlertTitle className="text-emerald-800">
-                {resetPerformed ? 'Reset e Sincronização Concluídos' : 'Sincronização Concluída'}
-              </AlertTitle>
+              <AlertTitle className="text-emerald-800">Sincronização Concluída</AlertTitle>
               <AlertDescription className="text-emerald-700">
-                <p>Sync completed successfully: {processedCount} registros processados.</p>
-                {resetPerformed && (
-                  <p className="text-xs font-medium mt-1">
-                    Os dados anteriores foram limpos antes da sincronização.
-                  </p>
-                )}
+                {processedCount} registros processados com sucesso.
               </AlertDescription>
             </Alert>
           )}
@@ -262,34 +220,6 @@ export function LegacySyncSection() {
           </ScrollArea>
         </CardContent>
       </Card>
-
-      <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirmar Reset e Sincronização</DialogTitle>
-            <DialogDescription>
-              Esta operação irá apagar TODOS os dados existentes de débitos, carteiras, baixas,
-              ocorrências e ações, e então sincronizar os dados atualizados da tabela DEBITOSMESV em
-              lotes de 50 registros. Esta ação não pode ser desfeita.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setResetConfirmOpen(false)}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={() => {
-                setResetConfirmOpen(false)
-                startSync(true)
-              }}
-              className="bg-amber-600 hover:bg-amber-700"
-            >
-              <RotateCcw className="w-4 h-4 mr-2" />
-              Confirmar Reset e Sincronizar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

@@ -6,12 +6,45 @@ export interface TableConfig {
   fieldMap: Record<string, string>
 }
 
+const NUMERIC_FIELDS: Record<string, Set<string>> = {
+  Guias: new Set(['IdGuia']),
+  Contribuintes: new Set(['CRC']),
+  Fisicos: new Set(['IdFisico', 'AreaTerreno', 'AreaEdificada']),
+  Debitos: new Set([
+    'IdParcela',
+    'IdGuia',
+    'IdOrigem',
+    'CodTributo',
+    'ExercicioLancto',
+    'IdDevedor',
+    'VlrJuros',
+    'VlrMulta',
+    'VlrTotalGuia',
+    'VlrOriginal',
+    'VlrCorrecao',
+    'VlrHonorarios',
+    'VlrParcela',
+    'Desconto',
+  ]),
+}
+
+const DATE_FIELDS: Record<string, Set<string>> = {
+  Debitos: new Set(['Vencto', 'DtCorrecao']),
+}
+
+function convertDate(value: any): string | null {
+  if (!value) return null
+  const str = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.split('T')[0]
+  const brMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`
+  const d = new Date(str)
+  if (!isNaN(d.getTime())) return d.toISOString().split('T')[0]
+  return str
+}
+
 export const TABLE_CONFIG: Record<string, TableConfig> = {
-  GUIAS: {
-    target: 'Guias',
-    conflictColumn: 'IdGuia',
-    fieldMap: { IDGUIA: 'IdGuia' },
-  },
+  GUIAS: { target: 'Guias', conflictColumn: 'IdGuia', fieldMap: { IDGUIA: 'IdGuia' } },
   CONTRIBUINTES: {
     target: 'Contribuintes',
     conflictColumn: 'CRC',
@@ -95,8 +128,12 @@ export const TABLE_CONFIG: Record<string, TableConfig> = {
 export function mapRecord(
   record: Record<string, any>,
   fieldMap: Record<string, string>,
+  targetTable: string,
 ): Record<string, any> {
+  const numericFields = NUMERIC_FIELDS[targetTable] || new Set()
+  const dateFields = DATE_FIELDS[targetTable] || new Set()
   const mapped: Record<string, any> = {}
+
   for (const [legacyKey, targetKey] of Object.entries(fieldMap)) {
     const value =
       record[legacyKey] ??
@@ -104,7 +141,15 @@ export function mapRecord(
       record[legacyKey.toUpperCase()] ??
       record[legacyKey.replace(/_/g, '')]
     if (value !== undefined && value !== null) {
-      mapped[targetKey] = value
+      if (numericFields.has(targetKey)) {
+        const num = Number(value)
+        if (!isNaN(num)) mapped[targetKey] = num
+      } else if (dateFields.has(targetKey)) {
+        const date = convertDate(value)
+        if (date) mapped[targetKey] = date
+      } else {
+        mapped[targetKey] = value
+      }
     }
   }
   return mapped
@@ -132,7 +177,7 @@ export async function enrichDebitos(
       .select('IdTributo, Abreviacao')
       .in('Abreviacao', Array.from(doctoValues))
     tributos?.forEach((t: any) => {
-      if (t.Abreviacao) tributoMap.set(String(t.Abreviacao), t.IdTributo)
+      if (t.Abreviacao) tributoMap.set(String(t.Abreviacao), Number(t.IdTributo))
     })
   }
 
@@ -164,7 +209,7 @@ export async function enrichDebitos(
     const orig = originalRecords[idx]
     const docto = orig.DOCTO ?? orig.docto ?? orig.Docto
     if (docto && tributoMap.has(String(docto))) {
-      record.CodTributo = tributoMap.get(String(docto))
+      record.CodTributo = Number(tributoMap.get(String(docto)))
     }
     const origem = orig.IDORIGEM ?? orig.idorigem ?? orig.IdOrigem
     if (origem) {
@@ -172,7 +217,7 @@ export async function enrichDebitos(
         record.IdOrigem = null
       }
       if (contribuinteMap.has(Number(origem)) && !record.IdDevedor) {
-        record.IdDevedor = contribuinteMap.get(Number(origem))
+        record.IdDevedor = Number(contribuinteMap.get(Number(origem)))
       }
     }
     return record

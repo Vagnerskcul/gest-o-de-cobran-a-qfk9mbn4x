@@ -1,37 +1,39 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  ReactNode,
+} from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
-import { syncBatch, recordImportHistory } from '@/services/sync-legacy'
+import { triggerSync, getSyncProgress, getActiveSync, SyncProgress } from '@/services/sync-legacy'
 
 interface SyncStoreState {
   isSyncing: boolean
-  status: 'idle' | 'syncing' | 'completed' | 'error'
-  currentBatch: number
-  totalBatches: number
+  status: 'idle' | 'processing' | 'completed' | 'failed'
   processedCount: number
   totalCount: number
   error: string | null
-  resetPerformed: boolean
   statusMessage: string
+  syncId: string | null
 }
 
 interface SyncStoreContextValue extends SyncStoreState {
-  startSync: (reset: boolean) => Promise<void>
+  triggerSync: () => Promise<void>
   resetState: () => void
 }
-
-const BATCH_SIZE = 50
 
 const initialState: SyncStoreState = {
   isSyncing: false,
   status: 'idle',
-  currentBatch: 0,
-  totalBatches: 0,
   processedCount: 0,
   totalCount: 0,
   error: null,
-  resetPerformed: false,
   statusMessage: '',
+  syncId: null,
 }
 
 const SyncStoreContext = createContext<SyncStoreContextValue | undefined>(undefined)
@@ -42,109 +44,121 @@ export const useSyncStore = () => {
   return context
 }
 
+function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
+  return {
+    isSyncing: progress.status === 'processing',
+    status: progress.status as SyncStoreState['status'],
+    processedCount: progress.processed_records || 0,
+    totalCount: progress.total_records || 0,
+    error: progress.error_message,
+    statusMessage:
+      progress.status === 'completed'
+        ? 'Sincronização concluída com sucesso'
+        : progress.status === 'failed'
+          ? `Erro: ${progress.error_message}`
+          : 'Sincronização em andamento no servidor...',
+    syncId: progress.id,
+  }
+}
+
 export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth()
   const [state, setState] = useState<SyncStoreState>(initialState)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const resetState = useCallback(() => setState(initialState), [])
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }, [])
 
-  const startSync = useCallback(
-    async (reset: boolean) => {
-      setState({
-        ...initialState,
-        isSyncing: true,
-        status: 'syncing',
-        resetPerformed: reset,
-        statusMessage: reset
-          ? 'Resetando dados e iniciando sincronização...'
-          : 'Iniciando sincronização...',
-      })
+  const startPolling = useCallback(
+    (syncId: string) => {
+      stopPolling()
+      pollRef.current = setInterval(async () => {
+        const progress = await getSyncProgress(syncId)
+        if (!progress) return
 
-      let offset = 0
-      let totalProcessed = 0
-      let totalCount = 0
-      let batchNum = 0
-      let hasMore = true
-      let firstBatch = true
+        setState((prev) => ({ ...prev, ...mapProgressToState(progress) }))
 
-      try {
-        while (hasMore) {
-          setState((prev) => ({
-            ...prev,
-            statusMessage: `Buscando registros ${offset}-${offset + BATCH_SIZE}...`,
-          }))
-
-          const result = await syncBatch({
-            offset,
-            size: BATCH_SIZE,
-            reset: reset && firstBatch,
-          })
-          firstBatch = false
-
-          if (!result.success) {
-            throw new Error(result.error || result.message || 'Erro desconhecido na sincronização')
+        if (progress.status === 'completed' || progress.status === 'failed') {
+          stopPolling()
+          if (progress.status === 'completed') {
+            toast.success(
+              `Sincronização concluída: ${progress.processed_records} registros processados.`,
+            )
+          } else {
+            toast.error('Falha na sincronização', {
+              description: progress.error_message || undefined,
+            })
           }
-
-          totalCount = result.total_records || totalCount
-          totalProcessed += result.batch_processed
-          batchNum++
-          const totalBatches = totalCount > 0 ? Math.ceil(totalCount / BATCH_SIZE) : 0
-          hasMore = result.has_more
-
-          setState({
-            isSyncing: true,
-            status: 'syncing',
-            currentBatch: batchNum,
-            totalBatches,
-            processedCount: totalProcessed,
-            totalCount,
-            error: null,
-            resetPerformed: reset,
-            statusMessage: `Processando lote ${batchNum}...`,
-          })
-
-          offset += BATCH_SIZE
         }
-
-        await recordImportHistory(user?.id, totalProcessed, 'Concluído')
-
-        setState({
-          isSyncing: false,
-          status: 'completed',
-          currentBatch: batchNum,
-          totalBatches: batchNum,
-          processedCount: totalProcessed,
-          totalCount,
-          error: null,
-          resetPerformed: reset,
-          statusMessage: 'Sincronização concluída com sucesso',
-        })
-
-        toast.success(
-          `Sincronização concluída com sucesso: ${totalProcessed} registros processados.`,
-        )
-      } catch (err: any) {
-        await recordImportHistory(user?.id, totalProcessed, `Erro: ${err.message}`)
-
-        setState({
-          ...initialState,
-          isSyncing: false,
-          status: 'error',
-          error: err.message,
-          processedCount: totalProcessed,
-          totalCount,
-          resetPerformed: reset,
-          statusMessage: `Erro: ${err.message}`,
-        })
-
-        toast.error('Falha na sincronização com o legado')
-      }
+      }, 3000)
     },
-    [user?.id],
+    [stopPolling],
   )
 
+  const handleTriggerSync = useCallback(async () => {
+    setState({
+      ...initialState,
+      isSyncing: true,
+      status: 'processing',
+      statusMessage: 'Iniciando sincronização...',
+    })
+
+    try {
+      const result = await triggerSync()
+
+      if (result.success && result.syncId) {
+        const isExisting = result.message?.includes('já em andamento')
+        setState((prev) => ({
+          ...prev,
+          syncId: result.syncId!,
+          isSyncing: true,
+          status: 'processing',
+          processedCount: result.processed_records || 0,
+          totalCount: result.total_records || 0,
+          statusMessage: isExisting
+            ? 'Sincronização já está em andamento'
+            : 'Iniciando sincronização...',
+        }))
+        startPolling(result.syncId)
+        if (isExisting) toast.info('Sincronização já está em andamento')
+      } else {
+        throw new Error(result.message || 'Erro ao iniciar sincronização')
+      }
+    } catch (err: any) {
+      setState({
+        ...initialState,
+        status: 'failed',
+        error: err.message,
+        statusMessage: `Erro: ${err.message}`,
+      })
+      toast.error('Falha ao iniciar sincronização', { description: err.message })
+    }
+  }, [startPolling])
+
+  const resetState = useCallback(() => {
+    stopPolling()
+    setState(initialState)
+  }, [stopPolling])
+
+  useEffect(() => {
+    if (!user) return
+    const checkActiveSync = async () => {
+      const active = await getActiveSync()
+      if (active) {
+        setState((prev) => ({ ...prev, ...mapProgressToState(active) }))
+        startPolling(active.id)
+      }
+    }
+    checkActiveSync()
+    return () => stopPolling()
+  }, [user, startPolling, stopPolling])
+
   return (
-    <SyncStoreContext.Provider value={{ ...state, startSync, resetState }}>
+    <SyncStoreContext.Provider value={{ ...state, triggerSync: handleTriggerSync, resetState }}>
       {children}
     </SyncStoreContext.Provider>
   )
