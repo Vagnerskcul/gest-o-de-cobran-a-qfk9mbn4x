@@ -9,6 +9,7 @@ import {
   Zap,
   Loader2,
   Activity,
+  XCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -37,8 +38,16 @@ interface ImportRecord {
 }
 
 export function LegacySyncSection() {
-  const { isSyncing, status, processedCount, totalCount, error, statusMessage, triggerSync } =
-    useSyncStore()
+  const {
+    isSyncing,
+    status,
+    processedCount,
+    totalCount,
+    error,
+    statusMessage,
+    triggerSync,
+    cancelActiveSync,
+  } = useSyncStore()
 
   const [history, setHistory] = useState<ImportRecord[]>([])
   const [loadingHistory, setLoadingHistory] = useState(true)
@@ -59,7 +68,13 @@ export function LegacySyncSection() {
   }, [fetchHistory])
 
   useEffect(() => {
-    if (status === 'completed' || status === 'failed') fetchHistory()
+    if (
+      status === 'completed' ||
+      status === 'failed' ||
+      status === 'error' ||
+      status === 'cancelled'
+    )
+      fetchHistory()
   }, [status, fetchHistory])
 
   const progressPct = totalCount > 0 ? Math.round((processedCount / totalCount) * 100) : 0
@@ -93,30 +108,46 @@ export function LegacySyncSection() {
                 </p>
               </div>
             </div>
-            <Button
-              onClick={triggerSync}
-              disabled={isSyncing}
-              size="lg"
-              className="w-full md:w-auto"
-            >
-              {isSyncing ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <RefreshCw className="w-4 h-4 mr-2" />
+            <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto">
+              {isSyncing && (
+                <Button
+                  variant="destructive"
+                  onClick={cancelActiveSync}
+                  size="lg"
+                  className="w-full md:w-auto animate-fade-in"
+                >
+                  <XCircle className="w-4 h-4 mr-2" />
+                  Parar Sincronização
+                </Button>
               )}
-              {isSyncing ? 'Sincronizando...' : 'Sincronizar Dados'}
-            </Button>
+              <Button
+                onClick={triggerSync}
+                disabled={isSyncing}
+                size="lg"
+                className="w-full md:w-auto"
+              >
+                {isSyncing ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                )}
+                {isSyncing ? 'Sincronizando...' : 'Sincronizar Dados'}
+              </Button>
+            </div>
           </div>
 
           {isSyncing && (
             <div className="space-y-3 animate-fade-in">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">{statusMessage}</span>
-                <span className="text-muted-foreground">{progressPct}%</span>
+                <span className="text-muted-foreground">
+                  {totalCount > 0 ? `${progressPct}%` : 'Calculando total...'}
+                </span>
               </div>
               <Progress value={progressPct} className="h-2" />
               <p className="text-sm text-muted-foreground">
-                Registros processados: {processedCount} de {totalCount || '...'}
+                Registros processados: {processedCount}{' '}
+                {totalCount > 0 ? `de ${totalCount}` : '...'}
               </p>
             </div>
           )}
@@ -139,11 +170,22 @@ export function LegacySyncSection() {
             </AlertDescription>
           </Alert>
 
-          {error && (
+          {status === 'cancelled' && (
+            <Alert className="bg-orange-50 text-orange-900 border-orange-200">
+              <AlertCircle className="h-4 w-4 text-orange-600" />
+              <AlertTitle className="text-orange-800">Sincronização Cancelada</AlertTitle>
+              <AlertDescription className="text-orange-700">
+                O processo foi interrompido pelo usuário. {processedCount} registros foram
+                processados.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {(status === 'failed' || status === 'error') && error && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Erro na Sincronização</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription className="break-all whitespace-pre-wrap">{error}</AlertDescription>
             </Alert>
           )}
 

@@ -121,6 +121,7 @@ export const TABLE_CONFIG: Record<string, TableConfig> = {
       DESCONTO: 'Desconto',
       DTCORRECAO: 'DtCorrecao',
       STATUS: 'status',
+      DOCTO: 'CodTributo',
     },
   },
 }
@@ -208,8 +209,12 @@ export async function enrichDebitos(
   return mappedRecords.map((record, idx) => {
     const orig = originalRecords[idx]
     const docto = orig.DOCTO ?? orig.docto ?? orig.Docto
-    if (docto && tributoMap.has(String(docto))) {
-      record.CodTributo = Number(tributoMap.get(String(docto)))
+    if (docto) {
+      if (tributoMap.has(String(docto))) {
+        record.CodTributo = Number(tributoMap.get(String(docto)))
+      } else if (!isNaN(Number(docto))) {
+        record.CodTributo = Number(docto)
+      }
     }
     const origem = orig.IDORIGEM ?? orig.idorigem ?? orig.IdOrigem
     if (origem) {

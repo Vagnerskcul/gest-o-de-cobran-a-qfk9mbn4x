@@ -807,6 +807,45 @@ export type Database = {
         }
         Relationships: []
       }
+      sync_progress: {
+        Row: {
+          batch_size: number | null
+          completed_at: string | null
+          error_message: string | null
+          id: string
+          last_offset: number | null
+          processed_records: number | null
+          started_at: string
+          status: string
+          total_records: number | null
+          updated_at: string
+        }
+        Insert: {
+          batch_size?: number | null
+          completed_at?: string | null
+          error_message?: string | null
+          id?: string
+          last_offset?: number | null
+          processed_records?: number | null
+          started_at?: string
+          status?: string
+          total_records?: number | null
+          updated_at?: string
+        }
+        Update: {
+          batch_size?: number | null
+          completed_at?: string | null
+          error_message?: string | null
+          id?: string
+          last_offset?: number | null
+          processed_records?: number | null
+          started_at?: string
+          status?: string
+          total_records?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tipos_mensagem: {
         Row: {
           created_at: string

@@ -13,7 +13,7 @@ import { triggerSync, getSyncProgress, getActiveSync, SyncProgress } from '@/ser
 
 interface SyncStoreState {
   isSyncing: boolean
-  status: 'idle' | 'processing' | 'completed' | 'failed'
+  status: 'idle' | 'processing' | 'completed' | 'failed' | 'error' | 'cancelled'
   processedCount: number
   totalCount: number
   error: string | null
@@ -23,6 +23,7 @@ interface SyncStoreState {
 
 interface SyncStoreContextValue extends SyncStoreState {
   triggerSync: () => Promise<void>
+  cancelActiveSync: () => Promise<void>
   resetState: () => void
 }
 
@@ -54,12 +55,16 @@ function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
     statusMessage:
       progress.status === 'completed'
         ? 'Sincronização concluída com sucesso'
-        : progress.status === 'failed'
+        : progress.status === 'failed' || progress.status === 'error'
           ? `Erro: ${progress.error_message}`
-          : 'Sincronização em andamento no servidor...',
+          : progress.status === 'cancelled'
+            ? 'Sincronização cancelada pelo usuário'
+            : 'Sincronização em andamento no servidor...',
     syncId: progress.id,
   }
 }
+
+import { cancelSync } from '@/services/sync-legacy'
 
 export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth()
@@ -82,12 +87,16 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
 
         setState((prev) => ({ ...prev, ...mapProgressToState(progress) }))
 
-        if (progress.status === 'completed' || progress.status === 'failed') {
+        if (['completed', 'failed', 'error', 'cancelled'].includes(progress.status)) {
           stopPolling()
           if (progress.status === 'completed') {
             toast.success(
               `Sincronização concluída: ${progress.processed_records} registros processados.`,
             )
+          } else if (progress.status === 'cancelled') {
+            toast.info('Sincronização cancelada', {
+              description: 'O processamento foi interrompido.',
+            })
           } else {
             toast.error('Falha na sincronização', {
               description: progress.error_message || undefined,
@@ -139,6 +148,23 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [startPolling])
 
+  const cancelActiveSync = useCallback(async () => {
+    if (!state.syncId || !state.isSyncing) return
+    try {
+      await cancelSync(state.syncId)
+      setState((prev) => ({
+        ...prev,
+        isSyncing: false,
+        status: 'cancelled',
+        statusMessage: 'Sincronização cancelada pelo usuário',
+      }))
+      stopPolling()
+      toast.success('Sincronização cancelada com sucesso')
+    } catch (err: any) {
+      toast.error('Erro ao cancelar sincronização', { description: err.message })
+    }
+  }, [state.syncId, state.isSyncing, stopPolling])
+
   const resetState = useCallback(() => {
     stopPolling()
     setState(initialState)
@@ -158,7 +184,9 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   }, [user, startPolling, stopPolling])
 
   return (
-    <SyncStoreContext.Provider value={{ ...state, triggerSync: handleTriggerSync, resetState }}>
+    <SyncStoreContext.Provider
+      value={{ ...state, triggerSync: handleTriggerSync, cancelActiveSync, resetState }}
+    >
       {children}
     </SyncStoreContext.Provider>
   )

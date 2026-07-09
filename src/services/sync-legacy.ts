@@ -59,3 +59,13 @@ export async function getActiveSync(): Promise<SyncProgress | null> {
   if (error || !data) return null
   return data as SyncProgress
 }
+
+export async function cancelSync(syncId: string): Promise<boolean> {
+  const { error } = await (supabase as any)
+    .from('sync_progress')
+    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .eq('id', syncId)
+
+  if (error) throw new Error(error.message || 'Erro ao cancelar sincronização')
+  return true
+}

@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
 
       if (!bridgeKey) {
         await updateProgress(sb, syncId, {
-          status: 'failed',
+          status: 'error',
           error_message: 'BRIDGE_API_KEY não configurado',
           completed_at: new Date().toISOString(),
         })
@@ -109,7 +109,10 @@ Deno.serve(async (req: Request) => {
         .select('*')
         .eq('id', syncId)
         .single()
-      if (!syncData || syncData.status !== 'processing')
+      if (!syncData) return json({ success: false, message: 'Registro de sync não encontrado' })
+      if (syncData.status === 'cancelled')
+        return json({ success: true, message: 'Sincronização cancelada' })
+      if (syncData.status !== 'processing')
         return json({ success: false, message: 'Sync não está em andamento' })
 
       let currentOffset = Number(startOffset ?? syncData.last_offset ?? 0)
@@ -119,16 +122,42 @@ Deno.serve(async (req: Request) => {
       const startTime = Date.now()
 
       while (hasMore && Date.now() - startTime < MAX_DURATION_MS) {
-        const bridgeResp = await fetch(BRIDGE_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
-          body: JSON.stringify({ tabela: 'DEBITOSMESV', limit: BATCH_SIZE, offset: currentOffset }),
-        })
+        const { data: currentSync } = await sb
+          .from('sync_progress')
+          .select('status')
+          .eq('id', syncId)
+          .single()
+        if (currentSync?.status === 'cancelled') {
+          return json({ success: true, message: 'Sincronização cancelada pelo usuário' })
+        }
+
+        let bridgeResp
+        try {
+          bridgeResp = await fetch(BRIDGE_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
+            body: JSON.stringify({
+              tabela: 'DEBITOSMESV',
+              limit: BATCH_SIZE,
+              offset: currentOffset,
+            }),
+          })
+        } catch (fetchErr: any) {
+          await updateProgress(sb, syncId, {
+            status: 'error',
+            error_message: `Erro na requisição Bridge: ${fetchErr.message}`,
+            completed_at: new Date().toISOString(),
+          })
+          return json(
+            { success: false, message: 'Erro na requisição Bridge', error: fetchErr.message },
+            502,
+          )
+        }
 
         if (!bridgeResp.ok) {
           const errBody = await bridgeResp.text().catch(() => '')
           await updateProgress(sb, syncId, {
-            status: 'failed',
+            status: 'error',
             error_message: `Bridge HTTP ${bridgeResp.status}: ${errBody}`,
             completed_at: new Date().toISOString(),
           })
@@ -169,11 +198,24 @@ Deno.serve(async (req: Request) => {
         let batchProcessed = upsertErr ? 0 : mapped.length
         if (upsertErr) {
           console.error('[Batch upsert error]:', upsertErr.message)
+          let lastErr = upsertErr.message
           for (const rec of mapped) {
             const { error: e } = await sb
               .from(config.target)
               .upsert(rec, { onConflict: config.conflictColumn })
             if (!e) batchProcessed++
+            else lastErr = e.message
+          }
+          if (batchProcessed === 0) {
+            await updateProgress(sb, syncId, {
+              status: 'error',
+              error_message: `Erro ao inserir no banco (Batch falhou totalmente): ${lastErr}`,
+              completed_at: new Date().toISOString(),
+            })
+            return json(
+              { success: false, message: 'Erro ao inserir no banco', error: lastErr },
+              500,
+            )
           }
         }
 
