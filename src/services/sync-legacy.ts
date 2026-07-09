@@ -19,8 +19,9 @@ export async function syncBatch(options: {
   const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
     method: 'POST',
     body: {
-      batch_offset: options.offset,
-      batch_size: options.size,
+      tabela: 'DEBITOSMESV',
+      offset: options.offset,
+      limit: options.size,
       reset: options.reset,
     },
   })

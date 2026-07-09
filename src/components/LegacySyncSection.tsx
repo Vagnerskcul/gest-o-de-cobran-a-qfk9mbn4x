@@ -54,6 +54,7 @@ export function LegacySyncSection() {
     totalCount,
     error,
     resetPerformed,
+    statusMessage,
     startSync,
   } = useSyncStore()
 
@@ -143,14 +144,13 @@ export function LegacySyncSection() {
           {isSyncing && (
             <div className="space-y-3 animate-fade-in">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">
-                  Processando lote {currentBatch} de {totalBatches || '...'}...
-                </span>
+                <span className="font-medium">{statusMessage}</span>
                 <span className="text-muted-foreground">{progressPct}%</span>
               </div>
               <Progress value={progressPct} className="h-2" />
               <p className="text-sm text-muted-foreground">
-                Total de registros inseridos: {processedCount} de {totalCount || '...'}
+                Processando lote {currentBatch} de {totalBatches || '...'} • Registros inseridos:{' '}
+                {processedCount} de {totalCount || '...'}
               </p>
             </div>
           )}
@@ -189,7 +189,7 @@ export function LegacySyncSection() {
                 {resetPerformed ? 'Reset e Sincronização Concluídos' : 'Sincronização Concluída'}
               </AlertTitle>
               <AlertDescription className="text-emerald-700">
-                <p>Sincronização concluída com sucesso: {processedCount} registros processados.</p>
+                <p>Sync completed successfully: {processedCount} registros processados.</p>
                 {resetPerformed && (
                   <p className="text-xs font-medium mt-1">
                     Os dados anteriores foram limpos antes da sincronização.

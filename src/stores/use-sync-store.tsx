@@ -12,12 +12,15 @@ interface SyncStoreState {
   totalCount: number
   error: string | null
   resetPerformed: boolean
+  statusMessage: string
 }
 
 interface SyncStoreContextValue extends SyncStoreState {
   startSync: (reset: boolean) => Promise<void>
   resetState: () => void
 }
+
+const BATCH_SIZE = 50
 
 const initialState: SyncStoreState = {
   isSyncing: false,
@@ -28,9 +31,9 @@ const initialState: SyncStoreState = {
   totalCount: 0,
   error: null,
   resetPerformed: false,
+  statusMessage: '',
 }
 
-const BATCH_SIZE = 50
 const SyncStoreContext = createContext<SyncStoreContextValue | undefined>(undefined)
 
 export const useSyncStore = () => {
@@ -47,7 +50,15 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
 
   const startSync = useCallback(
     async (reset: boolean) => {
-      setState({ ...initialState, isSyncing: true, status: 'syncing', resetPerformed: reset })
+      setState({
+        ...initialState,
+        isSyncing: true,
+        status: 'syncing',
+        resetPerformed: reset,
+        statusMessage: reset
+          ? 'Resetando dados e iniciando sincronização...'
+          : 'Iniciando sincronização...',
+      })
 
       let offset = 0
       let totalProcessed = 0
@@ -58,6 +69,11 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
 
       try {
         while (hasMore) {
+          setState((prev) => ({
+            ...prev,
+            statusMessage: `Buscando registros ${offset}-${offset + BATCH_SIZE}...`,
+          }))
+
           const result = await syncBatch({
             offset,
             size: BATCH_SIZE,
@@ -66,13 +82,13 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
           firstBatch = false
 
           if (!result.success) {
-            throw new Error(result.error || 'Erro desconhecido na sincronização')
+            throw new Error(result.error || result.message || 'Erro desconhecido na sincronização')
           }
 
-          totalCount = result.total_records
+          totalCount = result.total_records || totalCount
           totalProcessed += result.batch_processed
           batchNum++
-          const totalBatches = Math.ceil(totalCount / BATCH_SIZE)
+          const totalBatches = totalCount > 0 ? Math.ceil(totalCount / BATCH_SIZE) : 0
           hasMore = result.has_more
 
           setState({
@@ -84,6 +100,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
             totalCount,
             error: null,
             resetPerformed: reset,
+            statusMessage: `Processando lote ${batchNum}...`,
           })
 
           offset += BATCH_SIZE
@@ -100,6 +117,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
           totalCount,
           error: null,
           resetPerformed: reset,
+          statusMessage: 'Sincronização concluída com sucesso',
         })
 
         toast.success(
@@ -116,6 +134,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
           processedCount: totalProcessed,
           totalCount,
           resetPerformed: reset,
+          statusMessage: `Erro: ${err.message}`,
         })
 
         toast.error('Falha na sincronização com o legado')
