@@ -24,16 +24,36 @@ export interface TriggerSyncResponse {
 }
 
 export async function triggerSync(): Promise<TriggerSyncResponse> {
-  const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
-    method: 'POST',
-    body: { action: 'start' },
-  })
+  try {
+    const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
+      method: 'POST',
+      body: { action: 'start' },
+    })
 
-  if (error) {
-    throw new Error(error.message || 'Erro ao iniciar sincronização')
+    if (error) {
+      throw new Error(error.message || 'Erro ao iniciar sincronização')
+    }
+
+    if (data && data.success === false) {
+      throw new Error(data.message || data.error || 'Erro na resposta da Edge Function')
+    }
+
+    return data as TriggerSyncResponse
+  } catch (err: any) {
+    const errMsg = err.message || 'Erro desconhecido'
+    try {
+      await supabase.from('sync_progress').insert({
+        status: 'error',
+        error_message: `Falha ao acionar Edge Function: ${errMsg}`,
+        total_records: 0,
+        processed_records: 0,
+        completed_at: new Date().toISOString(),
+      })
+    } catch (e) {
+      // Ignora erro de insert
+    }
+    throw err
   }
-
-  return data as TriggerSyncResponse
 }
 
 export async function getSyncProgress(syncId: string): Promise<SyncProgress | null> {

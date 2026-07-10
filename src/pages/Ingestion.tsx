@@ -36,6 +36,9 @@ export default function Ingestion() {
   const [result, setResult] = useState<LegacyRow[] | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<number | null>(null)
+  const [connectionStatus, setConnectionStatus] = useState<
+    'idle' | 'success' | 'error' | 'unavailable'
+  >('idle')
 
   const columns = useMemo<string[]>(() => {
     if (!result || result.length === 0) return []
@@ -47,6 +50,7 @@ export default function Ingestion() {
     setErrorMsg(null)
     setResult(null)
     setErrorCode(null)
+    setConnectionStatus('idle')
 
     try {
       const { data, error } = await supabase.functions.invoke('test-legacy-connection', {
@@ -61,6 +65,7 @@ export default function Ingestion() {
         }
         setErrorCode(invokeErr?.context?.statusCode || 500)
         setErrorMsg(detailMsg)
+        setConnectionStatus('error')
         toast.error('Erro de Conexão', { description: detailMsg })
         return
       }
@@ -68,6 +73,13 @@ export default function Ingestion() {
       if (!data?.success) {
         const code = data?.statusCode || 500
         setErrorCode(code)
+
+        if (code === 503) {
+          setConnectionStatus('unavailable')
+        } else {
+          setConnectionStatus('error')
+        }
+
         const baseError = data?.error || `A Edge Function retornou um erro ${code}`
         const detailStr = data?.details
           ? data.isMysqlError
@@ -76,7 +88,7 @@ export default function Ingestion() {
           : null
         const fullMsg = detailStr ? `${baseError}\n\nDetalhes: ${detailStr}` : baseError
         setErrorMsg(fullMsg)
-        toast.error('Erro na Sincronização', {
+        toast.error(code === 503 ? 'Ponte Indisponível' : 'Erro na Sincronização', {
           description: detailStr || baseError,
         })
         return
@@ -84,10 +96,12 @@ export default function Ingestion() {
 
       const records: LegacyRow[] = data.data || []
       setResult(records)
+      setConnectionStatus('success')
       toast.success('Conexão estabelecida com sucesso!')
     } catch (err: any) {
       const message = err?.message || 'Erro desconhecido'
       setErrorMsg(message)
+      setConnectionStatus('error')
       toast.error('Erro inesperado', { description: message })
     } finally {
       setLoading(false)
@@ -134,7 +148,24 @@ export default function Ingestion() {
             <div className="flex items-center gap-4">
               <div className="flex flex-col">
                 <span className="text-sm font-medium text-slate-500">Host (Destino)</span>
-                <span className="font-semibold text-slate-900">177.70.6.180:3306</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-slate-900">177.70.6.180:3306</span>
+                  {connectionStatus === 'unavailable' && (
+                    <Badge variant="destructive" className="ml-2 bg-red-600 hover:bg-red-700">
+                      Ponte Indisponível
+                    </Badge>
+                  )}
+                  {connectionStatus === 'error' && (
+                    <Badge variant="destructive" className="ml-2">
+                      Falha
+                    </Badge>
+                  )}
+                  {connectionStatus === 'success' && (
+                    <Badge variant="default" className="ml-2 bg-emerald-600 hover:bg-emerald-700">
+                      Conectado
+                    </Badge>
+                  )}
+                </div>
               </div>
               <ArrowRight className="w-4 h-4 text-slate-300" />
               <div className="flex flex-col">

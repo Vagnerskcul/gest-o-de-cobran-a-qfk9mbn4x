@@ -27,8 +27,13 @@ function selfInvoke(url: string, body: any, key: string) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify(body),
   }).catch((e) => console.error('Self-invoke failed:', e))
+
   try {
-    Edge.runtime.waitUntil(p)
+    // @ts-ignore
+    if (typeof Edge !== 'undefined' && Edge.runtime && Edge.runtime.waitUntil) {
+      // @ts-ignore
+      Edge.runtime.waitUntil(p)
+    }
   } catch {
     /* fallback fire-and-forget */
   }
@@ -139,6 +144,9 @@ Deno.serve(async (req: Request) => {
 
         let bridgeResp
         try {
+          const controller = new AbortController()
+          const timeoutId = setTimeout(() => controller.abort(), 30000)
+
           bridgeResp = await fetch(BRIDGE_API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
@@ -147,30 +155,48 @@ Deno.serve(async (req: Request) => {
               limit: BATCH_SIZE,
               offset: currentOffset,
             }),
+            signal: controller.signal,
           })
+          clearTimeout(timeoutId)
         } catch (fetchErr: any) {
+          const isTimeout =
+            fetchErr.name === 'AbortError' ||
+            (fetchErr.message && fetchErr.message.includes('Timeout'))
+          const cleanError = isTimeout
+            ? 'Timeout: A API ponte demorou mais de 30 segundos para responder.'
+            : `Erro na requisição Bridge: ${fetchErr.message}`
           await updateProgress(sb, syncId, {
             status: 'error',
-            error_message: `Erro na requisição Bridge: ${fetchErr.message}`,
+            error_message: cleanError,
             completed_at: new Date().toISOString(),
           })
           return json(
-            { success: false, message: 'Erro na requisição Bridge', error: fetchErr.message },
+            { success: false, message: 'Erro na requisição Bridge', error: cleanError },
             502,
           )
         }
 
         if (!bridgeResp.ok) {
           const errBody = await bridgeResp.text().catch(() => '')
+          const isHtml =
+            errBody.trim().toLowerCase().startsWith('<!doctype html') ||
+            errBody.trim().toLowerCase().startsWith('<html')
+
+          let cleanError = `Bridge HTTP ${bridgeResp.status}`
+          let dbErrorMsg = `Bridge HTTP ${bridgeResp.status}: ${errBody}`
+
+          if (bridgeResp.status === 503 || isHtml) {
+            cleanError =
+              'Bridge Temporariamente Indisponível (Erro 503). O servidor de origem está ocupado. Tente novamente mais tarde.'
+            dbErrorMsg = cleanError
+          }
+
           await updateProgress(sb, syncId, {
             status: 'error',
-            error_message: `Bridge HTTP ${bridgeResp.status}: ${errBody}`,
+            error_message: dbErrorMsg,
             completed_at: new Date().toISOString(),
           })
-          return json(
-            { success: false, message: `Bridge HTTP ${bridgeResp.status}`, error: errBody },
-            502,
-          )
+          return json({ success: false, message: cleanError, error: dbErrorMsg }, 502)
         }
 
         const bridgeData = await bridgeResp.json()
