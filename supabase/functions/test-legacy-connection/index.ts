@@ -7,7 +7,7 @@ const corsHeaders = {
     'authorization, x-client-info, x-supabase-client-platform, apikey, content-type',
 }
 
-const BRIDGE_API_URL = 'https://api.v3rconsultoria.com.br/obter-debitos'
+const BRIDGE_API_URL = 'https://api.v3rconsultoria.com.br/obter-dados'
 
 function parseErrorBody(
   body: string,

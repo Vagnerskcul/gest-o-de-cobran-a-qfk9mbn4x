@@ -9,34 +9,15 @@ const corsHeaders = {
     'authorization, x-client-info, x-supabase-client-platform, apikey, content-type',
 }
 
-const BATCH_SIZE = 50
-const MAX_DURATION_MS = 120000
+const BATCH_SIZE = 100
 const BRIDGE_API_URL =
-  Deno.env.get('BRIDGE_API_URL') || 'https://api.v3rconsultoria.com.br/obter-debitos'
+  Deno.env.get('BRIDGE_API_URL') || 'https://api.v3rconsultoria.com.br/obter-dados'
 
 function json(data: any, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { 'Content-Type': 'application/json', ...corsHeaders },
   })
-}
-
-function selfInvoke(url: string, body: any, key: string) {
-  const p = fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify(body),
-  }).catch((e) => console.error('Self-invoke failed:', e))
-
-  try {
-    // @ts-ignore
-    if (typeof Edge !== 'undefined' && Edge.runtime && Edge.runtime.waitUntil) {
-      // @ts-ignore
-      Edge.runtime.waitUntil(p)
-    }
-  } catch {
-    /* fallback fire-and-forget */
-  }
 }
 
 async function updateProgress(sb: any, id: string, updates: Record<string, any>) {
@@ -56,8 +37,6 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     )
-    const selfUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/sync-legacy-data`
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
     if (action === 'start') {
       const { data: existing } = await sb
@@ -97,8 +76,25 @@ Deno.serve(async (req: Request) => {
           500,
         )
 
-      selfInvoke(selfUrl, { action: 'process', syncId: rec.id, offset: 0 }, serviceKey)
-      return json({ success: true, syncId: rec.id, message: 'Sincronização iniciada' })
+      const { data: syncResult, error: syncError } = await sb.functions.invoke('sync-legacy-data', {
+        body: { action: 'process', syncId: rec.id, offset: 0 },
+      })
+
+      if (syncError || (syncResult && !syncResult.success)) {
+        const errMsg = syncError?.message || syncResult?.error || 'Erro ao processar sync'
+        await updateProgress(sb, rec.id, {
+          status: 'error',
+          error_message: errMsg,
+          completed_at: new Date().toISOString(),
+        })
+        return json({ success: false, message: errMsg, error: errMsg }, 500)
+      }
+
+      return json({
+        success: true,
+        syncId: rec.id,
+        message: 'Sincronização iniciada (modo teste - máx. 100 registros)',
+      })
     }
 
     if (action === 'process') {
@@ -126,162 +122,155 @@ Deno.serve(async (req: Request) => {
       if (syncData.status !== 'processing')
         return json({ success: false, message: 'Sync não está em andamento' })
 
-      let currentOffset = Number(startOffset ?? syncData.last_offset ?? 0)
-      let totalProcessed = syncData.processed_records || 0
-      let totalCount = syncData.total_records || 0
-      let hasMore = true
-      const startTime = Date.now()
+      const currentOffset = Number(startOffset ?? syncData.last_offset ?? 0)
 
-      while (hasMore && Date.now() - startTime < MAX_DURATION_MS) {
-        const { data: currentSync } = await sb
-          .from('sync_progress')
-          .select('status')
-          .eq('id', syncId)
-          .single()
-        if (currentSync?.status === 'cancelled') {
-          return json({ success: true, message: 'Sincronização cancelada pelo usuário' })
-        }
-
-        let bridgeResp
-        try {
-          const controller = new AbortController()
-          const timeoutId = setTimeout(() => controller.abort(), 30000)
-
-          bridgeResp = await fetch(BRIDGE_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
-            body: JSON.stringify({
-              tabela: 'DEBITOSMESV',
-              limit: BATCH_SIZE,
-              offset: currentOffset,
-            }),
-            signal: controller.signal,
-          })
-          clearTimeout(timeoutId)
-        } catch (fetchErr: any) {
-          const isTimeout =
-            fetchErr.name === 'AbortError' ||
-            (fetchErr.message && fetchErr.message.includes('Timeout'))
-          const cleanError = isTimeout
-            ? 'Timeout: A API ponte demorou mais de 30 segundos para responder.'
-            : `Erro na requisição Bridge: ${fetchErr.message}`
-          await updateProgress(sb, syncId, {
-            status: 'error',
-            error_message: cleanError,
-            completed_at: new Date().toISOString(),
-          })
-          return json(
-            { success: false, message: 'Erro na requisição Bridge', error: cleanError },
-            502,
-          )
-        }
-
-        if (!bridgeResp.ok) {
-          const errBody = await bridgeResp.text().catch(() => '')
-          const isHtml =
-            errBody.trim().toLowerCase().startsWith('<!doctype html') ||
-            errBody.trim().toLowerCase().startsWith('<html')
-
-          let cleanError = `Bridge HTTP ${bridgeResp.status}`
-          let dbErrorMsg = `Bridge HTTP ${bridgeResp.status}: ${errBody}`
-
-          if (bridgeResp.status === 503 || isHtml) {
-            cleanError =
-              'Bridge Temporariamente Indisponível (Erro 503). O servidor de origem está ocupado. Tente novamente mais tarde.'
-            dbErrorMsg = cleanError
-          }
-
-          await updateProgress(sb, syncId, {
-            status: 'error',
-            error_message: dbErrorMsg,
-            completed_at: new Date().toISOString(),
-          })
-          return json({ success: false, message: cleanError, error: dbErrorMsg }, 502)
-        }
-
-        const bridgeData = await bridgeResp.json()
-        const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
-        totalCount = bridgeData.total ?? totalCount
-
-        if (!Array.isArray(records) || records.length === 0) {
-          hasMore = false
-          break
-        }
-
-        let mapped = records.map((r: any) => mapRecord(r, config.fieldMap, config.target))
-
-        if (config.target === 'Debitos') {
-          mapped = await enrichDebitos(sb, mapped, records)
-          const guiaIds = new Set<number>()
-          mapped.forEach((r: any) => {
-            if (r.IdGuia != null) guiaIds.add(Number(r.IdGuia))
-          })
-          if (guiaIds.size > 0) {
-            await sb.from('Guias').upsert(
-              Array.from(guiaIds).map((id) => ({ IdGuia: id })),
-              { onConflict: 'IdGuia' },
-            )
-          }
-        }
-
-        const { error: upsertErr } = await sb
-          .from(config.target)
-          .upsert(mapped, { onConflict: config.conflictColumn })
-        let batchProcessed = upsertErr ? 0 : mapped.length
-        if (upsertErr) {
-          console.error('[Batch upsert error]:', upsertErr.message)
-          let lastErr = upsertErr.message
-          for (const rec of mapped) {
-            const { error: e } = await sb
-              .from(config.target)
-              .upsert(rec, { onConflict: config.conflictColumn })
-            if (!e) batchProcessed++
-            else lastErr = e.message
-          }
-          if (batchProcessed === 0) {
-            await updateProgress(sb, syncId, {
-              status: 'error',
-              error_message: `Erro ao inserir no banco (Batch falhou totalmente): ${lastErr}`,
-              completed_at: new Date().toISOString(),
-            })
-            return json(
-              { success: false, message: 'Erro ao inserir no banco', error: lastErr },
-              500,
-            )
-          }
-        }
-
-        totalProcessed += batchProcessed
-        currentOffset += BATCH_SIZE
-        hasMore = records.length >= BATCH_SIZE
-
-        await updateProgress(sb, syncId, {
-          total_records: totalCount,
-          processed_records: totalProcessed,
-          last_offset: currentOffset,
-        })
+      const { data: cancelCheck } = await sb
+        .from('sync_progress')
+        .select('status')
+        .eq('id', syncId)
+        .single()
+      if (cancelCheck?.status === 'cancelled') {
+        return json({ success: true, message: 'Sincronização cancelada pelo usuário' })
       }
 
-      if (hasMore) {
-        selfInvoke(selfUrl, { action: 'process', syncId, offset: currentOffset }, serviceKey)
-      } else {
+      let bridgeResp
+      try {
+        const controller = new AbortController()
+        const timeoutId = setTimeout(() => controller.abort(), 30000)
+
+        bridgeResp = await fetch(BRIDGE_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
+          body: JSON.stringify({ tabela: 'DEBITOSMESV', limit: BATCH_SIZE, offset: currentOffset }),
+          signal: controller.signal,
+        })
+        clearTimeout(timeoutId)
+      } catch (fetchErr: any) {
+        const isTimeout =
+          fetchErr.name === 'AbortError' ||
+          (fetchErr.message && fetchErr.message.includes('Timeout'))
+        const cleanError = isTimeout
+          ? 'Timeout: A API ponte demorou mais de 30 segundos para responder.'
+          : `Erro na requisição Bridge: ${fetchErr.message}`
         await updateProgress(sb, syncId, {
-          status: 'completed',
-          total_records: totalCount || totalProcessed,
-          processed_records: totalProcessed,
+          status: 'error',
+          error_message: cleanError,
           completed_at: new Date().toISOString(),
         })
-        await sb
-          .from('historico_importacoes')
-          .insert({
-            nome_arquivo: 'Sincronização Legado - DEBITOSMESV',
-            tipo_operacao: 'Sincronização',
-            quantidade_registros: totalProcessed,
-            status_processamento: 'Concluído',
-          })
+        return json(
+          { success: false, message: 'Erro na requisição Bridge', error: cleanError },
+          502,
+        )
       }
 
-      return json({ success: true, syncId, processed: totalProcessed, total: totalCount, hasMore })
+      if (!bridgeResp.ok) {
+        const errBody = await bridgeResp.text().catch(() => '')
+        const isHtml =
+          errBody.trim().toLowerCase().startsWith('<!doctype html') ||
+          errBody.trim().toLowerCase().startsWith('<html')
+
+        let cleanError = `Bridge HTTP ${bridgeResp.status}`
+        let dbErrorMsg = `Bridge HTTP ${bridgeResp.status}: ${errBody}`
+
+        if (bridgeResp.status === 503 || isHtml) {
+          cleanError =
+            'Bridge Temporariamente Indisponível (Erro 503). O servidor de origem está ocupado. Tente novamente mais tarde.'
+          dbErrorMsg = cleanError
+        }
+
+        await updateProgress(sb, syncId, {
+          status: 'error',
+          error_message: dbErrorMsg,
+          completed_at: new Date().toISOString(),
+        })
+        return json({ success: false, message: cleanError, error: dbErrorMsg }, 502)
+      }
+
+      const bridgeData = await bridgeResp.json()
+      const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
+      const totalCount = bridgeData.total ?? records.length
+
+      if (!Array.isArray(records) || records.length === 0) {
+        await updateProgress(sb, syncId, {
+          status: 'completed',
+          total_records: totalCount || 0,
+          processed_records: 0,
+          last_offset: currentOffset,
+          completed_at: new Date().toISOString(),
+        })
+        await sb.from('historico_importacoes').insert({
+          nome_arquivo: 'Sincronização Legado - DEBITOSMESV (Teste)',
+          tipo_operacao: 'Sincronização',
+          quantidade_registros: 0,
+          status_processamento: 'Concluído - Sem dados',
+        })
+        return json({ success: true, syncId, processed: 0, total: totalCount, hasMore: false })
+      }
+
+      let mapped = records.map((r: any) => mapRecord(r, config.fieldMap, config.target))
+
+      if (config.target === 'Debitos') {
+        mapped = await enrichDebitos(sb, mapped, records)
+        const guiaIds = new Set<number>()
+        mapped.forEach((r: any) => {
+          if (r.IdGuia != null) guiaIds.add(Number(r.IdGuia))
+        })
+        if (guiaIds.size > 0) {
+          await sb.from('Guias').upsert(
+            Array.from(guiaIds).map((id) => ({ IdGuia: id })),
+            { onConflict: 'IdGuia' },
+          )
+        }
+      }
+
+      const { error: upsertErr } = await sb
+        .from(config.target)
+        .upsert(mapped, { onConflict: config.conflictColumn })
+      let batchProcessed = upsertErr ? 0 : mapped.length
+      if (upsertErr) {
+        console.error('[Batch upsert error]:', upsertErr.message)
+        let lastErr = upsertErr.message
+        for (const rec of mapped) {
+          const { error: e } = await sb
+            .from(config.target)
+            .upsert(rec, { onConflict: config.conflictColumn })
+          if (!e) batchProcessed++
+          else lastErr = e.message
+        }
+        if (batchProcessed === 0) {
+          await updateProgress(sb, syncId, {
+            status: 'error',
+            error_message: `Erro ao inserir no banco (Batch falhou totalmente): ${lastErr}`,
+            completed_at: new Date().toISOString(),
+          })
+          return json({ success: false, message: 'Erro ao inserir no banco', error: lastErr }, 500)
+        }
+      }
+
+      const totalProcessed = batchProcessed
+
+      await updateProgress(sb, syncId, {
+        status: 'completed',
+        total_records: totalCount || totalProcessed,
+        processed_records: totalProcessed,
+        last_offset: currentOffset + BATCH_SIZE,
+        completed_at: new Date().toISOString(),
+      })
+
+      await sb.from('historico_importacoes').insert({
+        nome_arquivo: 'Sincronização Legado - DEBITOSMESV (Teste - máx. 100 registros)',
+        tipo_operacao: 'Sincronização',
+        quantidade_registros: totalProcessed,
+        status_processamento: 'Concluído',
+      })
+
+      return json({
+        success: true,
+        syncId,
+        processed: totalProcessed,
+        total: totalCount,
+        hasMore: false,
+      })
     }
 
     return json({ success: false, message: 'Invalid action' }, 400)
