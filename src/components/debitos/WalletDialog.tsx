@@ -18,10 +18,13 @@ import {
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Progress } from '@/components/ui/progress'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
 import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
+
+const BATCH_SIZE = 100
 
 interface WalletDialogProps {
   open: boolean
@@ -52,6 +55,8 @@ export function WalletDialog({
   const [wallets, setWallets] = useState<any[]>([])
   const [operadores, setOperadores] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [progressLabel, setProgressLabel] = useState('')
   const { toast } = useToast()
 
   useEffect(() => {
@@ -71,8 +76,41 @@ export function WalletDialog({
     }
   }, [open])
 
+  const insertBatches = async (
+    links: { carteira_id: string; debito_id: number }[],
+    walletId: string,
+    isExisting: boolean,
+  ): Promise<{ success: boolean; inserted: number }> => {
+    const totalBatches = Math.ceil(links.length / BATCH_SIZE)
+    let inserted = 0
+
+    for (let i = 0; i < links.length; i += BATCH_SIZE) {
+      const batch = links.slice(i, i + BATCH_SIZE)
+      const batchNum = Math.floor(i / BATCH_SIZE) + 1
+
+      setProgressLabel(`Processando lote ${batchNum} de ${totalBatches}...`)
+      setProgress(Math.round((batchNum / totalBatches) * 100))
+
+      const { error } = isExisting
+        ? await supabase
+            .from('carteira_debitos')
+            .upsert(batch, { onConflict: 'carteira_id,debito_id' })
+        : await supabase.from('carteira_debitos').insert(batch)
+
+      if (error) {
+        return { success: false, inserted }
+      }
+
+      inserted += batch.length
+    }
+
+    return { success: true, inserted }
+  }
+
   const handleConfirm = async () => {
     setLoading(true)
+    setProgress(0)
+    setProgressLabel('')
 
     let parcelas: number[]
     try {
@@ -84,6 +122,8 @@ export function WalletDialog({
     } catch {
       toast({ title: 'Erro', description: 'Erro ao buscar parcelas.', variant: 'destructive' })
       setLoading(false)
+      setProgress(0)
+      setProgressLabel('')
       return
     }
 
@@ -94,12 +134,16 @@ export function WalletDialog({
         variant: 'destructive',
       })
       setLoading(false)
+      setProgress(0)
+      setProgressLabel('')
       return
     }
 
     if (mode === 'new') {
       if (!name) {
         setLoading(false)
+        setProgress(0)
+        setProgressLabel('')
         return toast({ title: 'Aviso', description: 'Informe o nome.', variant: 'destructive' })
       }
 
@@ -113,14 +157,26 @@ export function WalletDialog({
       if (error || !wallet) {
         toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
         setLoading(false)
+        setProgress(0)
+        setProgressLabel('')
         return
       }
 
       const links = parcelas.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
-      const BATCH_SIZE = 5000
-      for (let i = 0; i < links.length; i += BATCH_SIZE) {
-        const batch = links.slice(i, i + BATCH_SIZE)
-        await supabase.from('carteira_debitos').insert(batch)
+      setProgressLabel(`Associando ${links.length} parcelas em lotes de ${BATCH_SIZE}...`)
+
+      const result = await insertBatches(links, wallet.id, false)
+
+      if (!result.success) {
+        toast({
+          title: 'Erro',
+          description: `Falha ao associar parcelas. ${result.inserted} de ${links.length} foram associadas. Tente novamente para as restantes.`,
+          variant: 'destructive',
+        })
+        setLoading(false)
+        setProgress(0)
+        setProgressLabel('')
+        return
       }
 
       toast({
@@ -130,6 +186,8 @@ export function WalletDialog({
     } else {
       if (!existingWalletId) {
         setLoading(false)
+        setProgress(0)
+        setProgressLabel('')
         return toast({
           title: 'Aviso',
           description: 'Selecione uma carteira.',
@@ -138,23 +196,22 @@ export function WalletDialog({
       }
 
       const links = parcelas.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
-      const BATCH_SIZE = 5000
-      for (let i = 0; i < links.length; i += BATCH_SIZE) {
-        const batch = links.slice(i, i + BATCH_SIZE)
-        const { error } = await supabase
-          .from('carteira_debitos')
-          .upsert(batch, { onConflict: 'carteira_id,debito_id' })
+      setProgressLabel(`Associando ${links.length} parcelas em lotes de ${BATCH_SIZE}...`)
 
-        if (error) {
-          toast({
-            title: 'Erro',
-            description: 'Erro ao adicionar débitos.',
-            variant: 'destructive',
-          })
-          setLoading(false)
-          return
-        }
+      const result = await insertBatches(links, existingWalletId, true)
+
+      if (!result.success) {
+        toast({
+          title: 'Erro',
+          description: `Falha ao associar parcelas. ${result.inserted} de ${links.length} foram associadas. Tente novamente para as restantes.`,
+          variant: 'destructive',
+        })
+        setLoading(false)
+        setProgress(0)
+        setProgressLabel('')
+        return
       }
+
       toast({
         title: 'Sucesso',
         description: `${parcelas.length} parcelas adicionadas à carteira!`,
@@ -163,6 +220,8 @@ export function WalletDialog({
 
     onSuccess()
     setLoading(false)
+    setProgress(0)
+    setProgressLabel('')
     setName('')
     setResponsible('')
     onOpenChange(false)
@@ -259,8 +318,18 @@ export function WalletDialog({
           </TabsContent>
         </Tabs>
 
+        {loading && progress > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>{progressLabel}</span>
+              <span>{progress}%</span>
+            </div>
+            <Progress value={progress} className="h-2" />
+          </div>
+        )}
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancelar
           </Button>
           <Button onClick={handleConfirm} disabled={loading}>
