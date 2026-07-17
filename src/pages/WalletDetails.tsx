@@ -192,20 +192,20 @@ export default function WalletDetails() {
         }
 
         const apenasTitularAtivoUnico = mat?.has_principal && mat?.has_dt_saida_null
-        const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
 
-        let sumParcelas = 0
-        let hasParcelasValue = false
-        debitos.forEach((d: any) => {
-          if (d.VlrParcela != null && d.VlrParcela > 0) {
-            sumParcelas += d.VlrParcela
-            hasParcelasValue = true
-          }
-        })
-
-        let valorGuia = hasParcelasValue
-          ? sumParcelas
-          : mat?.vlr_total_guia || maxTotalGuia || mat?.vlr_total || 0
+        let valorGuia = mat?.vlr_total
+        if (valorGuia == null) {
+          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
+          let sumParcelas = 0
+          let hasParcelasValue = false
+          debitos.forEach((d: any) => {
+            if (d.VlrParcela != null && d.VlrParcela > 0) {
+              sumParcelas += d.VlrParcela
+              hasParcelasValue = true
+            }
+          })
+          valorGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
+        }
 
         return {
           debito_id: guiaId,

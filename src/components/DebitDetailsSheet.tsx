@@ -73,6 +73,22 @@ export function DebitDetailsSheet({
 
   const loadDetails = async () => {
     setLoading(true)
+
+    let { data: groupedData } = await supabase
+      .from('view_debitos_agrupados')
+      .select('*')
+      .eq('IdGuia', debitoId)
+      .maybeSingle()
+
+    if (!groupedData) {
+      const { data: matData } = await supabase
+        .from('mat_view_debitos_agrupados')
+        .select('*')
+        .eq('IdGuia', debitoId)
+        .maybeSingle()
+      if (matData) groupedData = matData
+    }
+
     const { data, error } = await supabase
       .from('Debitos' as any)
       .select(`
@@ -94,11 +110,19 @@ export function DebitDetailsSheet({
 
     if (!error && data && data.length > 0) {
       const first = data[0]
-      const VlrOriginal = data.reduce((acc: number, d: any) => acc + (d.VlrOriginal || 0), 0)
-      const VlrJuros = data.reduce((acc: number, d: any) => acc + (d.VlrJuros || 0), 0)
-      const VlrMulta = data.reduce((acc: number, d: any) => acc + (d.VlrMulta || 0), 0)
-      const VlrCorrecao = data.reduce((acc: number, d: any) => acc + (d.VlrCorrecao || 0), 0)
-      const VlrHonorarios = data.reduce((acc: number, d: any) => acc + (d.VlrHonorarios || 0), 0)
+      const VlrOriginal =
+        groupedData?.vlr_original ??
+        data.reduce((acc: number, d: any) => acc + (d.VlrOriginal || 0), 0)
+      const VlrJuros =
+        groupedData?.vlr_juros ?? data.reduce((acc: number, d: any) => acc + (d.VlrJuros || 0), 0)
+      const VlrMulta =
+        groupedData?.vlr_multa ?? data.reduce((acc: number, d: any) => acc + (d.VlrMulta || 0), 0)
+      const VlrCorrecao =
+        groupedData?.vlr_correcao ??
+        data.reduce((acc: number, d: any) => acc + (d.VlrCorrecao || 0), 0)
+      const VlrHonorarios =
+        groupedData?.vlr_honorarios ??
+        data.reduce((acc: number, d: any) => acc + (d.VlrHonorarios || 0), 0)
 
       let sumParcelas = 0
       let hasParcelasValue = false
@@ -109,7 +133,7 @@ export function DebitDetailsSheet({
         }
       })
       const maxTotalGuia = Math.max(...data.map((d: any) => d.VlrTotalGuia || 0), 0)
-      const VlrTotalGuia = hasParcelasValue ? sumParcelas : maxTotalGuia
+      const VlrTotalGuia = groupedData?.vlr_total ?? (hasParcelasValue ? sumParcelas : maxTotalGuia)
 
       const allBaixas = data.flatMap((d: any) => d.baixas_debitos || [])
       const hasAberto = data.some((d: any) => d.status === 'Aberto' || !d.status)
@@ -125,6 +149,29 @@ export function DebitDetailsSheet({
         VlrTotalGuia,
         baixas_debitos: allBaixas,
         parcelas: data,
+        Tributos: first.Tributos || { Descricao: groupedData?.tributo_descricao },
+      })
+    } else if (groupedData) {
+      setDebito({
+        IdGuia: groupedData.IdGuia,
+        Fisicos: {
+          Inscricao: groupedData.Inscricao,
+          ImovelEndereco: groupedData.ImovelEndereco,
+          ImovelBairro: groupedData.ImovelBairro,
+          AreaEdificada: null,
+          Fisico_outros: [],
+        },
+        Tributos: { Descricao: groupedData.tributo_descricao },
+        ExercicioLancto: groupedData.ExercicioLancto,
+        status: 'Aberto',
+        VlrOriginal: groupedData.vlr_original,
+        VlrJuros: groupedData.vlr_juros,
+        VlrMulta: groupedData.vlr_multa,
+        VlrCorrecao: groupedData.vlr_correcao,
+        VlrHonorarios: groupedData.vlr_honorarios,
+        VlrTotalGuia: groupedData.vlr_total,
+        baixas_debitos: [],
+        parcelas: [],
       })
     } else {
       setDebito(null)
