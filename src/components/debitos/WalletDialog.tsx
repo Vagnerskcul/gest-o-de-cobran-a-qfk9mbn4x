@@ -21,7 +21,11 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
-import { fetchGuiasByGroups, fetchGuiasByFilters } from '@/services/debitos-agrupados'
+import {
+  fetchGuiasByGroups,
+  fetchGuiasByFilters,
+  refreshMatViewDebitos,
+} from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
 interface WalletDialogProps {
@@ -151,6 +155,8 @@ export function WalletDialog({
         result?.already_linked > 0 ? ` (${result.already_linked} já estavam associadas)` : ''
       }`,
     })
+
+    refreshMatViewDebitos()
 
     onSuccess()
     setLoading(false)

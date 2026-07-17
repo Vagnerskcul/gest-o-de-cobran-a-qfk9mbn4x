@@ -115,15 +115,15 @@ export type Database = {
       carteira_debitos: {
         Row: {
           carteira_id: string
-          debito_id: number
+          guia_id: number
         }
         Insert: {
           carteira_id: string
-          debito_id: number
+          guia_id: number
         }
         Update: {
           carteira_id?: string
-          debito_id?: number
+          guia_id?: number
         }
         Relationships: [
           {
@@ -134,11 +134,11 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
-            foreignKeyName: 'carteira_debitos_debito_id_fkey'
-            columns: ['debito_id']
+            foreignKeyName: 'carteira_debitos_guia_id_fkey'
+            columns: ['guia_id']
             isOneToOne: false
-            referencedRelation: 'Debitos'
-            referencedColumns: ['IdParcela']
+            referencedRelation: 'Guias'
+            referencedColumns: ['IdGuia']
           },
         ]
       }
@@ -1078,7 +1078,7 @@ export type Database = {
     }
     Functions: {
       bulk_associate_debitos: {
-        Args: { p_carteira_id: string; p_debito_ids: number[] }
+        Args: { p_carteira_id: string; p_guia_ids: number[] }
         Returns: Json
       }
       create_user_by_admin: {
