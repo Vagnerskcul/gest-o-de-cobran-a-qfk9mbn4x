@@ -87,6 +87,7 @@ Deno.serve(async (req: Request) => {
           'Content-Type': 'application/json',
           'X-Auth-Token': bridgeApiKey,
         },
+        body: JSON.stringify({ tabela: 'DEBITOSMESV', limit: 100, offset: 0 }),
         signal: controller.signal,
       })
     } catch (fetchError: any) {
@@ -157,13 +158,18 @@ Deno.serve(async (req: Request) => {
     }
 
     const data = await response.json()
-    const records: any[] = data?.data || data?.records || (Array.isArray(data) ? data : [])
+    let records: any[] = data?.data || data?.records || (Array.isArray(data) ? data : [])
+
+    if (Array.isArray(records) && records.length > 100) {
+      records = records.slice(0, 100)
+    }
 
     return new Response(
       JSON.stringify({
         success: true,
         data: records,
         total: records.length,
+        sourceTotal: data?.total ?? records.length,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

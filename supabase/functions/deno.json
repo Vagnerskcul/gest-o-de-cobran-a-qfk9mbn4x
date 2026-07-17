@@ -1,7 +1,7 @@
 {
   "_versions": {
     "typebot-webhook": 26,
-    "test-legacy-connection": 14,
+    "test-legacy-connection": 15,
     "sync-legacy-data": 13,
     "whatsapp-webhook": 6
   }

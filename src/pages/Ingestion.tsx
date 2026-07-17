@@ -8,10 +8,10 @@ import {
   CheckCircle2,
   ArrowRight,
   Inbox,
+  Eye,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -31,25 +31,95 @@ interface LegacyRow {
   [key: string]: any
 }
 
+const PRIORITY_COLUMNS = [
+  'IDPARCELA',
+  'IdParcela',
+  'IDGUIA',
+  'IdGuia',
+  'DOCTO',
+  'EXERCICIO',
+  'ExercicioLancto',
+  'VLRORIGINAL',
+  'VlrOriginal',
+  'VLRPARCELA',
+  'VlrParcela',
+  'VENCTO',
+  'Vencto',
+  'IDDEVEDOR',
+  'IdDevedor',
+  'IDORIGEM',
+  'IdOrigem',
+  'STATUS',
+  'status',
+]
+
+const COLUMN_LABELS: Record<string, string> = {
+  IDPARCELA: 'IdParcela',
+  IDGUIA: 'IdGuia',
+  DOCTO: 'CodTributo (DOCTO)',
+  EXERCICIO: 'ExercicioLancto',
+  VLRORIGINAL: 'VlrOriginal',
+  VLRPARCELA: 'VlrParcela',
+  VENCTO: 'Vencto',
+  IDDEVEDOR: 'IdDevedor',
+  IDORIGEM: 'IdOrigem',
+  STATUS: 'status',
+  SETORORIGEM: 'SetorOrigem',
+  SETORDEVEDOR: 'SetorDevedor',
+  VLRJUROS: 'VlrJuros',
+  VLRMULTA: 'VlrMulta',
+  VLRTOTALGUIA: 'VlrTotalGuia',
+  VLRCORRECAO: 'VlrCorrecao',
+  VLRHONORARIOS: 'VlrHonorarios',
+  DESCONTO: 'Desconto',
+  DTCORRECAO: 'DtCorrecao',
+}
+
+function formatCurrency(value: any): string | null {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  if (isNaN(num)) return null
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num)
+}
+
+function formatDate(value: any): string | null {
+  if (!value) return null
+  const str = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    const [y, m, d] = str.split('T')[0].split('-')
+    return `${d}/${m}/${y}`
+  }
+  const brMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (brMatch) return str
+  return str
+}
+
 export default function Ingestion() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<LegacyRow[] | null>(null)
+  const [sourceTotal, setSourceTotal] = useState<number | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<number | null>(null)
+  const [rawErrorResponse, setRawErrorResponse] = useState<string | null>(null)
   const [connectionStatus, setConnectionStatus] = useState<
     'idle' | 'success' | 'error' | 'unavailable'
   >('idle')
 
   const columns = useMemo<string[]>(() => {
     if (!result || result.length === 0) return []
-    return Object.keys(result[0])
+    const allKeys = Object.keys(result[0])
+    const priority = PRIORITY_COLUMNS.filter((k) => allKeys.includes(k))
+    const rest = allKeys.filter((k) => !PRIORITY_COLUMNS.includes(k))
+    return [...priority, ...rest]
   }, [result])
 
   const testConnection = async () => {
     setLoading(true)
     setErrorMsg(null)
     setResult(null)
+    setSourceTotal(null)
     setErrorCode(null)
+    setRawErrorResponse(null)
     setConnectionStatus('idle')
 
     try {
@@ -88,6 +158,7 @@ export default function Ingestion() {
           : null
         const fullMsg = detailStr ? `${baseError}\n\nDetalhes: ${detailStr}` : baseError
         setErrorMsg(fullMsg)
+        setRawErrorResponse(detailStr || baseError)
         toast.error(code === 503 ? 'Ponte Indisponível' : 'Erro na Sincronização', {
           description: detailStr || baseError,
         })
@@ -96,6 +167,7 @@ export default function Ingestion() {
 
       const records: LegacyRow[] = data.data || []
       setResult(records)
+      setSourceTotal(data.sourceTotal ?? records.length)
       setConnectionStatus('success')
       toast.success('Conexão estabelecida com sucesso!')
     } catch (err: any) {
@@ -108,15 +180,35 @@ export default function Ingestion() {
     }
   }
 
-  const renderCellValue = (value: any) => {
+  const renderCellValue = (col: string, value: any) => {
     if (value === null || value === undefined) {
       return <span className="text-muted-foreground italic text-xs">null</span>
     }
+
+    const upperCol = col.toUpperCase()
+    if (upperCol.includes('VLR') || upperCol === 'DESCONTO' || upperCol === 'VLRTOTALGUIA') {
+      const formatted = formatCurrency(value)
+      if (formatted) {
+        return <span className="font-mono text-xs">{formatted}</span>
+      }
+    }
+
+    if (upperCol === 'VENCTO' || upperCol === 'DTCORRECAO') {
+      const formatted = formatDate(value)
+      if (formatted) {
+        return <span className="font-mono text-xs">{formatted}</span>
+      }
+    }
+
     const str = String(value)
     if (str.length > 80) {
       return <span title={str}>{str.slice(0, 80)}…</span>
     }
     return str
+  }
+
+  const getColumnLabel = (col: string): string => {
+    return COLUMN_LABELS[col] || COLUMN_LABELS[col.toUpperCase()] || col
   }
 
   return (
@@ -139,8 +231,9 @@ export default function Ingestion() {
             Status da Conexão
           </CardTitle>
           <CardDescription>
-            Realize um teste de ping e obtenha os dados da tabela <code>DEBITOSMESV</code> para
-            validar a ponte de dados.{' '}
+            Realize um teste de conexão e obtenha os primeiros 100 registros da tabela{' '}
+            <code>DEBITOSMESV</code> para validar a ponte de dados (somente leitura — não grava no
+            banco).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -190,7 +283,7 @@ export default function Ingestion() {
               ) : (
                 <Play className="w-4 h-4 mr-2" />
               )}
-              {loading ? 'Testando...' : 'Testar Conexão'}
+              {loading ? 'Buscando dados...' : 'Testar Conexão'}
             </Button>
           </div>
 
@@ -202,6 +295,14 @@ export default function Ingestion() {
               </AlertTitle>
               <AlertDescription>
                 <pre className="whitespace-pre-wrap break-words text-sm font-mono">{errorMsg}</pre>
+                {rawErrorResponse && errorCode && (
+                  <div className="mt-3 pt-3 border-t border-destructive/20">
+                    <p className="text-xs font-semibold mb-1">Resposta técnica do servidor:</p>
+                    <pre className="whitespace-pre-wrap break-words text-xs font-mono bg-destructive/5 rounded p-2 max-h-32 overflow-auto">
+                      {rawErrorResponse}
+                    </pre>
+                  </div>
+                )}
               </AlertDescription>
             </Alert>
           )}
@@ -212,7 +313,7 @@ export default function Ingestion() {
               <AlertTitle className="text-emerald-800">Conexão bem sucedida</AlertTitle>
               <AlertDescription className="text-emerald-700">
                 {result.length > 0
-                  ? `O banco de dados respondeu com sucesso. Foram encontrados ${result.length} registros na tabela DEBITOSMESV.`
+                  ? `O banco de dados respondeu com sucesso. Foram encontrados ${result.length} registros (de um total de ${sourceTotal ?? result.length} na origem) na tabela DEBITOSMESV.`
                   : 'Conexão ok, mas nenhum dado foi retornado da tabela DEBITOSMESV.'}
               </AlertDescription>
             </Alert>
@@ -225,10 +326,13 @@ export default function Ingestion() {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle>Preview de Dados — Tabela DEBITOSMESV</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Eye className="w-5 h-5 text-primary" />
+              Preview de Dados — Tabela DEBITOSMESV
+            </CardTitle>
             <CardDescription>
               {result.length > 0
-                ? `${result.length} registros retornados. ${columns.length} colunas detectadas dinamicamente.`
+                ? `${result.length} registros retornados. ${columns.length} colunas detectadas. Campos mapeados para a tabela Debitos destacados primeiro.`
                 : 'Nenhum registro retornado.'}
             </CardDescription>
           </CardHeader>
@@ -245,11 +349,17 @@ export default function Ingestion() {
                 <Table>
                   <TableHeader className="sticky top-0 bg-slate-50 z-10 shadow-sm">
                     <TableRow>
-                      {columns.map((col) => (
-                        <TableHead key={col} className="whitespace-nowrap">
-                          {col}
-                        </TableHead>
-                      ))}
+                      {columns.map((col) => {
+                        const isPriority = PRIORITY_COLUMNS.includes(col)
+                        return (
+                          <TableHead
+                            key={col}
+                            className={`whitespace-nowrap ${isPriority ? 'font-bold text-primary' : ''}`}
+                          >
+                            {getColumnLabel(col)}
+                          </TableHead>
+                        )
+                      })}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -257,7 +367,7 @@ export default function Ingestion() {
                       <TableRow key={rIdx}>
                         {columns.map((col) => (
                           <TableCell key={col} className="whitespace-nowrap max-w-[250px] truncate">
-                            {renderCellValue(row[col])}
+                            {renderCellValue(col, row[col])}
                           </TableCell>
                         ))}
                       </TableRow>
