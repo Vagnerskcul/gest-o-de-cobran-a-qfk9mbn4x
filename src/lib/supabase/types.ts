@@ -149,6 +149,7 @@ export type Database = {
           nome: string
           responsavel: string | null
           status: string
+          tipo_agrupamento: string | null
           user_id: string | null
         }
         Insert: {
@@ -157,6 +158,7 @@ export type Database = {
           nome: string
           responsavel?: string | null
           status?: string
+          tipo_agrupamento?: string | null
           user_id?: string | null
         }
         Update: {
@@ -165,6 +167,7 @@ export type Database = {
           nome?: string
           responsavel?: string | null
           status?: string
+          tipo_agrupamento?: string | null
           user_id?: string | null
         }
         Relationships: []
@@ -782,6 +785,39 @@ export type Database = {
             referencedColumns: ['id']
           },
         ]
+      }
+      rotinas_cobranca: {
+        Row: {
+          ativo: boolean | null
+          configuracao: Json | null
+          created_at: string
+          descricao: string | null
+          id: string
+          nome: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean | null
+          configuracao?: Json | null
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean | null
+          configuracao?: Json | null
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       sms_templates: {
         Row: {

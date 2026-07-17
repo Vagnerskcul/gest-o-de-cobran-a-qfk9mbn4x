@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -26,179 +25,95 @@ import {
 } from '@/components/ui/select'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
+import { buildGroupedQuery, makeGroupKey } from '@/services/debitos-agrupados'
 import { Search, SlidersHorizontal, Layers, Loader2, ChevronDown, Receipt } from 'lucide-react'
 import { toast } from 'sonner'
+
+const emptyFilters: FiltersState = {
+  inscricao: '',
+  nome: '',
+  cgccpf: '',
+  crc: '',
+  tributo: '',
+  exercicio: '',
+  vlrMin: '',
+  vlrMax: '',
+  endereco: '',
+  cep: '',
+  bairro: '',
+  loteamento: '',
+  matricula: '',
+  quadra: '',
+  lotes: '',
+  tipoContribuinte: 'todos',
+}
 
 export default function Index() {
   const [debitos, setDebitos] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [walletDialogOpen, setWalletDialogOpen] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [totalCount, setTotalCount] = useState(0)
-
-  const [advancedFilters, setAdvancedFilters] = useState<FiltersState>({
-    inscricao: '',
-    nome: '',
-    cgccpf: '',
-    crc: '',
-    tributo: '',
-    exercicio: '',
-    vlrMin: '',
-    vlrMax: '',
-    endereco: '',
-    cep: '',
-    bairro: '',
-    loteamento: '',
-    matricula: '',
-    quadra: '',
-    lotes: '',
-    tipoContribuinte: 'todos',
-  })
-
-  const buildQuery = useCallback(
-    (isCount = false) => {
-      let query = supabase.from('Debitos' as any).select(
-        isCount
-          ? 'IdGuia, Fisicos!inner(Inscricao, Fisico_outros!inner(EhPrincipal, DtSaida, Contribuintes!inner(CRC, Nome, CgcCpf))), Tributos!inner(Descricao)'
-          : `
-          IdGuia, ExercicioLancto, VlrTotalGuia, VlrOriginal, VlrCorrecao, VlrJuros, VlrMulta, VlrHonorarios,
-          Fisicos!inner (
-            Inscricao, ImovelEndereco, ImovelBairro, ImovelCep,
-            Fisico_outros!inner (
-              EhPrincipal, DtSaida,
-              Contribuintes!inner (
-                CRC, Nome, CgcCpf
-              )
-            )
-          ),
-          Tributos!inner(Descricao)
-        `,
-        isCount ? undefined : { count: 'exact' },
-      )
-
-      // @ts-expect-error - column created via migration for active wallet exclusivity
-      query = query.eq('in_active_wallet', false)
-
-      if (searchTerm) {
-        query = query.ilike('Fisicos.Inscricao', `%${searchTerm}%`)
-      }
-
-      if (advancedFilters.inscricao)
-        query = query.ilike('Fisicos.Inscricao', `%${advancedFilters.inscricao}%`)
-      if (advancedFilters.endereco)
-        query = query.ilike('Fisicos.ImovelEndereco', `%${advancedFilters.endereco}%`)
-      if (advancedFilters.bairro)
-        query = query.ilike('Fisicos.ImovelBairro', `%${advancedFilters.bairro}%`)
-      if (advancedFilters.cep) query = query.ilike('Fisicos.ImovelCep', `%${advancedFilters.cep}%`)
-
-      if (advancedFilters.nome)
-        query = query.ilike('Fisicos.Fisico_outros.Contribuintes.Nome', `%${advancedFilters.nome}%`)
-      if (advancedFilters.cgccpf)
-        query = query.ilike(
-          'Fisicos.Fisico_outros.Contribuintes.CgcCpf',
-          `%${advancedFilters.cgccpf}%`,
-        )
-      if (advancedFilters.crc)
-        query = query.eq('Fisicos.Fisico_outros.Contribuintes.CRC', advancedFilters.crc)
-
-      if (advancedFilters.tributo)
-        query = query.ilike('Tributos.Descricao', `%${advancedFilters.tributo}%`)
-      if (advancedFilters.exercicio) query = query.eq('ExercicioLancto', advancedFilters.exercicio)
-      if (advancedFilters.vlrMin) query = query.gte('VlrTotalGuia', advancedFilters.vlrMin)
-      if (advancedFilters.vlrMax) query = query.lte('VlrTotalGuia', advancedFilters.vlrMax)
-
-      if (advancedFilters.tipoContribuinte === 'principal') {
-        query = query.in('Fisicos.Fisico_outros.EhPrincipal', ['S', 'SIM', 'Sim', 'sim'])
-      } else {
-        query = query.is('Fisicos.Fisico_outros.DtSaida', null)
-      }
-
-      return query
-    },
-    [searchTerm, advancedFilters],
-  )
+  const [advancedFilters, setAdvancedFilters] = useState<FiltersState>(emptyFilters)
 
   const loadData = useCallback(async () => {
     setLoading(true)
-
-    let query = buildQuery(false)
-
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
-
-    query = query.range(from, to).order('IdGuia', { ascending: false })
-
-    const { data, count, error } = await query
+    const { data, count, error } = await buildGroupedQuery(searchTerm, advancedFilters)
+      .range(from, to)
+      .order('IdGuia', { ascending: false })
 
     if (error) {
       console.error(error)
       toast.error('Erro ao buscar débitos')
     } else {
-      const mapped = (data || []).map((item) => {
-        const fisico = Array.isArray(item.Fisicos) ? item.Fisicos[0] : item.Fisicos
-        const fo = Array.isArray(fisico?.Fisico_outros)
-          ? fisico?.Fisico_outros[0]
-          : fisico?.Fisico_outros
-        const cont = Array.isArray(fo?.Contribuintes) ? fo?.Contribuintes[0] : fo?.Contribuintes
-        const trib = Array.isArray(item.Tributos) ? item.Tributos[0] : item.Tributos
-
-        return {
-          id: item.IdGuia,
-          inscricao: fisico?.Inscricao || '',
-          contribuinte: cont?.Nome || 'N/I',
-          cpfCnpj: cont?.CgcCpf || '',
-          tributo: trib?.Descricao || '',
-          exercicio: item.ExercicioLancto,
-          valor: item.VlrTotalGuia || 0,
-        }
-      })
-      setDebitos(mapped)
+      setDebitos(data || [])
       setTotalCount(count || 0)
     }
     setLoading(false)
-  }, [buildQuery, page, pageSize])
+  }, [searchTerm, advancedFilters, page, pageSize])
 
   useEffect(() => {
     loadData()
   }, [loadData])
 
   const handleSelectAllPage = (checked: boolean) => {
+    const pageKeys = debitos.map(makeGroupKey)
     if (checked) {
-      const pageIds = debitos.map((d) => d.id)
-      setSelectedIds((prev) => [...new Set([...prev, ...pageIds])])
+      setSelectedGroups((prev) => [...new Set([...prev, ...pageKeys])])
     } else {
-      const pageIds = debitos.map((d) => d.id)
-      setSelectedIds((prev) => prev.filter((x) => !pageIds.includes(x)))
+      setSelectedGroups((prev) => prev.filter((k) => !pageKeys.includes(k)))
     }
   }
 
   const handleSelectAllFiltered = async () => {
     setLoading(true)
-    const query = buildQuery(true).limit(100000)
-    const { data, error } = await query
-
+    const { data, error } = await buildGroupedQuery(searchTerm, advancedFilters, true).limit(100000)
     if (error) {
-      console.error(error)
       toast.error('Erro ao selecionar todos')
     } else {
-      const allIds = (data || []).map((item: any) => item.IdGuia)
-      setSelectedIds([...new Set(allIds)])
-      toast.success(`${allIds.length} registros selecionados`)
+      const allKeys = (data || []).map(makeGroupKey)
+      setSelectedGroups([...new Set(allKeys)])
+      toast.success(`${allKeys.length} guias selecionados`)
     }
     setLoading(false)
   }
 
-  const handleSelectOne = (id: number, checked: boolean) => {
+  const handleSelectOne = (key: string, checked: boolean) => {
     if (checked) {
-      setSelectedIds((prev) => [...new Set([...prev, id])])
+      setSelectedGroups((prev) => [...new Set([...prev, key])])
     } else {
-      setSelectedIds((prev) => prev.filter((x) => x !== id))
+      setSelectedGroups((prev) => prev.filter((k) => k !== key))
     }
   }
+
+  const allPageKeys = debitos.map(makeGroupKey)
+  const allPageSelected = debitos.length > 0 && allPageKeys.every((k) => selectedGroups.includes(k))
 
   return (
     <div className="p-6 max-w-7xl mx-auto h-full flex flex-col bg-[#F9FAFB]">
@@ -208,20 +123,18 @@ export default function Index() {
             <Receipt className="w-6 h-6 text-primary" /> Débitos a cobrar
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Pesquise e selecione débitos disponíveis para adicionar em carteiras.
+            Pesquise e selecione guias agrupadas para adicionar em carteiras.
           </p>
         </div>
-        <div className="flex gap-2">
-          {selectedIds.length > 0 && (
-            <Button
-              onClick={() => setWalletDialogOpen(true)}
-              className="bg-primary hover:bg-primary/90"
-            >
-              <Layers className="w-4 h-4 mr-2" />
-              Inserir em Carteira ({selectedIds.length})
-            </Button>
-          )}
-        </div>
+        {selectedGroups.length > 0 && (
+          <Button
+            onClick={() => setWalletDialogOpen(true)}
+            className="bg-primary hover:bg-primary/90"
+          >
+            <Layers className="w-4 h-4 mr-2" />
+            Inserir em Carteira ({selectedGroups.length})
+          </Button>
+        )}
       </div>
 
       <div className="bg-white p-4 rounded-lg shadow-sm border border-border mb-4 flex gap-2">
@@ -252,9 +165,7 @@ export default function Index() {
                 <TableHead className="w-16">
                   <div className="flex items-center gap-1">
                     <Checkbox
-                      checked={
-                        debitos.length > 0 && debitos.every((d) => selectedIds.includes(d.id))
-                      }
+                      checked={allPageSelected}
                       onCheckedChange={(c) => handleSelectAllPage(!!c)}
                     />
                     <DropdownMenu>
@@ -273,7 +184,7 @@ export default function Index() {
                         <DropdownMenuItem onClick={handleSelectAllFiltered}>
                           Selecionar todos ({totalCount})
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSelectedIds([])}>
+                        <DropdownMenuItem onClick={() => setSelectedGroups([])}>
                           Desmarcar todos
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -283,62 +194,63 @@ export default function Index() {
                 <TableHead>Guia</TableHead>
                 <TableHead>Inscrição</TableHead>
                 <TableHead>Contribuinte</TableHead>
-                <TableHead>Tributo/Ano</TableHead>
+                <TableHead>Tributo</TableHead>
+                <TableHead>Ano</TableHead>
                 <TableHead className="text-right">Valor Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-32 text-center">
+                  <TableCell colSpan={7} className="h-32 text-center">
                     <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                   </TableCell>
                 </TableRow>
               ) : debitos.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                    Nenhum débito disponível encontrado. (Débitos em carteiras ativas não são
-                    listados)
+                  <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
+                    Nenhuma guia disponível encontrada.
                   </TableCell>
                 </TableRow>
               ) : (
-                debitos.map((d) => (
-                  <TableRow key={d.id} className={selectedIds.includes(d.id) ? 'bg-slate-50' : ''}>
-                    <TableCell>
-                      <Checkbox
-                        checked={selectedIds.includes(d.id)}
-                        onCheckedChange={(c) => handleSelectOne(d.id, !!c)}
-                      />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{d.id}</TableCell>
-                    <TableCell className="font-mono text-xs">{d.inscricao}</TableCell>
-                    <TableCell
-                      className="font-medium max-w-[200px] truncate"
-                      title={d.contribuinte}
-                    >
-                      {d.contribuinte}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {d.tributo} {d.exercicio ? `- ${d.exercicio}` : ''}
-                    </TableCell>
-                    <TableCell className="text-right font-medium text-destructive">
-                      {new Intl.NumberFormat('pt-BR', {
-                        style: 'currency',
-                        currency: 'BRL',
-                      }).format(d.valor)}
-                    </TableCell>
-                  </TableRow>
-                ))
+                debitos.map((d) => {
+                  const key = makeGroupKey(d)
+                  const isSelected = selectedGroups.includes(key)
+                  return (
+                    <TableRow key={key} className={isSelected ? 'bg-slate-50' : ''}>
+                      <TableCell>
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={(c) => handleSelectOne(key, !!c)}
+                        />
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{d.IdGuia}</TableCell>
+                      <TableCell className="font-mono text-xs">{d.Inscricao || '-'}</TableCell>
+                      <TableCell
+                        className="font-medium max-w-[200px] truncate"
+                        title={d.Nome || ''}
+                      >
+                        {d.Nome || 'N/I'}
+                      </TableCell>
+                      <TableCell className="text-xs">{d.tributo_descricao || '-'}</TableCell>
+                      <TableCell className="text-xs">{d.ExercicioLancto || '-'}</TableCell>
+                      <TableCell className="text-right font-medium text-destructive">
+                        {new Intl.NumberFormat('pt-BR', {
+                          style: 'currency',
+                          currency: 'BRL',
+                        }).format(d.vlr_total || 0)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
               )}
             </TableBody>
           </Table>
         </div>
         <div className="p-4 border-t border-border flex justify-between items-center bg-slate-50 text-sm flex-wrap gap-4">
-          <div className="text-muted-foreground flex items-center gap-4">
-            <span>
-              {selectedIds.length} selecionado(s) de {totalCount} registros
-            </span>
-          </div>
+          <span className="text-muted-foreground">
+            {selectedGroups.length} selecionado(s) de {totalCount} registros
+          </span>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground">Itens por página:</span>
@@ -397,13 +309,12 @@ export default function Index() {
           setPage(1)
         }}
       />
-
       <WalletDialog
         open={walletDialogOpen}
         onOpenChange={setWalletDialogOpen}
-        selectedIds={selectedIds}
+        selectedGroups={selectedGroups}
         onSuccess={() => {
-          setSelectedIds([])
+          setSelectedGroups([])
           loadData()
         }}
       />

@@ -20,15 +20,16 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
+import { fetchParcelasByGroups } from '@/services/debitos-agrupados'
 
 interface WalletDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  selectedIds: number[]
+  selectedGroups: string[]
   onSuccess: () => void
 }
 
-export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: WalletDialogProps) {
+export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: WalletDialogProps) {
   const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [name, setName] = useState('')
   const [responsible, setResponsible] = useState('')
@@ -47,7 +48,6 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         .neq('status', 'Excluída')
         .order('nome')
         .then(({ data }) => setWallets(data || []))
-
       supabase
         .from('perfis')
         .select('id, nome')
@@ -60,6 +60,25 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
   const handleConfirm = async () => {
     setLoading(true)
 
+    let parcelas: number[]
+    try {
+      parcelas = await fetchParcelasByGroups(selectedGroups)
+    } catch {
+      toast({ title: 'Erro', description: 'Erro ao buscar parcelas.', variant: 'destructive' })
+      setLoading(false)
+      return
+    }
+
+    if (parcelas.length === 0) {
+      toast({
+        title: 'Aviso',
+        description: 'Nenhuma parcela disponível para as guias selecionadas.',
+        variant: 'destructive',
+      })
+      setLoading(false)
+      return
+    }
+
     if (mode === 'new') {
       if (!name) {
         setLoading(false)
@@ -67,7 +86,6 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
       }
 
       const finalResponsible = responsible === 'none' ? null : responsible
-
       const { data: wallet, error } = await supabase
         .from('carteiras')
         .insert({ nome: name, responsavel: finalResponsible, status })
@@ -80,9 +98,12 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         return
       }
 
-      const links = selectedIds.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
+      const links = parcelas.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
       await supabase.from('carteira_debitos').insert(links)
-      toast({ title: 'Sucesso', description: 'Carteira criada!' })
+      toast({
+        title: 'Sucesso',
+        description: `${parcelas.length} parcelas adicionadas à nova carteira!`,
+      })
     } else {
       if (!existingWalletId) {
         setLoading(false)
@@ -93,7 +114,7 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         })
       }
 
-      const links = selectedIds.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
+      const links = parcelas.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
       const { error } = await supabase
         .from('carteira_debitos')
         .upsert(links, { onConflict: 'carteira_id,debito_id' })
@@ -103,7 +124,10 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         setLoading(false)
         return
       }
-      toast({ title: 'Sucesso', description: 'Débitos adicionados à carteira existente!' })
+      toast({
+        title: 'Sucesso',
+        description: `${parcelas.length} parcelas adicionadas à carteira!`,
+      })
     }
 
     onSuccess()
@@ -119,7 +143,8 @@ export function WalletDialog({ open, onOpenChange, selectedIds, onSuccess }: Wal
         <DialogHeader>
           <DialogTitle>Gerenciar Carteira</DialogTitle>
           <DialogDescription>
-            Você está prestes a associar {selectedIds.length} débitos a uma carteira.
+            Você selecionou {selectedGroups.length} guia(s). As parcelas disponíveis (
+            {selectedGroups.length > 0 ? 'buscando...' : '0'}) serão associadas à carteira.
           </DialogDescription>
         </DialogHeader>
 
