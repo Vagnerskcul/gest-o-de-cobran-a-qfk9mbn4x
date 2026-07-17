@@ -94,24 +94,20 @@ export async function getResumableSync(): Promise<SyncProgress | null> {
 }
 
 export async function resumeSync(syncId?: string): Promise<TriggerSyncResponse> {
-  try {
-    const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
-      method: 'POST',
-      body: { action: 'resume', syncId },
-    })
+  const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
+    method: 'POST',
+    body: { action: 'resume', syncId },
+  })
 
-    if (error) {
-      throw new Error(error.message || 'Erro ao retomar sincronização')
-    }
-
-    if (data && data.success === false) {
-      throw new Error(data.message || data.error || 'Erro na resposta da Edge Function')
-    }
-
-    return data as TriggerSyncResponse
-  } catch (err: any) {
-    throw err
+  if (error) {
+    throw new Error(error.message || 'Erro ao retomar sincronização')
   }
+
+  if (data && data.success === false) {
+    throw new Error(data.message || data.error || 'Erro na resposta da Edge Function')
+  }
+
+  return data as TriggerSyncResponse
 }
 
 export async function cancelSync(syncId: string): Promise<boolean> {
