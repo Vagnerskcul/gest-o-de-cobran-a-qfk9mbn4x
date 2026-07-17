@@ -1077,6 +1077,10 @@ export type Database = {
       }
     }
     Functions: {
+      bulk_associate_debitos: {
+        Args: { p_carteira_id: string; p_debito_ids: number[] }
+        Returns: Json
+      }
       create_user_by_admin: {
         Args: {
           p_cpf: string

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -24,7 +25,8 @@ import { useToast } from '@/hooks/use-toast'
 import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
-const RPC_BATCH_SIZE = 10000
+const RPC_BATCH_SIZE = 50
+const BATCH_DELAY_MS = 200
 
 interface BulkResult {
   inserted: number
@@ -45,7 +47,7 @@ async function bulkAssociate(
     const chunkNum = Math.floor(i / RPC_BATCH_SIZE) + 1
 
     onProgress(
-      `Associando parcelas — lote ${chunkNum} de ${totalChunks}...`,
+      `Processando lote ${chunkNum} de ${totalChunks}...`,
       Math.round((chunkNum / totalChunks) * 100),
     )
 
@@ -63,6 +65,10 @@ async function bulkAssociate(
     const result = data as BulkResult
     totalInserted += result?.inserted ?? 0
     totalAlreadyLinked += result?.already_linked ?? 0
+
+    if (i + RPC_BATCH_SIZE < debitoIds.length) {
+      await new Promise((resolve) => setTimeout(resolve, BATCH_DELAY_MS))
+    }
   }
 
   return { inserted: totalInserted, already_linked: totalAlreadyLinked }
@@ -334,7 +340,14 @@ export function WalletDialog({
             Cancelar
           </Button>
           <Button onClick={handleConfirm} disabled={loading}>
-            {loading ? 'Salvando...' : 'Confirmar'}
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Processando...
+              </>
+            ) : (
+              'Confirmar'
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>
