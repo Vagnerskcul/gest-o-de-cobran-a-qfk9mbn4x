@@ -123,6 +123,91 @@ Deno.serve(async (req: Request) => {
       })
     }
 
+    if (action === 'resume') {
+      const targetTable = body.target_table || 'DEBITOSMESV'
+
+      const { data: active } = await sb
+        .from('sync_progress')
+        .select('*')
+        .eq('status', 'processing')
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (active) {
+        return json({
+          success: true,
+          syncId: active.id,
+          message: 'Sincronização já em andamento',
+          status: active.status,
+          total_records: active.total_records,
+          processed_records: active.processed_records,
+        })
+      }
+
+      const syncId = body.syncId
+      let resumeRec: any = null
+
+      if (syncId) {
+        const { data: rec } = await sb.from('sync_progress').select('*').eq('id', syncId).single()
+        resumeRec = rec
+      } else {
+        const { data: rec } = await sb
+          .from('sync_progress')
+          .select('*')
+          .in('status', ['failed', 'error', 'cancelled'])
+          .order('started_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        resumeRec = rec
+      }
+
+      if (!resumeRec) {
+        return json(
+          { success: false, message: 'Nenhuma sincronização anterior encontrada para retomar' },
+          404,
+        )
+      }
+
+      const resumeOffset = Number(resumeRec.last_offset ?? 0)
+      const resumeProcessed = Number(resumeRec.processed_records ?? 0)
+      const resumeTotal = Number(resumeRec.total_records ?? 0)
+
+      await updateProgress(sb, resumeRec.id, {
+        status: 'processing',
+        error_message: null,
+        completed_at: null,
+      })
+
+      try {
+        await selfInvoke(sb, {
+          action: 'process',
+          syncId: resumeRec.id,
+          offset: resumeOffset,
+          target_table: targetTable,
+        })
+      } catch (invokeErr: any) {
+        await updateProgress(sb, resumeRec.id, {
+          status: 'error',
+          error_message: `Falha ao retomar processamento: ${invokeErr.message}`,
+          completed_at: new Date().toISOString(),
+        })
+        return json(
+          { success: false, message: 'Falha ao retomar processamento', error: invokeErr.message },
+          500,
+        )
+      }
+
+      return json({
+        success: true,
+        syncId: resumeRec.id,
+        message: 'Sincronização retomada a partir do offset ' + resumeOffset,
+        processed_records: resumeProcessed,
+        total_records: resumeTotal,
+        last_offset: resumeOffset,
+      })
+    }
+
     if (action === 'process') {
       const { syncId, offset: startOffset, target_table: targetTableParam } = body
       const targetTableKey = targetTableParam || 'DEBITOSMESV'
@@ -228,7 +313,54 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, message: cleanError, error: dbErrorMsg }, 502)
       }
 
-      const bridgeData = await bridgeResp.json()
+      let bridgeData: any
+      try {
+        const responseText = await bridgeResp.text()
+
+        const isHtml =
+          responseText.trim().toLowerCase().startsWith('<!doctype html') ||
+          responseText.trim().toLowerCase().startsWith('<html')
+
+        if (isHtml) {
+          const cleanError =
+            'O servidor de origem retornou uma página HTML em vez de JSON. Possível erro 503 ou indisponibilidade temporária.'
+          await updateProgress(sb, syncId, {
+            status: 'failed',
+            error_message: cleanError,
+            completed_at: new Date().toISOString(),
+          })
+          return json({ success: false, message: cleanError, error: cleanError }, 502)
+        }
+
+        try {
+          bridgeData = JSON.parse(responseText)
+        } catch (parseErr: any) {
+          const snippet = responseText.slice(0, 500)
+          const cleanError = `Erro ao parsear resposta JSON: ${parseErr.message}. Resposta recebida (primeiros 500 chars): ${snippet}`
+          await updateProgress(sb, syncId, {
+            status: 'failed',
+            error_message: cleanError,
+            completed_at: new Date().toISOString(),
+          })
+          return json(
+            {
+              success: false,
+              message: 'Resposta não-JSON do servidor de origem',
+              error: cleanError,
+            },
+            502,
+          )
+        }
+      } catch (readErr: any) {
+        const cleanError = `Erro ao ler resposta do servidor: ${readErr.message}`
+        await updateProgress(sb, syncId, {
+          status: 'failed',
+          error_message: cleanError,
+          completed_at: new Date().toISOString(),
+        })
+        return json({ success: false, message: cleanError, error: cleanError }, 502)
+      }
+
       const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
       const apiTotalCount = bridgeData.total ?? 0
 
@@ -290,7 +422,7 @@ Deno.serve(async (req: Request) => {
         }
         if (batchProcessed === 0) {
           await updateProgress(sb, syncId, {
-            status: 'error',
+            status: 'failed',
             error_message: `Erro ao inserir no banco (Batch falhou totalmente): ${lastErr}`,
             completed_at: new Date().toISOString(),
           })
@@ -321,7 +453,7 @@ Deno.serve(async (req: Request) => {
           })
         } catch (invokeErr: any) {
           await updateProgress(sb, syncId, {
-            status: 'error',
+            status: 'failed',
             error_message: `Falha ao processar próximo lote: ${invokeErr.message}`,
             completed_at: new Date().toISOString(),
           })

@@ -11,8 +11,10 @@ import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import {
   triggerSync,
+  resumeSync,
   getSyncProgress,
   getActiveSync,
+  getResumableSync,
   cancelSync,
   SyncProgress,
 } from '@/services/sync-legacy'
@@ -22,13 +24,16 @@ interface SyncStoreState {
   status: 'idle' | 'processing' | 'completed' | 'failed' | 'error' | 'cancelled'
   processedCount: number
   totalCount: number
+  lastOffset: number
   error: string | null
   statusMessage: string
   syncId: string | null
+  canResume: boolean
 }
 
 interface SyncStoreContextValue extends SyncStoreState {
   triggerSync: (targetTable?: string) => Promise<void>
+  resumeSync: () => Promise<void>
   cancelActiveSync: () => Promise<void>
   resetState: () => void
 }
@@ -38,9 +43,11 @@ const initialState: SyncStoreState = {
   status: 'idle',
   processedCount: 0,
   totalCount: 0,
+  lastOffset: 0,
   error: null,
   statusMessage: '',
   syncId: null,
+  canResume: false,
 }
 
 const SyncStoreContext = createContext<SyncStoreContextValue | undefined>(undefined)
@@ -52,19 +59,22 @@ export const useSyncStore = () => {
 }
 
 function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
+  const isResumable = ['failed', 'error', 'cancelled'].includes(progress.status)
   return {
     isSyncing: progress.status === 'processing',
     status: progress.status as SyncStoreState['status'],
     processedCount: progress.processed_records || 0,
     totalCount: progress.total_records || 0,
+    lastOffset: progress.last_offset || 0,
     error: progress.error_message,
+    canResume: isResumable && (progress.processed_records || 0) > 0,
     statusMessage:
       progress.status === 'completed'
         ? 'Sincronização concluída com sucesso'
         : progress.status === 'failed' || progress.status === 'error'
-          ? `Erro: ${progress.error_message}`
+          ? `Parou em ${progress.processed_records || 0} registros (offset: ${progress.last_offset || 0})`
           : progress.status === 'cancelled'
-            ? 'Sincronização cancelada pelo usuário'
+            ? `Sincronização cancelada — ${progress.processed_records || 0} registros processados`
             : 'Sincronização em andamento no servidor...',
     syncId: progress.id,
   }
@@ -103,7 +113,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
             })
           } else {
             toast.error('Falha na sincronização', {
-              description: progress.error_message || undefined,
+              description: `Parou em ${progress.processed_records || 0} registros. Você pode retomar.`,
             })
           }
         }
@@ -135,6 +145,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
             status: 'processing',
             processedCount: result.processed_records || 0,
             totalCount: result.total_records || 0,
+            canResume: false,
             statusMessage: isExisting
               ? 'Sincronização já está em andamento'
               : 'Sincronização em andamento no servidor...',
@@ -157,6 +168,51 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
     [startPolling],
   )
 
+  const handleResumeSync = useCallback(async () => {
+    setState((prev) => ({
+      ...prev,
+      isSyncing: true,
+      status: 'processing',
+      error: null,
+      canResume: false,
+      statusMessage: `Retomando a partir de ${prev.processedCount} registros (offset: ${prev.lastOffset})...`,
+    }))
+
+    try {
+      const result = await resumeSync(state.syncId || undefined)
+
+      if (result.success && result.syncId) {
+        setState((prev) => ({
+          ...prev,
+          syncId: result.syncId,
+          isSyncing: true,
+          status: 'processing',
+          processedCount: result.processed_records || prev.processedCount,
+          totalCount: result.total_records || prev.totalCount,
+          lastOffset: (result as any).last_offset || prev.lastOffset,
+          canResume: false,
+          statusMessage: 'Sincronização retomada em segundo plano...',
+        }))
+        startPolling(result.syncId)
+        toast.success('Sincronização retomada', {
+          description: `Continuando a partir de ${result.processed_records || state.processedCount} registros processados.`,
+        })
+      } else {
+        throw new Error(result.message || 'Erro ao retomar sincronização')
+      }
+    } catch (err: any) {
+      setState((prev) => ({
+        ...prev,
+        isSyncing: false,
+        status: 'failed',
+        error: err.message,
+        canResume: true,
+        statusMessage: `Erro ao retomar: ${err.message}`,
+      }))
+      toast.error('Falha ao retomar sincronização', { description: err.message })
+    }
+  }, [state.syncId, state.processedCount, state.lastOffset, startPolling])
+
   const cancelActiveSync = useCallback(async () => {
     if (!state.syncId || !state.isSyncing) return
     try {
@@ -165,6 +221,7 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
         ...prev,
         isSyncing: false,
         status: 'cancelled',
+        canResume: true,
         statusMessage: 'Sincronização cancelada pelo usuário',
       }))
       stopPolling()
@@ -181,20 +238,32 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (!user) return
-    const checkActiveSync = async () => {
+    const checkSyncState = async () => {
       const active = await getActiveSync()
       if (active) {
         setState((prev) => ({ ...prev, ...mapProgressToState(active) }))
         startPolling(active.id)
+        return
+      }
+
+      const resumable = await getResumableSync()
+      if (resumable) {
+        setState((prev) => ({ ...prev, ...mapProgressToState(resumable) }))
       }
     }
-    checkActiveSync()
+    checkSyncState()
     return () => stopPolling()
   }, [user, startPolling, stopPolling])
 
   return (
     <SyncStoreContext.Provider
-      value={{ ...state, triggerSync: handleTriggerSync, cancelActiveSync, resetState }}
+      value={{
+        ...state,
+        triggerSync: handleTriggerSync,
+        resumeSync: handleResumeSync,
+        cancelActiveSync,
+        resetState,
+      }}
     >
       {children}
     </SyncStoreContext.Provider>

@@ -10,6 +10,7 @@ import {
   Loader2,
   Activity,
   XCircle,
+  PlayCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -43,9 +44,12 @@ export function LegacySyncSection() {
     status,
     processedCount,
     totalCount,
+    lastOffset,
     error,
     statusMessage,
+    canResume,
     triggerSync,
+    resumeSync,
     cancelActiveSync,
   } = useSyncStore()
 
@@ -121,10 +125,22 @@ export function LegacySyncSection() {
                   Parar Sincronização
                 </Button>
               )}
+              {canResume && !isSyncing && (
+                <Button
+                  onClick={resumeSync}
+                  size="lg"
+                  variant="default"
+                  className="w-full md:w-auto animate-fade-in"
+                >
+                  <PlayCircle className="w-4 h-4 mr-2" />
+                  Retomar Sincronização
+                </Button>
+              )}
               <Button
                 onClick={() => triggerSync()}
                 disabled={isSyncing}
                 size="lg"
+                variant={canResume ? 'outline' : 'default'}
                 className="w-full md:w-auto"
               >
                 {isSyncing ? (
@@ -132,7 +148,7 @@ export function LegacySyncSection() {
                 ) : (
                   <RefreshCw className="w-4 h-4 mr-2" />
                 )}
-                {isSyncing ? 'Sincronizando...' : 'Sincronizar Dados'}
+                {isSyncing ? 'Sincronizando...' : 'Nova Sincronização'}
               </Button>
             </div>
           </div>
@@ -149,6 +165,24 @@ export function LegacySyncSection() {
               <p className="text-sm text-muted-foreground">
                 Registros processados: {processedCount}{' '}
                 {totalCount > 0 ? `de ${totalCount}` : '...'}
+              </p>
+            </div>
+          )}
+
+          {canResume && !isSyncing && (
+            <div className="space-y-3 animate-fade-in">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium text-amber-700">
+                  Sincronização interrompida — pronto para retomar
+                </span>
+                <span className="text-muted-foreground">
+                  {totalCount > 0 ? `${progressPct}%` : '—'}
+                </span>
+              </div>
+              <Progress value={progressPct} className="h-2" />
+              <p className="text-sm text-muted-foreground">
+                Registros processados: {processedCount} {totalCount > 0 ? `de ${totalCount}` : ''}
+                {lastOffset > 0 && ` • Último offset: ${lastOffset}`}
               </p>
             </div>
           )}
@@ -177,7 +211,7 @@ export function LegacySyncSection() {
               <AlertTitle className="text-orange-800">Sincronização Cancelada</AlertTitle>
               <AlertDescription className="text-orange-700">
                 O processo foi interrompido pelo usuário. {processedCount} registros foram
-                processados.
+                processados. Você pode retomar a sincronização a partir do ponto de parada.
               </AlertDescription>
             </Alert>
           )}
@@ -186,7 +220,16 @@ export function LegacySyncSection() {
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Erro na Sincronização</AlertTitle>
-              <AlertDescription className="break-all whitespace-pre-wrap">{error}</AlertDescription>
+              <AlertDescription>
+                <div className="break-all whitespace-pre-wrap">{error}</div>
+                {processedCount > 0 && (
+                  <div className="mt-2 pt-2 border-t border-destructive/20 text-sm font-medium">
+                    Parou em {processedCount.toLocaleString('pt-BR')} registros
+                    {lastOffset > 0 && ` (offset: ${lastOffset})`}. Clique em "Retomar
+                    Sincronização" para continuar a partir deste ponto.
+                  </div>
+                )}
+              </AlertDescription>
             </Alert>
           )}
 
