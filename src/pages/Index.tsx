@@ -60,12 +60,16 @@ export default function Index() {
       if (error) throw error
 
       setDebts(data || [])
-      if (count !== null) {
+      if (count !== null && count > 0) {
         setTotalItems(count)
         setTotalPages(Math.ceil(count / limit))
+      } else if (data && data.length > 0) {
+        const estimatedTotal = page * limit + (data.length === limit ? limit : 0)
+        setTotalItems(estimatedTotal)
+        setTotalPages(Math.ceil(estimatedTotal / limit))
       } else {
-        setTotalItems(data?.length || 0)
-        setTotalPages(Math.ceil((data?.length || 0) / limit))
+        setTotalItems(0)
+        setTotalPages(1)
       }
     } catch (error: any) {
       console.error('Error fetching debts:', error)

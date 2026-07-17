@@ -24,7 +24,7 @@ export function buildGroupedQuery(searchTerm: string, filters: FiltersState, sel
 
   let query = (supabase as any)
     .from('view_debitos_agrupados')
-    .select(columns, selectAll ? undefined : { count: 'exact' })
+    .select(columns, selectAll ? undefined : { count: 'planned' })
 
   if (searchTerm) {
     query = query.ilike('Inscricao', `%${searchTerm}%`)
