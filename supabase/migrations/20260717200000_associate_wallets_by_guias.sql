@@ -81,6 +81,7 @@ BEGIN
 END $$;
 
 -- 12. Update bulk_associate_debitos to accept guia_ids
+DROP FUNCTION IF EXISTS public.bulk_associate_debitos(uuid, bigint[]);
 CREATE OR REPLACE FUNCTION public.bulk_associate_debitos(
   p_carteira_id uuid,
   p_guia_ids bigint[]
