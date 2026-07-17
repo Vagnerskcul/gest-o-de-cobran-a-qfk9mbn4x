@@ -739,25 +739,23 @@ export default function WalletDetails() {
                   <TableHead className="w-16 px-4">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-1.5 data-[state=open]:bg-muted hover:bg-slate-200"
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          className="inline-flex items-center justify-center h-7 px-1.5 rounded-md hover:bg-slate-200 data-[state=open]:bg-muted cursor-pointer"
                         >
-                          <div className="flex items-center gap-1.5">
-                            <Checkbox
-                              checked={
-                                selectedDebitos.length === 0
-                                  ? false
-                                  : selectedDebitos.length >= selectableCount && selectableCount > 0
-                                    ? true
-                                    : 'indeterminate'
-                              }
-                              className="pointer-events-none"
-                            />
-                            <ChevronDown className="w-3 h-3 text-muted-foreground" />
-                          </div>
-                        </Button>
+                          <Checkbox
+                            checked={
+                              selectedDebitos.length === 0
+                                ? false
+                                : selectedDebitos.length >= selectableCount && selectableCount > 0
+                                  ? true
+                                  : 'indeterminate'
+                            }
+                            className="pointer-events-none"
+                          />
+                          <ChevronDown className="w-3 h-3 ml-1.5 text-muted-foreground" />
+                        </div>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         <DropdownMenuItem onClick={handleSelectAll}>
