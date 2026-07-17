@@ -20,16 +20,30 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { supabase } from '@/lib/supabase/client'
 import { useToast } from '@/hooks/use-toast'
-import { fetchParcelasByGroups } from '@/services/debitos-agrupados'
+import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debitos-agrupados'
+import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
 interface WalletDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   selectedGroups: string[]
   onSuccess: () => void
+  filters?: FiltersState
+  searchTerm?: string
+  isSelectAll?: boolean
+  totalCount?: number
 }
 
-export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: WalletDialogProps) {
+export function WalletDialog({
+  open,
+  onOpenChange,
+  selectedGroups,
+  onSuccess,
+  filters,
+  searchTerm,
+  isSelectAll,
+  totalCount,
+}: WalletDialogProps) {
   const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [name, setName] = useState('')
   const [responsible, setResponsible] = useState('')
@@ -62,7 +76,11 @@ export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: 
 
     let parcelas: number[]
     try {
-      parcelas = await fetchParcelasByGroups(selectedGroups)
+      if (isSelectAll && filters) {
+        parcelas = await fetchParcelasByFilters(searchTerm || '', filters)
+      } else {
+        parcelas = await fetchParcelasByGroups(selectedGroups)
+      }
     } catch {
       toast({ title: 'Erro', description: 'Erro ao buscar parcelas.', variant: 'destructive' })
       setLoading(false)
@@ -99,7 +117,12 @@ export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: 
       }
 
       const links = parcelas.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
-      await supabase.from('carteira_debitos').insert(links)
+      const BATCH_SIZE = 5000
+      for (let i = 0; i < links.length; i += BATCH_SIZE) {
+        const batch = links.slice(i, i + BATCH_SIZE)
+        await supabase.from('carteira_debitos').insert(batch)
+      }
+
       toast({
         title: 'Sucesso',
         description: `${parcelas.length} parcelas adicionadas à nova carteira!`,
@@ -115,14 +138,22 @@ export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: 
       }
 
       const links = parcelas.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
-      const { error } = await supabase
-        .from('carteira_debitos')
-        .upsert(links, { onConflict: 'carteira_id,debito_id' })
+      const BATCH_SIZE = 5000
+      for (let i = 0; i < links.length; i += BATCH_SIZE) {
+        const batch = links.slice(i, i + BATCH_SIZE)
+        const { error } = await supabase
+          .from('carteira_debitos')
+          .upsert(batch, { onConflict: 'carteira_id,debito_id' })
 
-      if (error) {
-        toast({ title: 'Erro', description: 'Erro ao adicionar débitos.', variant: 'destructive' })
-        setLoading(false)
-        return
+        if (error) {
+          toast({
+            title: 'Erro',
+            description: 'Erro ao adicionar débitos.',
+            variant: 'destructive',
+          })
+          setLoading(false)
+          return
+        }
       }
       toast({
         title: 'Sucesso',
@@ -143,8 +174,17 @@ export function WalletDialog({ open, onOpenChange, selectedGroups, onSuccess }: 
         <DialogHeader>
           <DialogTitle>Gerenciar Carteira</DialogTitle>
           <DialogDescription>
-            Você selecionou {selectedGroups.length} guia(s). As parcelas disponíveis (
-            {selectedGroups.length > 0 ? 'buscando...' : '0'}) serão associadas à carteira.
+            {isSelectAll ? (
+              <>
+                Você selecionou todos os {totalCount || '...'} grupos filtrados. As parcelas
+                disponíveis serão associadas à carteira.
+              </>
+            ) : (
+              <>
+                Você selecionou {selectedGroups.length} guia(s). As parcelas disponíveis (
+                {selectedGroups.length > 0 ? 'buscando...' : '0'}) serão associadas à carteira.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 

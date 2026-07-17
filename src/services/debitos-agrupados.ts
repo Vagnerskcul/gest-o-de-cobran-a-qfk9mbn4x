@@ -141,8 +141,36 @@ export async function fetchParcelasByGroups(groups: string[]): Promise<number[]>
   if (groups.length === 0) return []
 
   const parsed = groups.map((s) => JSON.parse(s))
+
+  const BATCH_SIZE = 5000
+  const allParcelas = new Set<number>()
+
+  for (let i = 0; i < parsed.length; i += BATCH_SIZE) {
+    const batch = parsed.slice(i, i + BATCH_SIZE)
+    const { data, error } = await supabase.rpc('get_parcelas_by_groups', {
+      p_groups: batch,
+    })
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Erro ao buscar parcelas')
+    }
+
+    data.forEach((p: any) => allParcelas.add(p.id_parcela))
+  }
+
+  return Array.from(allParcelas)
+}
+
+export async function fetchParcelasByFilters(
+  searchTerm: string,
+  filters: FiltersState,
+): Promise<number[]> {
+  const payload = {
+    searchTerm,
+    filters,
+  }
   const { data, error } = await supabase.rpc('get_parcelas_by_groups', {
-    p_groups: parsed,
+    p_groups: payload,
   })
 
   if (error || !data) {
