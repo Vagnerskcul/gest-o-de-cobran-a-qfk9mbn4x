@@ -24,10 +24,59 @@ import { useToast } from '@/hooks/use-toast'
 import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
-const BATCH_SIZE = 50
-const BATCH_DELAY_MS = 150
+const RPC_BATCH_SIZE = 10000
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+interface BulkResult {
+  inserted: number
+  already_linked: number
+}
+
+async function bulkAssociate(
+  walletId: string,
+  debitoIds: number[],
+  onProgress: (label: string, percent: number) => void,
+): Promise<BulkResult> {
+  let totalInserted = 0
+  let totalAlreadyLinked = 0
+  const totalChunks = Math.ceil(debitoIds.length / RPC_BATCH_SIZE)
+
+  for (let i = 0; i < debitoIds.length; i += RPC_BATCH_SIZE) {
+    const batch = debitoIds.slice(i, i + RPC_BATCH_SIZE)
+    const chunkNum = Math.floor(i / RPC_BATCH_SIZE) + 1
+
+    onProgress(
+      `Associando parcelas — lote ${chunkNum} de ${totalChunks}...`,
+      Math.round((chunkNum / totalChunks) * 100),
+    )
+
+    const { data, error } = await supabase.rpc('bulk_associate_debitos', {
+      p_carteira_id: walletId,
+      p_debito_ids: batch,
+    })
+
+    if (error) {
+      throw new Error(
+        `Erro no lote ${chunkNum}/${totalChunks}: ${error.message} (código: ${error.code || 'N/A'})`,
+      )
+    }
+
+    const result = data as BulkResult
+    totalInserted += result?.inserted ?? 0
+    totalAlreadyLinked += result?.already_linked ?? 0
+  }
+
+  return { inserted: totalInserted, already_linked: totalAlreadyLinked }
+}
+
+function resetState(
+  setLoading: (v: boolean) => void,
+  setProgress: (v: number) => void,
+  setProgressLabel: (v: string) => void,
+) {
+  setLoading(false)
+  setProgress(0)
+  setProgressLabel('')
+}
 
 interface WalletDialogProps {
   open: boolean
@@ -79,49 +128,10 @@ export function WalletDialog({
     }
   }, [open])
 
-  const insertBatches = async (
-    links: { carteira_id: string; debito_id: number }[],
-    walletId: string,
-    isExisting: boolean,
-  ): Promise<{ success: boolean; inserted: number; errorMessage?: string }> => {
-    const totalBatches = Math.ceil(links.length / BATCH_SIZE)
-    let inserted = 0
-
-    for (let i = 0; i < links.length; i += BATCH_SIZE) {
-      const batch = links.slice(i, i + BATCH_SIZE)
-      const batchNum = Math.floor(i / BATCH_SIZE) + 1
-
-      setProgressLabel(`Processando lote ${batchNum} de ${totalBatches}...`)
-      setProgress(Math.round((batchNum / totalBatches) * 100))
-
-      const { error } = isExisting
-        ? await supabase
-            .from('carteira_debitos')
-            .upsert(batch, { onConflict: 'carteira_id,debito_id' })
-        : await supabase.from('carteira_debitos').insert(batch)
-
-      if (error) {
-        return {
-          success: false,
-          inserted,
-          errorMessage: `Erro no lote ${batchNum}/${totalBatches}: ${error.message} (código: ${error.code || 'N/A'})`,
-        }
-      }
-
-      inserted += batch.length
-
-      if (i + BATCH_SIZE < links.length) {
-        await sleep(BATCH_DELAY_MS)
-      }
-    }
-
-    return { success: true, inserted }
-  }
-
   const handleConfirm = async () => {
     setLoading(true)
     setProgress(0)
-    setProgressLabel('')
+    setProgressLabel('Buscando parcelas...')
 
     let parcelas: number[]
     try {
@@ -132,9 +142,7 @@ export function WalletDialog({
       }
     } catch {
       toast({ title: 'Erro', description: 'Erro ao buscar parcelas.', variant: 'destructive' })
-      setLoading(false)
-      setProgress(0)
-      setProgressLabel('')
+      resetState(setLoading, setProgress, setProgressLabel)
       return
     }
 
@@ -144,17 +152,13 @@ export function WalletDialog({
         description: 'Nenhuma parcela disponível para as guias selecionadas.',
         variant: 'destructive',
       })
-      setLoading(false)
-      setProgress(0)
-      setProgressLabel('')
+      resetState(setLoading, setProgress, setProgressLabel)
       return
     }
 
     if (mode === 'new') {
       if (!name) {
-        setLoading(false)
-        setProgress(0)
-        setProgressLabel('')
+        resetState(setLoading, setProgress, setProgressLabel)
         return toast({ title: 'Aviso', description: 'Informe o nome.', variant: 'destructive' })
       }
 
@@ -167,38 +171,30 @@ export function WalletDialog({
 
       if (error || !wallet) {
         toast({ title: 'Erro', description: 'Erro ao criar carteira.', variant: 'destructive' })
-        setLoading(false)
-        setProgress(0)
-        setProgressLabel('')
+        resetState(setLoading, setProgress, setProgressLabel)
         return
       }
 
-      const links = parcelas.map((id) => ({ carteira_id: wallet.id, debito_id: id }))
-      setProgressLabel(`Associando ${links.length} parcelas em lotes de ${BATCH_SIZE}...`)
-
-      const result = await insertBatches(links, wallet.id, false)
-
-      if (!result.success) {
+      try {
+        const result = await bulkAssociate(wallet.id, parcelas, setProgressLabel)
+        toast({
+          title: 'Sucesso',
+          description: `${result.inserted} parcelas adicionadas à nova carteira!${
+            result.already_linked > 0 ? ` (${result.already_linked} já estavam associadas)` : ''
+          }`,
+        })
+      } catch (err: any) {
         toast({
           title: 'Erro ao Associar Parcelas',
-          description: `${result.errorMessage || 'Erro desconhecido'}. ${result.inserted} de ${links.length} parcelas foram associadas. O processo foi interrompido.`,
+          description: err?.message || 'Erro desconhecido durante a associação.',
           variant: 'destructive',
         })
-        setLoading(false)
-        setProgress(0)
-        setProgressLabel('')
+        resetState(setLoading, setProgress, setProgressLabel)
         return
       }
-
-      toast({
-        title: 'Sucesso',
-        description: `${parcelas.length} parcelas adicionadas à nova carteira!`,
-      })
     } else {
       if (!existingWalletId) {
-        setLoading(false)
-        setProgress(0)
-        setProgressLabel('')
+        resetState(setLoading, setProgress, setProgressLabel)
         return toast({
           title: 'Aviso',
           description: 'Selecione uma carteira.',
@@ -206,33 +202,27 @@ export function WalletDialog({
         })
       }
 
-      const links = parcelas.map((id) => ({ carteira_id: existingWalletId, debito_id: id }))
-      setProgressLabel(`Associando ${links.length} parcelas em lotes de ${BATCH_SIZE}...`)
-
-      const result = await insertBatches(links, existingWalletId, true)
-
-      if (!result.success) {
+      try {
+        const result = await bulkAssociate(existingWalletId, parcelas, setProgressLabel)
+        toast({
+          title: 'Sucesso',
+          description: `${result.inserted} parcelas adicionadas à carteira!${
+            result.already_linked > 0 ? ` (${result.already_linked} já estavam associadas)` : ''
+          }`,
+        })
+      } catch (err: any) {
         toast({
           title: 'Erro ao Associar Parcelas',
-          description: `${result.errorMessage || 'Erro desconhecido'}. ${result.inserted} de ${links.length} parcelas foram associadas. O processo foi interrompido.`,
+          description: err?.message || 'Erro desconhecido durante a associação.',
           variant: 'destructive',
         })
-        setLoading(false)
-        setProgress(0)
-        setProgressLabel('')
+        resetState(setLoading, setProgress, setProgressLabel)
         return
       }
-
-      toast({
-        title: 'Sucesso',
-        description: `${parcelas.length} parcelas adicionadas à carteira!`,
-      })
     }
 
     onSuccess()
-    setLoading(false)
-    setProgress(0)
-    setProgressLabel('')
+    resetState(setLoading, setProgress, setProgressLabel)
     setName('')
     setResponsible('')
     onOpenChange(false)
@@ -329,13 +319,13 @@ export function WalletDialog({
           </TabsContent>
         </Tabs>
 
-        {loading && progress > 0 && (
+        {loading && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>{progressLabel}</span>
-              <span>{progress}%</span>
+              <span>{progressLabel || 'Processando...'}</span>
+              {progress > 0 && <span>{progress}%</span>}
             </div>
-            <Progress value={progress} className="h-2" />
+            {progress > 0 && <Progress value={progress} className="h-2" />}
           </div>
         )}
 
