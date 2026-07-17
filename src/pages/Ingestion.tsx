@@ -40,7 +40,14 @@ const PRIORITY_COLUMNS = [
   'EXERCICIO',
   'ExercicioLancto',
   'VLRORIGINAL',
+  'ORIGINAL',
   'VlrOriginal',
+  'CORRECAO',
+  'JUROS',
+  'MULTA',
+  'HONORARIOS',
+  'DESCONTO',
+  'TOTAL',
   'VLRPARCELA',
   'VlrParcela',
   'VENCTO',
@@ -59,6 +66,7 @@ const COLUMN_LABELS: Record<string, string> = {
   DOCTO: 'CodTributo (DOCTO)',
   EXERCICIO: 'ExercicioLancto',
   VLRORIGINAL: 'VlrOriginal',
+  ORIGINAL: 'VlrOriginal (ORIGINAL)',
   VLRPARCELA: 'VlrParcela',
   VENCTO: 'Vencto',
   IDDEVEDOR: 'IdDevedor',
@@ -67,10 +75,15 @@ const COLUMN_LABELS: Record<string, string> = {
   SETORORIGEM: 'SetorOrigem',
   SETORDEVEDOR: 'SetorDevedor',
   VLRJUROS: 'VlrJuros',
+  JUROS: 'VlrJuros (JUROS)',
   VLRMULTA: 'VlrMulta',
+  MULTA: 'VlrMulta (MULTA)',
   VLRTOTALGUIA: 'VlrTotalGuia',
+  TOTAL: 'VlrTotalGuia (TOTAL)',
   VLRCORRECAO: 'VlrCorrecao',
+  CORRECAO: 'VlrCorrecao (CORRECAO)',
   VLRHONORARIOS: 'VlrHonorarios',
+  HONORARIOS: 'VlrHonorarios (HONORARIOS)',
   DESCONTO: 'Desconto',
   DTCORRECAO: 'DtCorrecao',
 }
@@ -186,7 +199,19 @@ export default function Ingestion() {
     }
 
     const upperCol = col.toUpperCase()
-    if (upperCol.includes('VLR') || upperCol === 'DESCONTO' || upperCol === 'VLRTOTALGUIA') {
+    if (
+      upperCol.includes('VLR') ||
+      [
+        'DESCONTO',
+        'ORIGINAL',
+        'CORRECAO',
+        'JUROS',
+        'MULTA',
+        'HONORARIOS',
+        'TOTAL',
+        'VLRTOTALGUIA',
+      ].includes(upperCol)
+    ) {
       const formatted = formatCurrency(value)
       if (formatted) {
         return <span className="font-mono text-xs">{formatted}</span>

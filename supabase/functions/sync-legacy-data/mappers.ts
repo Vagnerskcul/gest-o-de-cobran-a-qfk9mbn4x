@@ -111,11 +111,17 @@ export const TABLE_CONFIG: Record<string, TableConfig> = {
       SETORDEVEDOR: 'SetorDevedor',
       IDDEVEDOR: 'IdDevedor',
       VLRJUROS: 'VlrJuros',
+      JUROS: 'VlrJuros',
       VLRMULTA: 'VlrMulta',
+      MULTA: 'VlrMulta',
       VLRTOTALGUIA: 'VlrTotalGuia',
+      TOTAL: 'VlrTotalGuia',
       VLRORIGINAL: 'VlrOriginal',
+      ORIGINAL: 'VlrOriginal',
       VLRCORRECAO: 'VlrCorrecao',
+      CORRECAO: 'VlrCorrecao',
       VLRHONORARIOS: 'VlrHonorarios',
+      HONORARIOS: 'VlrHonorarios',
       VENCTO: 'Vencto',
       VLRPARCELA: 'VlrParcela',
       DESCONTO: 'Desconto',
@@ -141,9 +147,17 @@ export function mapRecord(
       record[legacyKey.toLowerCase()] ??
       record[legacyKey.toUpperCase()] ??
       record[legacyKey.replace(/_/g, '')]
-    if (value !== undefined && value !== null) {
+
+    if (value !== undefined && value !== null && value !== '') {
       if (numericFields.has(targetKey)) {
-        const num = Number(value)
+        let numStr = String(value).trim()
+        if (numStr.includes(',') && numStr.includes('.')) {
+          numStr = numStr.replace(/\./g, '').replace(',', '.')
+        } else if (numStr.includes(',')) {
+          numStr = numStr.replace(',', '.')
+        }
+
+        const num = Number(numStr)
         if (!isNaN(num)) mapped[targetKey] = num
       } else if (dateFields.has(targetKey)) {
         const date = convertDate(value)
