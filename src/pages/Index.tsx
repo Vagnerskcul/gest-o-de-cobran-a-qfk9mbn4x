@@ -54,23 +54,20 @@ export default function Index() {
     setLoading(true)
     setError(null)
     try {
-      const { data, count, error } = await fetchGroupedPage(
-        currentSearch,
-        currentFilters,
-        page,
-        limit,
-      )
+      const result = await fetchGroupedPage(currentSearch, currentFilters, page, limit)
 
-      if (error) throw error
+      if (result.error && !result.data) {
+        throw result.error
+      }
 
-      setDebts(data || [])
+      setDebts(result.data || [])
       setError(null)
 
-      if (count > 0) {
-        setTotalItems(count)
-        setTotalPages(Math.ceil(count / limit))
-      } else if (data && data.length > 0) {
-        const estimatedTotal = page * limit + (data.length === limit ? limit : 0)
+      if (result.count > 0) {
+        setTotalItems(result.count)
+        setTotalPages(Math.ceil(result.count / limit))
+      } else if (result.data && result.data.length > 0) {
+        const estimatedTotal = page * limit + (result.data.length === limit ? limit : 0)
         setTotalItems(estimatedTotal)
         setTotalPages(Math.ceil(estimatedTotal / limit))
       } else {
@@ -79,12 +76,17 @@ export default function Index() {
       }
     } catch (err: any) {
       console.error('Error fetching debts:', err)
-      setError(err?.message || 'Erro ao carregar débitos')
-      toast({
-        title: 'Erro ao buscar débitos',
-        description: err.message,
-        variant: 'destructive',
-      })
+      const errorMessage = err?.message || 'Erro ao carregar débitos'
+      if (errorMessage && errorMessage.trim() !== '') {
+        setError(errorMessage)
+        toast({
+          title: 'Erro ao buscar débitos',
+          description: errorMessage,
+          variant: 'destructive',
+        })
+      } else {
+        setError(null)
+      }
     } finally {
       setLoading(false)
     }

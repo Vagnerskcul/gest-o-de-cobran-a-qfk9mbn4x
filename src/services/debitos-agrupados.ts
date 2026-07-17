@@ -94,17 +94,29 @@ export async function fetchGroupedPage(
   const from = (page - 1) * limit
   const to = from + limit - 1
 
-  // Separate count query (head-only, no data transfer, no COUNT(*) OVER() overhead)
-  let countQuery = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
-  countQuery = applyFilters(countQuery, searchTerm, filters)
-  const { count, error: countError } = await countQuery
+  let count: number = 0
+  let countError: any = null
+
+  try {
+    let countQuery = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
+    countQuery = applyFilters(countQuery, searchTerm, filters)
+    const countResult = await countQuery
+    count = countResult.count || 0
+    countError = countResult.error
+  } catch (err: any) {
+    console.warn('Count query failed, continuing with data fetch:', err)
+    countError = err
+  }
+
+  if (countError && (!countError.message || countError.message === '')) {
+    console.warn('Count query returned empty error message, treating as non-fatal')
+    countError = null
+  }
 
   if (countError) {
     console.error('Error fetching count:', countError)
-    return { data: null, count: 0, error: countError }
   }
 
-  // Data query (no count overhead, uses index on Nome for ORDER BY)
   let dataQuery = (supabase as any).from(MAT_VIEW).select(columns)
   dataQuery = applyFilters(dataQuery, searchTerm, filters)
   const { data, error } = await dataQuery
@@ -116,7 +128,15 @@ export async function fetchGroupedPage(
     return { data: null, count: 0, error }
   }
 
-  return { data: data || [], count: count || 0, error: null }
+  if (count === 0 && data && data.length > 0) {
+    if (data.length === limit) {
+      count = page * limit + limit
+    } else {
+      count = (page - 1) * limit + data.length
+    }
+  }
+
+  return { data: data || [], count, error: null }
 }
 
 export async function fetchGroupedCount(
