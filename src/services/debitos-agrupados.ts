@@ -19,13 +19,7 @@ export function makeGroupKey(item: any): string {
   } as GroupKey)
 }
 
-export function buildGroupedQuery(searchTerm: string, filters: FiltersState, selectAll = false) {
-  const columns = selectAll ? 'IdGuia,CodTributo,ExercicioLancto,IdOrigem,IdDevedor' : '*'
-
-  let query = (supabase as any)
-    .from('view_debitos_agrupados')
-    .select(columns, selectAll ? undefined : { count: 'planned' })
-
+function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
   if (searchTerm) {
     query = query.ilike('Inscricao', `%${searchTerm}%`)
   }
@@ -67,6 +61,36 @@ export function buildGroupedQuery(searchTerm: string, filters: FiltersState, sel
   }
 
   return query
+}
+
+export function buildGroupedQuery(searchTerm: string, filters: FiltersState, selectAll = false) {
+  const columns = selectAll ? 'IdGuia,CodTributo,ExercicioLancto,IdOrigem,IdDevedor' : '*'
+
+  let query = (supabase as any).from('view_debitos_agrupados').select(columns)
+
+  query = applyFilters(query, searchTerm, filters)
+
+  return query
+}
+
+export async function fetchGroupedCount(
+  searchTerm: string,
+  filters: FiltersState,
+): Promise<number> {
+  let query = (supabase as any)
+    .from('view_debitos_agrupados')
+    .select('*', { count: 'planned', head: true })
+
+  query = applyFilters(query, searchTerm, filters)
+
+  const { count, error } = await query
+
+  if (error) {
+    console.error('Error fetching count:', error)
+    return 0
+  }
+
+  return count || 0
 }
 
 export async function fetchParcelasByGroups(groups: string[]): Promise<number[]> {
