@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Filter, Wallet, Search } from 'lucide-react'
+import { Filter, Wallet, Search, RefreshCw } from 'lucide-react'
 import {
   Pagination,
   PaginationContent,
@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/select'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
-import { fetchGroupedPage, makeGroupKey } from '@/services/debitos-agrupados'
+import { fetchGroupedPage, makeGroupKey, refreshMatViewDebitos } from '@/services/debitos-agrupados'
 import { useToast } from '@/hooks/use-toast'
 import { formatCurrency } from '@/lib/utils'
 
@@ -37,6 +37,7 @@ export default function Index() {
 
   const [filters, setFilters] = useState<FiltersState>({ tipoContribuinte: 'todos' })
   const [appliedFiltersCount, setAppliedFiltersCount] = useState(0)
+  const [error, setError] = useState<string | null>(null)
 
   const { toast } = useToast()
 
@@ -47,6 +48,7 @@ export default function Index() {
     currentFilters = filters,
   ) => {
     setLoading(true)
+    setError(null)
     try {
       const { data, count, error } = await fetchGroupedPage(
         currentSearch,
@@ -58,6 +60,7 @@ export default function Index() {
       if (error) throw error
 
       setDebts(data || [])
+      setError(null)
 
       if (count > 0) {
         setTotalItems(count)
@@ -70,11 +73,12 @@ export default function Index() {
         setTotalItems(0)
         setTotalPages(1)
       }
-    } catch (error: any) {
-      console.error('Error fetching debts:', error)
+    } catch (err: any) {
+      console.error('Error fetching debts:', err)
+      setError(err?.message || 'Erro ao carregar débitos')
       toast({
         title: 'Erro ao buscar débitos',
-        description: error.message,
+        description: err.message,
         variant: 'destructive',
       })
     } finally {
@@ -209,7 +213,26 @@ export default function Index() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {error ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-24 text-center">
+                    <div className="flex flex-col items-center gap-4">
+                      <p className="text-destructive text-sm">
+                        Erro ao carregar débitos. Tente novamente.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fetchDebts(currentPage, itemsPerPage, searchTerm, filters)}
+                        className="gap-2"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        Tentar novamente
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ) : loading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-24 text-center text-muted-foreground">
                     <div className="flex flex-col items-center gap-2">
@@ -344,7 +367,10 @@ export default function Index() {
         totalItems={totalItems}
         onSuccess={() => {
           setSelectedDebts(new Set())
-          fetchDebts(currentPage, itemsPerPage, searchTerm, filters)
+          setLoading(true)
+          refreshMatViewDebitos().finally(() => {
+            fetchDebts(currentPage, itemsPerPage, searchTerm, filters)
+          })
         }}
       />
     </div>

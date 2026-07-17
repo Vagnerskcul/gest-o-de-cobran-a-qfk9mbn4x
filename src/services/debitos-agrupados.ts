@@ -63,6 +63,8 @@ function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
   return query
 }
 
+const MAT_VIEW = 'mat_view_debitos_agrupados'
+
 export interface GroupedQueryResult {
   data: any[] | null
   count: number
@@ -77,15 +79,23 @@ export async function fetchGroupedPage(
   selectAll = false,
 ): Promise<GroupedQueryResult> {
   const columns = selectAll ? 'IdGuia,CodTributo,ExercicioLancto,IdOrigem,IdDevedor' : '*'
-
-  let query = (supabase as any).from('view_debitos_agrupados').select(columns, { count: 'exact' })
-
-  query = applyFilters(query, searchTerm, filters)
-
   const from = (page - 1) * limit
   const to = from + limit - 1
 
-  const { data, count, error } = await query
+  // Separate count query (head-only, no data transfer, no COUNT(*) OVER() overhead)
+  let countQuery = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
+  countQuery = applyFilters(countQuery, searchTerm, filters)
+  const { count, error: countError } = await countQuery
+
+  if (countError) {
+    console.error('Error fetching count:', countError)
+    return { data: null, count: 0, error: countError }
+  }
+
+  // Data query (no count overhead, uses index on Nome for ORDER BY)
+  let dataQuery = (supabase as any).from(MAT_VIEW).select(columns)
+  dataQuery = applyFilters(dataQuery, searchTerm, filters)
+  const { data, error } = await dataQuery
     .range(from, to)
     .order('Nome', { ascending: true, nullsFirst: false })
 
@@ -101,9 +111,7 @@ export async function fetchGroupedCount(
   searchTerm: string,
   filters: FiltersState,
 ): Promise<number> {
-  let query = (supabase as any)
-    .from('view_debitos_agrupados')
-    .select('*', { count: 'exact', head: true })
+  let query = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
 
   query = applyFilters(query, searchTerm, filters)
 
@@ -130,4 +138,16 @@ export async function fetchParcelasByGroups(groups: string[]): Promise<number[]>
   }
 
   return (data as any[]).map((p) => p.id_parcela)
+}
+
+export async function refreshMatView(): Promise<{ error: any | null }> {
+  const { error } = await supabase.rpc('refresh_mat_view_debitos_agrupados')
+  return { error }
+}
+
+export async function refreshMatViewDebitos(): Promise<void> {
+  const { error } = await supabase.rpc('refresh_mat_view_debitos')
+  if (error) {
+    console.error('Error refreshing materialized view:', error)
+  }
 }
