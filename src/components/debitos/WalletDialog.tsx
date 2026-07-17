@@ -25,6 +25,9 @@ import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debito
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
 const BATCH_SIZE = 50
+const BATCH_DELAY_MS = 150
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 interface WalletDialogProps {
   open: boolean
@@ -106,6 +109,10 @@ export function WalletDialog({
       }
 
       inserted += batch.length
+
+      if (i + BATCH_SIZE < links.length) {
+        await sleep(BATCH_DELAY_MS)
+      }
     }
 
     return { success: true, inserted }
