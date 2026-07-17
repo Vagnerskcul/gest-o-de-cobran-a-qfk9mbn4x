@@ -98,23 +98,24 @@ export async function fetchGroupedPage(
   let countError: any = null
 
   try {
-    let countQuery = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
+    let countQuery = (supabase as any)
+      .from(MAT_VIEW)
+      .select('*', { count: 'exact', head: false })
+      .limit(0)
     countQuery = applyFilters(countQuery, searchTerm, filters)
     const countResult = await countQuery
     count = countResult.count || 0
     countError = countResult.error
   } catch (err: any) {
     console.warn('Count query failed, continuing with data fetch:', err)
-    countError = err
-  }
-
-  if (countError && (!countError.message || countError.message === '')) {
-    console.warn('Count query returned empty error message, treating as non-fatal')
+    count = 0
     countError = null
   }
 
   if (countError) {
-    console.error('Error fetching count:', countError)
+    console.warn('Count query returned error, continuing with data fetch:', countError)
+    countError = null
+    count = 0
   }
 
   let dataQuery = (supabase as any).from(MAT_VIEW).select(columns)
@@ -143,18 +144,24 @@ export async function fetchGroupedCount(
   searchTerm: string,
   filters: FiltersState,
 ): Promise<number> {
-  let query = (supabase as any).from(MAT_VIEW).select('*', { count: 'exact', head: true })
+  try {
+    let query = (supabase as any)
+      .from(MAT_VIEW)
+      .select('*', { count: 'exact', head: false })
+      .limit(0)
+    query = applyFilters(query, searchTerm, filters)
+    const { count, error } = await query
 
-  query = applyFilters(query, searchTerm, filters)
+    if (error) {
+      console.warn('Error fetching count, returning 0:', error)
+      return 0
+    }
 
-  const { count, error } = await query
-
-  if (error) {
-    console.error('Error fetching count:', error)
+    return count || 0
+  } catch (err: any) {
+    console.warn('Count query failed, returning 0:', err)
     return 0
   }
-
-  return count || 0
 }
 
 export async function fetchParcelasByGroups(groups: string[]): Promise<number[]> {
