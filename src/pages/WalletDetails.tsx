@@ -128,104 +128,85 @@ export default function WalletDetails() {
 
     const { data: cartDebitos } = await supabase
       .from('carteira_debitos')
-      .select(
-        `
-        debito_id,
-        Debitos (
-          IdGuia,
-          status,
-          ExercicioLancto,
-          VlrTotalGuia,
-          VlrOriginal,
-          VlrCorrecao,
-          VlrJuros,
-          VlrMulta,
-          VlrHonorarios,
-          baixas_debitos ( valor_pago ),
-          Fisicos (
-            Inscricao,
-            Fisico_outros (
-              EhPrincipal,
-              DtSaida,
-              Contribuintes (
-                CRC,
-                Nome,
-                CgcCpf
-              )
-            )
+      .select(`
+        guia_id,
+        Guias (
+          Debitos (
+            status,
+            VlrTotalGuia,
+            VlrParcela,
+            baixas_debitos ( valor_pago )
           )
         )
-      ` as any,
-      )
+      `)
       .eq('carteira_id', id)
 
     if (cartDebitos) {
-      const mapped = cartDebitos.map((item: any) => {
-        const debito = item.Debitos
-        const fisico = Array.isArray(debito?.Fisicos) ? debito?.Fisicos[0] : debito?.Fisicos
-        const fisicoOutros = Array.isArray(fisico?.Fisico_outros)
-          ? fisico?.Fisico_outros
-          : fisico?.Fisico_outros
-            ? [fisico?.Fisico_outros]
-            : []
+      const guiaIds = cartDebitos.map((cd: any) => cd.guia_id).filter(Boolean)
 
-        const exercicio = debito?.ExercicioLancto
-        const isPrincipalFlag = (val: any) =>
-          val && ['S', 'SIM'].includes(String(val).toUpperCase().trim())
+      const matViewData: any[] = []
+      const chunkSize = 500
+      for (let i = 0; i < guiaIds.length; i += chunkSize) {
+        const chunk = guiaIds.slice(i, i + chunkSize)
+        const { data: matChunk } = await supabase
+          .from('mat_view_debitos_agrupados')
+          .select('*')
+          .in('IdGuia', chunk)
+        if (matChunk) matViewData.push(...matChunk)
+      }
 
-        let principal = fisicoOutros.find(
-          (fo: any) => isPrincipalFlag(fo.EhPrincipal) && !fo.DtSaida,
-        )
-        if (!principal) principal = fisicoOutros.find((fo: any) => !fo.DtSaida)
-        if (!principal && exercicio) {
-          principal = fisicoOutros.find((fo: any) => {
-            if (fo.DtSaida && isPrincipalFlag(fo.EhPrincipal)) {
-              return new Date(fo.DtSaida).getFullYear() >= exercicio
-            }
-            return false
-          })
-        }
-        principal = principal || fisicoOutros[0]
+      const mapped = cartDebitos.map((cd: any) => {
+        const guiaId = cd.guia_id
+        const mat = matViewData.find((m) => m.IdGuia === guiaId)
+        const debitos = cd.Guias?.Debitos || []
 
-        const contribuinte = Array.isArray(principal?.Contribuintes)
-          ? principal?.Contribuintes[0]
-          : principal?.Contribuintes
-
-        const baixas = debito?.baixas_debitos || []
-        const totalPago = baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
-        const qBaixas = baixas.length
-        const rawStatus = debito?.status || 'Aberto'
-
+        let rawStatus = 'Em Aberto'
         let labelStatus = 'Em Aberto'
-        if (rawStatus?.toLowerCase().startsWith('quitado')) {
-          labelStatus = 'Quitado'
-        } else if (rawStatus === 'Parcelado' || rawStatus === 'Pagamento Parcial') {
-          labelStatus = 'Parcelado'
-        } else if (!rawStatus || rawStatus === 'Aberto') {
-          if (qBaixas > 0) {
-            labelStatus = 'Parcelado'
-          } else {
-            labelStatus = 'Em Aberto'
+        let qBaixas = 0
+        let totalPago = 0
+
+        let allQuitado = true
+        if (debitos.length === 0) allQuitado = false
+
+        debitos.forEach((d: any) => {
+          if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
+            allQuitado = false
           }
-        } else {
-          labelStatus = rawStatus
+          const baixas = d.baixas_debitos || []
+          qBaixas += baixas.length
+          totalPago += baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
+        })
+
+        if (allQuitado && debitos.length > 0) {
+          labelStatus = 'Quitado'
+          rawStatus = 'Quitado'
+        } else if (qBaixas > 0) {
+          labelStatus = 'Parcelado'
+          rawStatus = 'Parcelado'
         }
 
-        const ativos = fisicoOutros.filter((fo: any) => !fo.DtSaida)
-        const apenasTitularAtivoUnico = ativos.length === 1
+        const apenasTitularAtivoUnico = mat?.has_principal && mat?.has_dt_saida_null
+        const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
+        const sumParcelas = debitos.reduce((sum: number, d: any) => sum + (d.VlrParcela || 0), 0)
+
+        let valorGuia =
+          mat?.vlr_total_guia && mat.vlr_total_guia > 0 ? mat.vlr_total_guia : mat?.vlr_total || 0
+        if (valorGuia === 0) {
+          valorGuia = maxTotalGuia > 0 ? maxTotalGuia : sumParcelas
+        }
 
         return {
-          debito_id: debito?.IdGuia,
+          debito_id: guiaId,
           apenasTitularAtivoUnico,
-          valor: debito?.VlrTotalGuia || 0,
+          valor: valorGuia,
           totalPago,
           qBaixas,
           rawStatus,
           labelStatus,
-          inscricao: fisico?.Inscricao || 'N/I',
-          crc: contribuinte?.CRC,
-          nome: contribuinte?.Nome || 'Contribuinte Não Identificado',
-          cpfCnpj: contribuinte?.CgcCpf || '---',
+          inscricao: mat?.Inscricao || 'N/I',
+          crc: mat?.CRC,
+          nome: mat?.Nome || 'Contribuinte Não Identificado',
+          cpfCnpj: mat?.CgcCpf || '---',
         }
       })
       setDebitos(mapped)

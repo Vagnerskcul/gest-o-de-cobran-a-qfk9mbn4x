@@ -79,6 +79,24 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
 
     setSending(true)
     try {
+      // 1) Translate Guia IDs to Parcela IDs because actions operate on Parcelas
+      const parcelasIds: number[] = []
+      const chunkSize = 500
+      for (let i = 0; i < selectedIds.length; i += chunkSize) {
+        const chunk = selectedIds.slice(i, i + chunkSize)
+        const { data: debitos } = await supabase
+          .from('Debitos')
+          .select('IdParcela')
+          .in('IdGuia', chunk)
+        if (debitos) {
+          parcelasIds.push(...debitos.map((d: any) => d.IdParcela))
+        }
+      }
+
+      if (parcelasIds.length === 0) {
+        throw new Error('Nenhuma parcela encontrada para os guias selecionados.')
+      }
+
       const { data: acao, error: acaoError } = await supabase
         .from('acoes_carteira')
         .insert({
@@ -93,16 +111,21 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
 
       if (acaoError || !acao) throw new Error('Erro ao registrar ação.')
 
-      const acaoDebitos = selectedIds.map((id) => ({ acao_id: acao.id, debito_id: id }))
-      const { error: adError } = await supabase.from('acao_debitos').insert(acaoDebitos)
-      if (adError) console.error(adError)
+      // Insert into acao_debitos in chunks
+      const acaoDebitos = parcelasIds.map((id) => ({ acao_id: acao.id, debito_id: id }))
+      for (let i = 0; i < acaoDebitos.length; i += chunkSize) {
+        const { error: adError } = await supabase
+          .from('acao_debitos')
+          .insert(acaoDebitos.slice(i, i + chunkSize))
+        if (adError) console.error(adError)
+      }
 
       if (!isScheduled) {
         const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
           body: {
             actionId: acao.id,
             carteiraId,
-            selectedIds,
+            selectedIds: parcelasIds, // Webhook expects parcelas IDs
             tipoAcao: tipoDisparo,
             destinatario: destinatario,
             filtroContatos: filtroContatos,

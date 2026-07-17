@@ -77,7 +77,7 @@ export default function Wallets() {
         carteira_debitos (
           guia_id,
           Guias (
-            Debitos ( VlrTotalGuia, status, baixas_debitos ( valor_pago ) )
+            Debitos ( VlrTotalGuia, VlrParcela, status, baixas_debitos ( valor_pago ) )
           )
         )
       ` as any,
@@ -87,30 +87,48 @@ export default function Wallets() {
 
     if (!error && data) {
       const mapped = data.map((c) => {
-        const debitos = c.carteira_debitos?.flatMap((cd: any) => cd.Guias?.Debitos || []) || []
-        const total = debitos.reduce((sum: number, d: any) => sum + (d?.VlrTotalGuia || 0), 0)
+        const guias = c.carteira_debitos?.map((cd: any) => cd.Guias).filter(Boolean) || []
 
+        let total = 0
         let recoveredCount = 0
         let recoveredAmount = 0
 
-        debitos.forEach((d: any) => {
-          if (d?.status === 'Quitado') {
+        guias.forEach((g: any) => {
+          const debitos = g.Debitos || []
+
+          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
+          const sumParcelas = debitos.reduce((sum: number, d: any) => sum + (d.VlrParcela || 0), 0)
+          const valGuia = maxTotalGuia > 0 ? maxTotalGuia : sumParcelas
+          total += valGuia
+
+          let guiaPaid = 0
+          let allQuitado = true
+          if (debitos.length === 0) allQuitado = false
+
+          debitos.forEach((d: any) => {
+            if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
+              allQuitado = false
+            }
+            const paid =
+              d.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
+            guiaPaid += paid
+          })
+
+          recoveredAmount += guiaPaid
+          if (allQuitado || (valGuia > 0 && guiaPaid >= valGuia)) {
             recoveredCount++
           }
-          const paid =
-            d?.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
-          recoveredAmount += paid
         })
 
         const recoveryPercentage = total > 0 ? (recoveredAmount / total) * 100 : 0
-        const arrecadado = 0
+        const arrecadado = recoveredAmount
         const parcelado = 0
         const cancelado = 0
-        const aReceber = total - arrecadado - parcelado - cancelado
+        const aReceber = Math.max(0, total - arrecadado - parcelado - cancelado)
 
         return {
           ...c,
-          qtdDebitos: debitos.length,
+          qtdDebitos: guias.length,
           kpi: {
             total,
             arrecadado,
