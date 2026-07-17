@@ -81,11 +81,13 @@ GRANT SELECT ON public.mat_view_debitos_agrupados TO authenticated;
 GRANT SELECT ON public.mat_view_debitos_agrupados TO anon;
 
 CREATE OR REPLACE FUNCTION public.refresh_mat_view_debitos_agrupados()
-RETURNS void AS $$
+RETURNS trigger AS $$
 BEGIN
   REFRESH MATERIALIZED VIEW public.mat_view_debitos_agrupados;
+  RETURN NULL;
 EXCEPTION WHEN OTHERS THEN
   RAISE NOTICE 'Failed to refresh mat_view_debitos_agrupados: %', SQLERRM;
+  RETURN NULL;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
