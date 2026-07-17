@@ -64,8 +64,8 @@ SELECT
   COUNT(d."IdParcela") AS num_parcelas,
   bool_or(COALESCE(d.in_active_wallet, false) = false) AS has_available,
   bool_or(d.in_active_wallet = true) AS has_active_wallet,
-  MAX(fo_agg.has_principal) AS has_principal,
-  MAX(fo_agg.has_dt_saida_null) AS has_dt_saida_null
+  bool_or(fo_agg.has_principal) AS has_principal,
+  bool_or(fo_agg.has_dt_saida_null) AS has_dt_saida_null
 FROM public."Debitos" d
 LEFT JOIN public."Fisicos" f ON d."IdOrigem" = f."IdFisico"
 LEFT JOIN public."Contribuintes" c ON d."IdDevedor" = c."CRC"
