@@ -1,16 +1,13 @@
-import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetFooter,
+  SheetDescription,
 } from '@/components/ui/sheet'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -18,16 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useState, useEffect } from 'react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 
 export interface FiltersState {
-  inscricao: string
-  nome: string
-  cgccpf: string
-  crc: string
-  tributo: string
-  exercicio: string
-  vlrMin: string
-  vlrMax: string
+  inscricao?: string
   endereco?: string
   cep?: string
   bairro?: string
@@ -36,165 +28,191 @@ export interface FiltersState {
   quadra?: string
   lotes?: string
   tipoContribuinte?: string
+  nome?: string
+  cgccpf?: string
+  crc?: number
+  tributo?: string
+  exercicio?: string
+  vlrMin?: string
+  vlrMax?: string
 }
 
-interface Props {
+interface AdvancedFiltersSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  filters: FiltersState
-  setFilters: (f: FiltersState) => void
+  onApplyFilters: (filters: FiltersState) => void
+  currentFilters: FiltersState
 }
 
-export function AdvancedFiltersSheet({ open, onOpenChange, filters, setFilters }: Props) {
-  const [temp, setTemp] = useState<FiltersState>(filters)
+export function AdvancedFiltersSheet({
+  open,
+  onOpenChange,
+  onApplyFilters,
+  currentFilters,
+}: AdvancedFiltersSheetProps) {
+  const [filters, setFilters] = useState<FiltersState>(currentFilters)
 
   useEffect(() => {
-    setTemp(filters)
-  }, [filters, open])
+    setFilters(currentFilters)
+  }, [currentFilters, open])
 
-  const apply = () => {
-    setFilters(temp)
+  const handleApply = () => {
+    onApplyFilters(filters)
     onOpenChange(false)
   }
 
-  const clear = () => {
-    const empty = {
-      inscricao: '',
-      nome: '',
-      cgccpf: '',
-      crc: '',
-      tributo: '',
-      exercicio: '',
-      vlrMin: '',
-      vlrMax: '',
-      endereco: '',
-      cep: '',
-      bairro: '',
-      loteamento: '',
-      matricula: '',
-      quadra: '',
-      lotes: '',
-      tipoContribuinte: 'todos',
-    }
-    setTemp(empty)
+  const handleClear = () => {
+    const empty = { tipoContribuinte: 'todos' }
     setFilters(empty)
+    onApplyFilters(empty)
     onOpenChange(false)
+  }
+
+  const handleInputChange = (field: keyof FiltersState, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }))
   }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-[400px] sm:w-[540px] overflow-y-auto">
-        <SheetHeader>
+      <SheetContent side="right" className="w-[400px] sm:w-[540px] flex flex-col p-0">
+        <SheetHeader className="p-6 pb-2 border-b">
           <SheetTitle>Filtros Avançados</SheetTitle>
           <SheetDescription>Refine sua busca combinando múltiplos campos.</SheetDescription>
         </SheetHeader>
-        <div className="py-6 space-y-4">
-          <div className="space-y-2">
-            <h4 className="font-medium text-sm text-primary">Físico (Imóvel)</h4>
-            <Input
-              placeholder="Inscrição"
-              value={temp.inscricao}
-              onChange={(e) => setTemp({ ...temp, inscricao: e.target.value })}
-            />
-            <Input
-              placeholder="Endereço"
-              value={temp.endereco || ''}
-              onChange={(e) => setTemp({ ...temp, endereco: e.target.value })}
-            />
-            <div className="flex gap-2">
-              <Input
-                placeholder="CEP"
-                value={temp.cep || ''}
-                onChange={(e) => setTemp({ ...temp, cep: e.target.value })}
-              />
-              <Input
-                placeholder="Bairro"
-                value={temp.bairro || ''}
-                onChange={(e) => setTemp({ ...temp, bairro: e.target.value })}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Loteamento"
-                value={temp.loteamento || ''}
-                onChange={(e) => setTemp({ ...temp, loteamento: e.target.value })}
-              />
-              <Input
-                placeholder="Matrícula"
-                value={temp.matricula || ''}
-                onChange={(e) => setTemp({ ...temp, matricula: e.target.value })}
-              />
-            </div>
-          </div>
-          <Separator />
-          <div className="space-y-3">
-            <h4 className="font-medium text-sm text-primary">Contribuinte</h4>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Tipo de Contribuinte</Label>
-              <Select
-                value={temp.tipoContribuinte || 'todos'}
-                onValueChange={(val) => setTemp({ ...temp, tipoContribuinte: val })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o filtro..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">
-                    Todos os Ativos (Principal, Espólio, Compromissário)
-                  </SelectItem>
-                  <SelectItem value="principal">Apenas Contribuinte Principal</SelectItem>
-                </SelectContent>
-              </Select>
+        <ScrollArea className="flex-1 px-6">
+          <div className="space-y-6 pb-6 pt-6">
+            {/* Físico (Imóvel) */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-primary">Físico (Imóvel)</h3>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="Inscrição"
+                  value={filters.inscricao || ''}
+                  onChange={(e) => handleInputChange('inscricao', e.target.value)}
+                  className="border-primary focus-visible:ring-primary"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="Endereço"
+                  value={filters.endereco || ''}
+                  onChange={(e) => handleInputChange('endereco', e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  placeholder="CEP"
+                  value={filters.cep || ''}
+                  onChange={(e) => handleInputChange('cep', e.target.value)}
+                />
+                <Input
+                  placeholder="Bairro"
+                  value={filters.bairro || ''}
+                  onChange={(e) => handleInputChange('bairro', e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  placeholder="Loteamento"
+                  value={filters.loteamento || ''}
+                  onChange={(e) => handleInputChange('loteamento', e.target.value)}
+                />
+                <Input
+                  placeholder="Matrícula"
+                  value={filters.matricula || ''}
+                  onChange={(e) => handleInputChange('matricula', e.target.value)}
+                />
+              </div>
             </div>
 
-            <Input
-              placeholder="Nome"
-              value={temp.nome}
-              onChange={(e) => setTemp({ ...temp, nome: e.target.value })}
-            />
-            <Input
-              placeholder="CPF/CNPJ"
-              value={temp.cgccpf}
-              onChange={(e) => setTemp({ ...temp, cgccpf: e.target.value })}
-            />
-          </div>
-          <Separator />
-          <div className="space-y-2">
-            <h4 className="font-medium text-sm text-primary">Tributo & Débito</h4>
-            <Input
-              placeholder="Tributo (ex: IPTU)"
-              value={temp.tributo}
-              onChange={(e) => setTemp({ ...temp, tributo: e.target.value })}
-            />
-            <Input
-              placeholder="Exercício (Ano exato)"
-              type="number"
-              value={temp.exercicio}
-              onChange={(e) => setTemp({ ...temp, exercicio: e.target.value })}
-            />
-            <div className="flex gap-2">
-              <Input
-                placeholder="Valor Mín"
-                type="number"
-                value={temp.vlrMin}
-                onChange={(e) => setTemp({ ...temp, vlrMin: e.target.value })}
-              />
-              <Input
-                placeholder="Valor Máx"
-                type="number"
-                value={temp.vlrMax}
-                onChange={(e) => setTemp({ ...temp, vlrMax: e.target.value })}
-              />
+            {/* Contribuinte */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-primary">Contribuinte</h3>
+
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">Tipo de Contribuinte</Label>
+                <Select
+                  value={filters.tipoContribuinte || 'todos'}
+                  onValueChange={(val) => handleInputChange('tipoContribuinte', val)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos os Ativos (Principal, Espólio,...)</SelectItem>
+                    <SelectItem value="principal">Apenas Principal</SelectItem>
+                    <SelectItem value="ativos">Todos sem Data de Saída</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="Nome"
+                  value={filters.nome || ''}
+                  onChange={(e) => handleInputChange('nome', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="CPF/CNPJ"
+                  value={filters.cgccpf || ''}
+                  onChange={(e) => handleInputChange('cgccpf', e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Tributo & Débito */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-primary">Tributo & Débito</h3>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="Tributo (ex: IPTU)"
+                  value={filters.tributo || ''}
+                  onChange={(e) => handleInputChange('tributo', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Input
+                  placeholder="Ano"
+                  type="number"
+                  value={filters.exercicio || ''}
+                  onChange={(e) => handleInputChange('exercicio', e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  placeholder="Valor Mín"
+                  type="number"
+                  value={filters.vlrMin || ''}
+                  onChange={(e) => handleInputChange('vlrMin', e.target.value)}
+                />
+                <Input
+                  placeholder="Valor Máx"
+                  type="number"
+                  value={filters.vlrMax || ''}
+                  onChange={(e) => handleInputChange('vlrMax', e.target.value)}
+                />
+              </div>
             </div>
           </div>
-        </div>
-        <SheetFooter>
-          <Button variant="outline" onClick={clear}>
+        </ScrollArea>
+
+        <div className="p-6 pt-4 border-t flex justify-end gap-3 bg-background">
+          <Button variant="outline" onClick={handleClear}>
             Limpar
           </Button>
-          <Button onClick={apply}>Aplicar Filtros</Button>
-        </SheetFooter>
+          <Button onClick={handleApply}>Aplicar Filtros</Button>
+        </div>
       </SheetContent>
     </Sheet>
   )

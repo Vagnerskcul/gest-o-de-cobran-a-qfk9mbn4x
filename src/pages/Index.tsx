@@ -1,21 +1,15 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { useState, useEffect } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Filter, Wallet, Search } from 'lucide-react'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
 import {
   Select,
   SelectContent,
@@ -26,296 +20,328 @@ import {
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
 import { buildGroupedQuery, makeGroupKey } from '@/services/debitos-agrupados'
-import { Search, SlidersHorizontal, Layers, Loader2, ChevronDown, Receipt } from 'lucide-react'
-import { toast } from 'sonner'
-
-const emptyFilters: FiltersState = {
-  inscricao: '',
-  nome: '',
-  cgccpf: '',
-  crc: '',
-  tributo: '',
-  exercicio: '',
-  vlrMin: '',
-  vlrMax: '',
-  endereco: '',
-  cep: '',
-  bairro: '',
-  loteamento: '',
-  matricula: '',
-  quadra: '',
-  lotes: '',
-  tipoContribuinte: 'todos',
-}
+import { useToast } from '@/hooks/use-toast'
+import { formatCurrency } from '@/lib/utils'
 
 export default function Index() {
-  const [debitos, setDebitos] = useState<any[]>([])
-  const [loading, setLoading] = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [walletDialogOpen, setWalletDialogOpen] = useState(false)
-  const [selectedGroups, setSelectedGroups] = useState<string[]>([])
   const [searchTerm, setSearchTerm] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
-  const [totalCount, setTotalCount] = useState(0)
-  const [advancedFilters, setAdvancedFilters] = useState<FiltersState>(emptyFilters)
+  const [debts, setDebts] = useState<any[]>([])
+  const [selectedDebts, setSelectedDebts] = useState<Set<string>>(new Set())
+  const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(50)
+  const [totalItems, setTotalItems] = useState(0)
+  const [loading, setLoading] = useState(true)
 
-  const loadData = useCallback(async () => {
+  const [filters, setFilters] = useState<FiltersState>({ tipoContribuinte: 'todos' })
+  const [appliedFiltersCount, setAppliedFiltersCount] = useState(0)
+
+  const { toast } = useToast()
+
+  const fetchDebts = async (
+    page = 1,
+    limit = itemsPerPage,
+    currentSearch = searchTerm,
+    currentFilters = filters,
+  ) => {
     setLoading(true)
-    const from = (page - 1) * pageSize
-    const to = from + pageSize - 1
-    const { data, count, error } = await buildGroupedQuery(searchTerm, advancedFilters)
-      .range(from, to)
-      .order('IdGuia', { ascending: false })
+    try {
+      const query = buildGroupedQuery(currentSearch, currentFilters)
 
-    if (error) {
-      console.error(error)
-      toast.error('Erro ao buscar débitos')
-    } else {
-      setDebitos(data || [])
-      setTotalCount(count || 0)
+      const from = (page - 1) * limit
+      const to = from + limit - 1
+
+      const { data, error, count } = await query
+        .range(from, to)
+        .order('Nome', { ascending: true, nullsFirst: false })
+
+      if (error) throw error
+
+      setDebts(data || [])
+      if (count !== null) {
+        setTotalItems(count)
+        setTotalPages(Math.ceil(count / limit))
+      } else {
+        setTotalItems(data?.length || 0)
+        setTotalPages(Math.ceil((data?.length || 0) / limit))
+      }
+    } catch (error: any) {
+      console.error('Error fetching debts:', error)
+      toast({
+        title: 'Erro ao buscar débitos',
+        description: error.message,
+        variant: 'destructive',
+      })
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-  }, [searchTerm, advancedFilters, page, pageSize])
+  }
 
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    fetchDebts(1, itemsPerPage, searchTerm, filters)
+    setCurrentPage(1)
+  }, [itemsPerPage])
 
-  const handleSelectAllPage = (checked: boolean) => {
-    const pageKeys = debitos.map(makeGroupKey)
-    if (checked) {
-      setSelectedGroups((prev) => [...new Set([...prev, ...pageKeys])])
+  useEffect(() => {
+    if (currentPage > 1) {
+      fetchDebts(currentPage, itemsPerPage, searchTerm, filters)
+    }
+  }, [currentPage])
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    fetchDebts(1, itemsPerPage, searchTerm, filters)
+    setCurrentPage(1)
+  }
+
+  const handleApplyFilters = (newFilters: FiltersState) => {
+    setFilters(newFilters)
+    const count = Object.entries(newFilters).filter(
+      ([k, v]) => v !== '' && v !== undefined && k !== 'tipoContribuinte',
+    ).length
+    setAppliedFiltersCount(count)
+    fetchDebts(1, itemsPerPage, searchTerm, newFilters)
+    setCurrentPage(1)
+  }
+
+  const toggleDebt = (debtId: string) => {
+    const newSelected = new Set(selectedDebts)
+    if (newSelected.has(debtId)) {
+      newSelected.delete(debtId)
     } else {
-      setSelectedGroups((prev) => prev.filter((k) => !pageKeys.includes(k)))
+      newSelected.add(debtId)
+    }
+    setSelectedDebts(newSelected)
+  }
+
+  const toggleAll = () => {
+    if (selectedDebts.size === debts.length && debts.length > 0) {
+      setSelectedDebts(new Set())
+    } else {
+      setSelectedDebts(new Set(debts.map((d) => makeGroupKey(d))))
     }
   }
 
-  const handleSelectAllFiltered = async () => {
-    setLoading(true)
-    const { data, error } = await buildGroupedQuery(searchTerm, advancedFilters, true).limit(100000)
-    if (error) {
-      toast.error('Erro ao selecionar todos')
-    } else {
-      const allKeys = (data || []).map(makeGroupKey)
-      setSelectedGroups([...new Set(allKeys)])
-      toast.success(`${allKeys.length} guias selecionados`)
-    }
-    setLoading(false)
+  const getSelectAllState = () => {
+    if (debts.length === 0) return false
+    if (selectedDebts.size === 0) return false
+    if (selectedDebts.size === debts.length) return true
+    return 'indeterminate'
   }
-
-  const handleSelectOne = (key: string, checked: boolean) => {
-    if (checked) {
-      setSelectedGroups((prev) => [...new Set([...prev, key])])
-    } else {
-      setSelectedGroups((prev) => prev.filter((k) => k !== key))
-    }
-  }
-
-  const allPageKeys = debitos.map(makeGroupKey)
-  const allPageSelected = debitos.length > 0 && allPageKeys.every((k) => selectedGroups.includes(k))
 
   return (
-    <div className="p-6 max-w-7xl mx-auto h-full flex flex-col bg-[#F9FAFB]">
-      <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
+    <div className="space-y-6 max-w-full">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Receipt className="w-6 h-6 text-primary" /> Débitos a cobrar
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Wallet className="w-6 h-6 text-primary" />
+            Débitos a cobrar
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
             Pesquise e selecione guias agrupadas para adicionar em carteiras.
           </p>
         </div>
-        {selectedGroups.length > 0 && (
-          <Button
-            onClick={() => setWalletDialogOpen(true)}
-            className="bg-primary hover:bg-primary/90"
-          >
-            <Layers className="w-4 h-4 mr-2" />
-            Inserir em Carteira ({selectedGroups.length})
-          </Button>
-        )}
       </div>
 
-      <div className="bg-white p-4 rounded-lg shadow-sm border border-border mb-4 flex gap-2">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-          <Input
-            placeholder="Busca rápida por inscrição..."
-            className="pl-9 bg-slate-50"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value)
-              setPage(1)
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && loadData()}
-          />
+      <div className="bg-card border rounded-lg overflow-hidden shadow-sm">
+        <div className="p-4 border-b space-y-4">
+          <form onSubmit={handleSearch} className="flex gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Busca rápida por inscrição..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 bg-background"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsFiltersOpen(true)}
+              className="gap-2 shrink-0 relative px-4"
+            >
+              <Filter className="w-4 h-4" />
+              <span className="hidden sm:inline">Filtros Avançados</span>
+              {appliedFiltersCount > 0 && (
+                <span className="absolute -top-2 -right-2 bg-primary text-primary-foreground w-5 h-5 rounded-full text-xs flex items-center justify-center font-medium shadow-sm border border-background">
+                  {appliedFiltersCount}
+                </span>
+              )}
+            </Button>
+          </form>
         </div>
-        <Button variant="outline" onClick={() => setFiltersOpen(true)} className="bg-white">
-          <SlidersHorizontal className="w-4 h-4 mr-2" />
-          Filtros Avançados
-        </Button>
-      </div>
 
-      <div className="bg-white border border-border rounded-lg shadow-sm flex-1 flex flex-col min-h-0">
-        <div className="flex-1 overflow-auto">
-          <Table>
-            <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
-              <TableRow>
-                <TableHead className="w-16">
-                  <div className="flex items-center gap-1">
-                    <Checkbox
-                      checked={allPageSelected}
-                      onCheckedChange={(c) => handleSelectAllPage(!!c)}
-                    />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="text-muted-foreground hover:text-foreground outline-none">
-                          <ChevronDown className="w-4 h-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem onClick={() => handleSelectAllPage(true)}>
-                          Selecionar página
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleSelectAllPage(false)}>
-                          Desmarcar página
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={handleSelectAllFiltered}>
-                          Selecionar todos ({totalCount})
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSelectedGroups([])}>
-                          Desmarcar todos
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </TableHead>
-                <TableHead>Guia</TableHead>
-                <TableHead>Inscrição</TableHead>
-                <TableHead>Contribuinte</TableHead>
-                <TableHead>Tributo</TableHead>
-                <TableHead>Ano</TableHead>
-                <TableHead className="text-right">Valor Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+        {selectedDebts.size > 0 && (
+          <div className="bg-primary/5 border-b px-4 py-3 flex items-center justify-between animate-fade-in">
+            <span className="text-sm font-medium text-primary flex items-center gap-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+              {selectedDebts.size} guia(s) selecionada(s)
+            </span>
+            <Button onClick={() => setIsWalletDialogOpen(true)} size="sm" className="shadow-sm">
+              Adicionar à Carteira
+            </Button>
+          </div>
+        )}
+
+        <div className="overflow-x-auto min-h-[400px]">
+          <table className="w-full text-sm text-left whitespace-nowrap">
+            <thead className="text-xs text-muted-foreground uppercase bg-muted/30 border-b">
+              <tr>
+                <th className="px-4 py-3 w-12 font-semibold">
+                  <Checkbox
+                    checked={getSelectAllState()}
+                    onCheckedChange={toggleAll}
+                    aria-label="Selecionar tudo"
+                  />
+                </th>
+                <th className="px-4 py-3 font-semibold">Guia</th>
+                <th className="px-4 py-3 font-semibold">Inscrição</th>
+                <th className="px-4 py-3 font-semibold">Contribuinte</th>
+                <th className="px-4 py-3 font-semibold">Tributo</th>
+                <th className="px-4 py-3 font-semibold">Ano</th>
+                <th className="px-4 py-3 font-semibold text-right">Valor Total</th>
+              </tr>
+            </thead>
+            <tbody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                  </TableCell>
-                </TableRow>
-              ) : debitos.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                    Nenhuma guia disponível encontrada.
-                  </TableCell>
-                </TableRow>
+                <tr>
+                  <td colSpan={7} className="px-4 py-24 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                      <p>Carregando débitos...</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : debts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-24 text-center text-muted-foreground">
+                    <p>Nenhuma guia disponível encontrada.</p>
+                  </td>
+                </tr>
               ) : (
-                debitos.map((d) => {
-                  const key = makeGroupKey(d)
-                  const isSelected = selectedGroups.includes(key)
+                debts.map((debt, index) => {
+                  const id = makeGroupKey(debt)
                   return (
-                    <TableRow key={key} className={isSelected ? 'bg-slate-50' : ''}>
-                      <TableCell>
+                    <tr
+                      key={index}
+                      className="border-b last:border-0 hover:bg-muted/30 transition-colors"
+                    >
+                      <td className="px-4 py-3">
                         <Checkbox
-                          checked={isSelected}
-                          onCheckedChange={(c) => handleSelectOne(key, !!c)}
+                          checked={selectedDebts.has(id)}
+                          onCheckedChange={() => toggleDebt(id)}
                         />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{d.IdGuia}</TableCell>
-                      <TableCell className="font-mono text-xs">{d.Inscricao || '-'}</TableCell>
-                      <TableCell
-                        className="font-medium max-w-[200px] truncate"
-                        title={d.Nome || ''}
-                      >
-                        {d.Nome || 'N/I'}
-                      </TableCell>
-                      <TableCell className="text-xs">{d.tributo_descricao || '-'}</TableCell>
-                      <TableCell className="text-xs">{d.ExercicioLancto || '-'}</TableCell>
-                      <TableCell className="text-right font-medium text-destructive">
-                        {new Intl.NumberFormat('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        }).format(d.vlr_total || 0)}
-                      </TableCell>
-                    </TableRow>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">{debt.IdGuia}</td>
+                      <td className="px-4 py-3">{debt.Inscricao || '-'}</td>
+                      <td className="px-4 py-3 max-w-[200px] sm:max-w-xs truncate">
+                        <div className="font-medium text-foreground truncate">
+                          {debt.Nome || 'Não informado'}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          {debt.CgcCpf || '-'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center rounded-md bg-secondary/50 px-2 py-1 text-xs font-medium text-secondary-foreground ring-1 ring-inset ring-secondary/20">
+                          {debt.tributo_descricao || debt.tributo_abreviacao || '-'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">{debt.ExercicioLancto || '-'}</td>
+                      <td className="px-4 py-3 text-right font-medium text-foreground">
+                        {formatCurrency(debt.vlr_total || 0)}
+                      </td>
+                    </tr>
                   )
                 })
               )}
-            </TableBody>
-          </Table>
+            </tbody>
+          </table>
         </div>
-        <div className="p-4 border-t border-border flex justify-between items-center bg-slate-50 text-sm flex-wrap gap-4">
-          <span className="text-muted-foreground">
-            {selectedGroups.length} selecionado(s) de {totalCount} registros
-          </span>
+
+        <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground bg-muted/10">
+          <div className="flex items-center gap-2 font-medium">
+            <span>
+              {selectedDebts.size} selecionado(s) de {totalItems} registros
+            </span>
+          </div>
+
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground">Itens por página:</span>
+              <span className="hidden sm:inline">Itens por página:</span>
               <Select
-                value={pageSize.toString()}
-                onValueChange={(v) => {
-                  setPageSize(Number(v))
-                  setPage(1)
-                }}
+                value={itemsPerPage.toString()}
+                onValueChange={(v) => setItemsPerPage(Number(v))}
               >
-                <SelectTrigger className="h-8 w-[70px] bg-white">
-                  <SelectValue placeholder={pageSize.toString()} />
+                <SelectTrigger className="w-[70px] h-8 bg-background">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="20">20</SelectItem>
                   <SelectItem value="50">50</SelectItem>
                   <SelectItem value="100">100</SelectItem>
+                  <SelectItem value="500">500</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <span className="text-muted-foreground min-w-[100px] text-right">
-              {totalCount === 0 ? 0 : (page - 1) * pageSize + 1} -{' '}
-              {Math.min(page * pageSize, totalCount)} de {totalCount}
+
+            <span className="hidden sm:inline whitespace-nowrap">
+              {totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} -{' '}
+              {Math.min(currentPage * itemsPerPage, totalItems)} de {totalItems}
             </span>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="bg-white"
-                disabled={page === 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Anterior
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="bg-white"
-                disabled={page * pageSize >= totalCount}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
+
+            <Pagination className="w-auto">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      if (currentPage > 1) setCurrentPage((p) => p - 1)
+                    }}
+                    className={currentPage === 1 ? 'pointer-events-none opacity-50' : ''}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      if (currentPage < totalPages) setCurrentPage((p) => p + 1)
+                    }}
+                    className={
+                      currentPage === totalPages || totalPages === 0
+                        ? 'pointer-events-none opacity-50'
+                        : ''
+                    }
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           </div>
         </div>
       </div>
 
       <AdvancedFiltersSheet
-        open={filtersOpen}
-        onOpenChange={setFiltersOpen}
-        filters={advancedFilters}
-        setFilters={(f) => {
-          setAdvancedFilters(f)
-          setPage(1)
-        }}
+        open={isFiltersOpen}
+        onOpenChange={setIsFiltersOpen}
+        onApplyFilters={handleApplyFilters}
+        currentFilters={filters}
       />
+
       <WalletDialog
-        open={walletDialogOpen}
-        onOpenChange={setWalletDialogOpen}
-        selectedGroups={selectedGroups}
+        open={isWalletDialogOpen}
+        onOpenChange={setIsWalletDialogOpen}
+        selectedGroups={Array.from(selectedDebts)}
+        filters={filters}
+        searchTerm={searchTerm}
+        totalItems={totalItems}
         onSuccess={() => {
-          setSelectedGroups([])
-          loadData()
+          setSelectedDebts(new Set())
+          fetchDebts(currentPage, itemsPerPage, searchTerm, filters)
         }}
       />
     </div>

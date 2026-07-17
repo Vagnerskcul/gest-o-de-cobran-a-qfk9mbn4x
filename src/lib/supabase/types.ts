@@ -961,7 +961,63 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      view_debitos_agrupados: {
+        Row: {
+          CgcCpf: string | null
+          CodTributo: number | null
+          CRC: number | null
+          ExercicioLancto: number | null
+          has_active_wallet: boolean | null
+          has_available: boolean | null
+          has_dt_saida_null: boolean | null
+          has_principal: boolean | null
+          IdDevedor: number | null
+          IdGuia: number | null
+          IdOrigem: number | null
+          ImovelBairro: string | null
+          ImovelCep: string | null
+          ImovelEndereco: string | null
+          ImovelLoteamento: string | null
+          ImovelLotes: string | null
+          ImovelQuadra: string | null
+          Inscricao: string | null
+          Matricula: string | null
+          Nome: string | null
+          num_parcelas: number | null
+          tributo_abreviacao: string | null
+          tributo_descricao: string | null
+          vlr_correcao: number | null
+          vlr_honorarios: number | null
+          vlr_juros: number | null
+          vlr_multa: number | null
+          vlr_original: number | null
+          vlr_total: number | null
+          vlr_total_guia: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'Debitos_IdGuia_fkey'
+            columns: ['IdGuia']
+            isOneToOne: false
+            referencedRelation: 'Guias'
+            referencedColumns: ['IdGuia']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
+            columns: ['CodTributo']
+            isOneToOne: false
+            referencedRelation: 'Tributos'
+            referencedColumns: ['IdTributo']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
+          },
+        ]
+      }
     }
     Functions: {
       create_user_by_admin: {
@@ -996,6 +1052,12 @@ export type Database = {
             }
             Returns: Json
           }
+      get_parcelas_by_groups: {
+        Args: { p_groups: Json }
+        Returns: {
+          id_parcela: number
+        }[]
+      }
       limpar_dados_importacao: { Args: never; Returns: undefined }
       merge_carteiras:
         | {

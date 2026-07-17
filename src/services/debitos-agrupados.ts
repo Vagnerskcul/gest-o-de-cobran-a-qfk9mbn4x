@@ -40,17 +40,29 @@ export function buildGroupedQuery(searchTerm: string, filters: FiltersState, sel
   if (filters.lotes) query = query.ilike('ImovelLotes', `%${filters.lotes}%`)
 
   if (filters.nome) query = query.ilike('Nome', `%${filters.nome}%`)
-  if (filters.cgccpf) query = query.ilike('CgcCpf', `%${filters.cgccpf}%`)
+  if (filters.cgccpf) {
+    const cleanCpf = filters.cgccpf.replace(/\D/g, '')
+    if (cleanCpf) {
+      query = query.or(`CgcCpf.ilike.%${cleanCpf}%,CgcCpf.ilike.%${filters.cgccpf}%`)
+    } else {
+      query = query.ilike('CgcCpf', `%${filters.cgccpf}%`)
+    }
+  }
   if (filters.crc) query = query.eq('CRC', filters.crc)
 
-  if (filters.tributo) query = query.ilike('tributo_descricao', `%${filters.tributo}%`)
+  if (filters.tributo)
+    query = query.or(
+      `tributo_descricao.ilike.%${filters.tributo}%,tributo_abreviacao.ilike.%${filters.tributo}%`,
+    )
   if (filters.exercicio) query = query.eq('ExercicioLancto', Number(filters.exercicio))
   if (filters.vlrMin) query = query.gte('vlr_total', Number(filters.vlrMin))
   if (filters.vlrMax) query = query.lte('vlr_total', Number(filters.vlrMax))
 
   if (filters.tipoContribuinte === 'principal') {
     query = query.eq('has_principal', true)
-  } else {
+  } else if (filters.tipoContribuinte === 'todos') {
+    // don't filter to include everyone
+  } else if (filters.tipoContribuinte) {
     query = query.eq('has_dt_saida_null', true)
   }
 
