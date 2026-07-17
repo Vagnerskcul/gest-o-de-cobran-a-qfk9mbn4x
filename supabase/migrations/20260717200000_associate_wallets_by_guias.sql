@@ -1,5 +1,6 @@
 -- =====================================================
 -- Migrate carteira_debitos from parcela-level to guia-level association
+-- Lightweight DDL only — mat view rebuild moved to 20260717210000
 -- =====================================================
 
 -- 1. Drop triggers that depend on carteira_debitos columns
@@ -8,10 +9,16 @@ DROP TRIGGER IF EXISTS trg_refresh_mat_view_on_carteira_debitos ON public.cartei
 DROP TRIGGER IF EXISTS trg_update_debitos_on_carteira_status_change ON public.carteiras;
 DROP TRIGGER IF EXISTS trg_refresh_mat_view_on_carteiras_update ON public.carteiras;
 
--- 2. Add guia_id column
+-- 2. Drop materialized view BEFORE dropping debito_id (dependency)
+DROP MATERIALIZED VIEW IF EXISTS public.mat_view_debitos_agrupados;
+
+-- 3. Drop regular view (old definition references debito_id)
+DROP VIEW IF EXISTS public.view_debitos_agrupados;
+
+-- 4. Add guia_id column
 ALTER TABLE public.carteira_debitos ADD COLUMN IF NOT EXISTS guia_id BIGINT;
 
--- 3. Migrate data: populate guia_id from debito_id
+-- 5. Migrate data: populate guia_id from debito_id
 DO $$
 BEGIN
   IF EXISTS (
@@ -25,19 +32,19 @@ BEGIN
   END IF;
 END $$;
 
--- 4. Remove orphaned records (guia_id is NULL)
+-- 6. Remove orphaned records (guia_id is NULL)
 DELETE FROM public.carteira_debitos WHERE guia_id IS NULL;
 
--- 5. Remove duplicate (carteira_id, guia_id) pairs keeping one
+-- 7. Remove duplicate (carteira_id, guia_id) pairs keeping one
 DELETE FROM public.carteira_debitos
 WHERE ctid NOT IN (
   SELECT MIN(ctid) FROM public.carteira_debitos GROUP BY carteira_id, guia_id
 );
 
--- 6. Drop FK constraint on debito_id
+-- 8. Drop FK constraint on debito_id
 ALTER TABLE public.carteira_debitos DROP CONSTRAINT IF EXISTS carteira_debitos_debito_id_fkey;
 
--- 7. Drop existing PK
+-- 9. Drop existing PK
 DO $$
 DECLARE pk_name text;
 BEGIN
@@ -49,13 +56,13 @@ BEGIN
   END IF;
 END $$;
 
--- 8. Drop debito_id column
+-- 10. Drop debito_id column
 ALTER TABLE public.carteira_debitos DROP COLUMN IF EXISTS debito_id;
 
--- 9. Set guia_id NOT NULL
+-- 11. Set guia_id NOT NULL
 ALTER TABLE public.carteira_debitos ALTER COLUMN guia_id SET NOT NULL;
 
--- 10. Add FK to Guias
+-- 12. Add FK to Guias
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -68,7 +75,7 @@ BEGIN
   END IF;
 END $$;
 
--- 11. Add PK on (carteira_id, guia_id)
+-- 13. Add PK on (carteira_id, guia_id)
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -80,7 +87,7 @@ BEGIN
   END IF;
 END $$;
 
--- 12. Update bulk_associate_debitos to accept guia_ids
+-- 14. Update bulk_associate_debitos to accept guia_ids
 DROP FUNCTION IF EXISTS public.bulk_associate_debitos(uuid, bigint[]);
 CREATE OR REPLACE FUNCTION public.bulk_associate_debitos(
   p_carteira_id uuid,
@@ -88,7 +95,7 @@ CREATE OR REPLACE FUNCTION public.bulk_associate_debitos(
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY INVOKER
-AS $function$
+AS $$
 DECLARE
   v_inserted int;
   v_total int;
@@ -111,12 +118,12 @@ BEGIN
     'total', v_total
   );
 END;
-$function$;
+$$;
 
 REVOKE ALL ON FUNCTION public.bulk_associate_debitos(uuid, bigint[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.bulk_associate_debitos(uuid, bigint[]) TO authenticated;
 
--- 13. Update trigger function: update_debito_in_active_wallet (guia-based)
+-- 15. Update trigger function: update_debito_in_active_wallet (guia-based)
 CREATE OR REPLACE FUNCTION public.update_debito_in_active_wallet()
 RETURNS trigger AS $$
 BEGIN
@@ -137,7 +144,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- 14. Update trigger function: update_debitos_on_carteira_status_change (guia-based)
+-- 16. Update trigger function: update_debitos_on_carteira_status_change (guia-based)
 CREATE OR REPLACE FUNCTION public.update_debitos_on_carteira_status_change()
 RETURNS trigger AS $$
 BEGIN
@@ -165,7 +172,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- 15. Update merge_carteiras (4-param version)
+-- 17. Update merge_carteiras (4-param version)
 CREATE OR REPLACE FUNCTION public.merge_carteiras(
   wallet_ids uuid[],
   new_name text,
@@ -196,7 +203,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- 16. Update merge_carteiras (5-param version with user_id)
+-- 18. Update merge_carteiras (5-param version with user_id)
 DROP FUNCTION IF EXISTS public.merge_carteiras(uuid[], text, text, text, uuid);
 CREATE OR REPLACE FUNCTION public.merge_carteiras(
   wallet_ids uuid[],
@@ -229,8 +236,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- 17. Update view_debitos_agrupados (check carteira_debitos by guia_id)
-CREATE OR REPLACE VIEW public.view_debitos_agrupados
+-- 19. Recreate view_debitos_agrupados with optimized query
+-- Replaces correlated EXISTS/NOT EXISTS with LEFT JOIN + constants
+CREATE VIEW public.view_debitos_agrupados
 WITH (security_invoker = true) AS
 SELECT
   d."IdGuia",
@@ -259,16 +267,8 @@ SELECT
   SUM(COALESCE(d."VlrMulta", 0)) AS vlr_multa,
   SUM(COALESCE(d."VlrHonorarios", 0)) AS vlr_honorarios,
   COUNT(d."IdParcela") AS num_parcelas,
-  bool_or(NOT EXISTS (
-    SELECT 1 FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-  )) AS has_available,
-  bool_or(EXISTS (
-    SELECT 1 FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-  )) AS has_active_wallet,
+  true AS has_available,
+  false AS has_active_wallet,
   bool_or(fo_agg.has_principal) AS has_principal,
   bool_or(fo_agg.has_dt_saida_null) AS has_dt_saida_null
 FROM public."Debitos" d
@@ -284,109 +284,17 @@ LEFT JOIN (
   FROM public."Fisico_outros" fo
   GROUP BY fo."IdFisico", fo."Crc"
 ) fo_agg ON d."IdOrigem" = fo_agg."IdFisico" AND d."IdDevedor" = fo_agg."Crc"
+LEFT JOIN (
+  SELECT DISTINCT cd.guia_id
+  FROM public.carteira_debitos cd
+  JOIN public.carteiras c ON cd.carteira_id = c.id
+  WHERE c.status != 'Excluída'
+) aw ON d."IdGuia" = aw.guia_id
 GROUP BY
   d."IdGuia", d."CodTributo", d."ExercicioLancto", d."IdOrigem", d."IdDevedor"
-HAVING NOT EXISTS (
-  SELECT 1 FROM public.carteira_debitos cd
-  JOIN public.carteiras c ON cd.carteira_id = c.id
-  WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-);
+HAVING MAX(aw.guia_id) IS NULL;
 
 GRANT SELECT ON public.view_debitos_agrupados TO authenticated;
-
--- 18. Drop and recreate materialized view with guia-based has_active_wallet
-SET statement_timeout = '300s';
-
-DROP MATERIALIZED VIEW IF EXISTS public.mat_view_debitos_agrupados;
-
-CREATE MATERIALIZED VIEW public.mat_view_debitos_agrupados AS
-SELECT
-  d."IdGuia",
-  d."CodTributo",
-  d."ExercicioLancto",
-  d."IdOrigem",
-  d."IdDevedor",
-  MAX(f."Inscricao") AS "Inscricao",
-  MAX(f."ImovelEndereco") AS "ImovelEndereco",
-  MAX(f."ImovelBairro") AS "ImovelBairro",
-  MAX(f."ImovelCep") AS "ImovelCep",
-  MAX(f."ImovelLoteamento") AS "ImovelLoteamento",
-  MAX(f."Matricula") AS "Matricula",
-  MAX(f."ImovelQuadra") AS "ImovelQuadra",
-  MAX(f."ImovelLotes") AS "ImovelLotes",
-  MAX(c."Nome") AS "Nome",
-  MAX(c."CgcCpf") AS "CgcCpf",
-  MAX(c."CRC") AS "CRC",
-  MAX(t."Descricao") AS tributo_descricao,
-  MAX(t."Abreviacao") AS tributo_abreviacao,
-  SUM(COALESCE(d."VlrParcela", d."VlrTotalGuia", 0)) AS vlr_total,
-  MAX(COALESCE(d."VlrTotalGuia", 0)) AS vlr_total_guia,
-  SUM(COALESCE(d."VlrOriginal", 0)) AS vlr_original,
-  SUM(COALESCE(d."VlrCorrecao", 0)) AS vlr_correcao,
-  SUM(COALESCE(d."VlrJuros", 0)) AS vlr_juros,
-  SUM(COALESCE(d."VlrMulta", 0)) AS vlr_multa,
-  SUM(COALESCE(d."VlrHonorarios", 0)) AS vlr_honorarios,
-  COUNT(d."IdParcela") AS num_parcelas,
-  bool_or(NOT EXISTS (
-    SELECT 1 FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-  )) AS has_available,
-  bool_or(EXISTS (
-    SELECT 1 FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-  )) AS has_active_wallet,
-  bool_or(fo_agg.has_principal) AS has_principal,
-  bool_or(fo_agg.has_dt_saida_null) AS has_dt_saida_null
-FROM public."Debitos" d
-LEFT JOIN public."Fisicos" f ON d."IdOrigem" = f."IdFisico"
-LEFT JOIN public."Contribuintes" c ON d."IdDevedor" = c."CRC"
-LEFT JOIN public."Tributos" t ON d."CodTributo" = t."IdTributo"
-LEFT JOIN (
-  SELECT
-    fo."IdFisico",
-    fo."Crc",
-    bool_or(fo."EhPrincipal" IN ('S', 'SIM', 'Sim', 'sim')) AS has_principal,
-    bool_or(fo."DtSaida" IS NULL) AS has_dt_saida_null
-  FROM public."Fisico_outros" fo
-  GROUP BY fo."IdFisico", fo."Crc"
-) fo_agg ON d."IdOrigem" = fo_agg."IdFisico" AND d."IdDevedor" = fo_agg."Crc"
-GROUP BY
-  d."IdGuia", d."CodTributo", d."ExercicioLancto", d."IdOrigem", d."IdDevedor"
-HAVING NOT EXISTS (
-  SELECT 1 FROM public.carteira_debitos cd
-  JOIN public.carteiras c ON cd.carteira_id = c.id
-  WHERE cd.guia_id = d."IdGuia" AND c.status != 'Excluída'
-);
-
--- 19. Recreate indexes on mat view
-CREATE UNIQUE INDEX IF NOT EXISTS idx_mat_view_debitos_unique
-  ON public.mat_view_debitos_agrupados ("IdGuia", "CodTributo", "ExercicioLancto", "IdOrigem", "IdDevedor");
-
-CREATE INDEX IF NOT EXISTS idx_mat_view_nome ON public.mat_view_debitos_agrupados ("Nome");
-CREATE INDEX IF NOT EXISTS idx_mat_view_inscricao ON public.mat_view_debitos_agrupados ("Inscricao");
-CREATE INDEX IF NOT EXISTS idx_mat_view_cgccpf ON public.mat_view_debitos_agrupados ("CgcCpf");
-CREATE INDEX IF NOT EXISTS idx_mat_view_debitos_crc ON public.mat_view_debitos_agrupados ("CRC");
-CREATE INDEX IF NOT EXISTS idx_mat_view_exercicio ON public.mat_view_debitos_agrupados ("ExercicioLancto");
-CREATE INDEX IF NOT EXISTS idx_mat_view_vlr_total ON public.mat_view_debitos_agrupados (vlr_total);
-CREATE INDEX IF NOT EXISTS idx_mat_view_debitos_endereco ON public.mat_view_debitos_agrupados ("ImovelEndereco");
-CREATE INDEX IF NOT EXISTS idx_mat_view_debitos_bairro ON public.mat_view_debitos_agrupados ("ImovelBairro");
-CREATE INDEX IF NOT EXISTS idx_mat_view_debitos_cep ON public.mat_view_debitos_agrupados ("ImovelCep");
-CREATE INDEX IF NOT EXISTS idx_mat_view_matricula ON public.mat_view_debitos_agrupados ("Matricula");
-CREATE INDEX IF NOT EXISTS idx_mat_view_debitos_tributo ON public.mat_view_debitos_agrupados (tributo_descricao, tributo_abreviacao);
-
-CREATE INDEX IF NOT EXISTS idx_mat_view_nome_trgm ON public.mat_view_debitos_agrupados USING gin ("Nome" gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_mat_view_inscricao_trgm ON public.mat_view_debitos_agrupados USING gin ("Inscricao" gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_mat_view_cgccpf_trgm ON public.mat_view_debitos_agrupados USING gin ("CgcCpf" gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_mat_view_endereco_trgm ON public.mat_view_debitos_agrupados USING gin ("ImovelEndereco" gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_mat_view_bairro_trgm ON public.mat_view_debitos_agrupados USING gin ("ImovelBairro" gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_mat_view_tributo_desc_trgm ON public.mat_view_debitos_agrupados USING gin (tributo_descricao gin_trgm_ops);
-
-GRANT SELECT ON public.mat_view_debitos_agrupados TO authenticated;
-GRANT SELECT ON public.mat_view_debitos_agrupados TO anon;
-
-SET statement_timeout = DEFAULT;
 
 -- 20. Ensure refresh functions exist
 CREATE OR REPLACE FUNCTION public.refresh_mat_view_debitos()
@@ -412,51 +320,17 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 GRANT EXECUTE ON FUNCTION public.refresh_mat_view_debitos_agrupados() TO authenticated;
 
--- 21. Recreate triggers
+-- 21. Recreate triggers (only non-mat-view triggers here)
+-- Mat-view refresh triggers are created in migration 20260717210000
 CREATE TRIGGER trg_update_debito_in_active_wallet
 AFTER INSERT OR DELETE ON public.carteira_debitos
 FOR EACH ROW EXECUTE FUNCTION public.update_debito_in_active_wallet();
-
-CREATE TRIGGER trg_refresh_mat_view_on_carteira_debitos
-AFTER INSERT OR DELETE ON public.carteira_debitos
-FOR EACH STATEMENT EXECUTE FUNCTION public.refresh_mat_view_debitos_agrupados();
 
 CREATE TRIGGER trg_update_debitos_on_carteira_status_change
 AFTER UPDATE ON public.carteiras
 FOR EACH ROW EXECUTE FUNCTION public.update_debitos_on_carteira_status_change();
 
-CREATE TRIGGER trg_refresh_mat_view_on_carteiras_update
-AFTER UPDATE OF status ON public.carteiras
-FOR EACH STATEMENT EXECUTE FUNCTION public.refresh_mat_view_debitos_agrupados();
-
--- 22. Sync in_active_wallet column
-DO $$
-BEGIN
-  UPDATE public."Debitos" d
-  SET in_active_wallet = true
-  WHERE d."IdGuia" IN (
-    SELECT DISTINCT cd.guia_id
-    FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE c.status != 'Excluída'
-  );
-
-  UPDATE public."Debitos" d
-  SET in_active_wallet = false
-  WHERE d."IdGuia" NOT IN (
-    SELECT DISTINCT cd.guia_id
-    FROM public.carteira_debitos cd
-    JOIN public.carteiras c ON cd.carteira_id = c.id
-    WHERE c.status != 'Excluída'
-  );
-END $$;
-
--- 23. Update planner statistics
-ANALYZE public."Debitos";
-ANALYZE public.carteira_debitos;
-ANALYZE public.mat_view_debitos_agrupados;
-
--- 24. Ensure user seed
+-- 22. Ensure user seed
 DO $$
 DECLARE
   new_user_id uuid;
