@@ -35,7 +35,11 @@ export default function Index() {
   const [totalItems, setTotalItems] = useState(0)
   const [loading, setLoading] = useState(true)
 
-  const [filters, setFilters] = useState<FiltersState>({ tipoContribuinte: 'todos' })
+  const [filters, setFilters] = useState<FiltersState>({
+    tipoContribuinte: 'todos',
+    exercicioMode: 'exato',
+    idFisicoMode: 'exato',
+  })
   const [appliedFiltersCount, setAppliedFiltersCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -106,7 +110,12 @@ export default function Index() {
   const handleApplyFilters = (newFilters: FiltersState) => {
     setFilters(newFilters)
     const count = Object.entries(newFilters).filter(
-      ([k, v]) => v !== '' && v !== undefined && k !== 'tipoContribuinte',
+      ([k, v]) =>
+        v !== '' &&
+        v !== undefined &&
+        k !== 'tipoContribuinte' &&
+        k !== 'exercicioMode' &&
+        k !== 'idFisicoMode',
     ).length
     setAppliedFiltersCount(count)
     fetchDebts(1, itemsPerPage, searchTerm, newFilters)

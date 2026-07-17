@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useState, useEffect } from 'react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
@@ -33,6 +34,13 @@ export interface FiltersState {
   crc?: number
   tributo?: string
   exercicio?: string
+  exercicioMode?: 'exato' | 'faixa'
+  exercicioMin?: string
+  exercicioMax?: string
+  idFisicoMode?: 'exato' | 'faixa'
+  idFisico?: string
+  idFisicoMin?: string
+  idFisicoMax?: string
   vlrMin?: string
   vlrMax?: string
 }
@@ -62,7 +70,11 @@ export function AdvancedFiltersSheet({
   }
 
   const handleClear = () => {
-    const empty = { tipoContribuinte: 'todos' }
+    const empty: FiltersState = {
+      tipoContribuinte: 'todos',
+      exercicioMode: 'exato',
+      idFisicoMode: 'exato',
+    }
     setFilters(empty)
     onApplyFilters(empty)
     onOpenChange(false)
@@ -128,6 +140,50 @@ export function AdvancedFiltersSheet({
                   onChange={(e) => handleInputChange('matricula', e.target.value)}
                 />
               </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">IdFisico</Label>
+                <div className="flex items-center gap-2">
+                  <ToggleGroup
+                    type="single"
+                    value={filters.idFisicoMode || 'exato'}
+                    onValueChange={(val) => {
+                      if (val) handleInputChange('idFisicoMode', val)
+                    }}
+                    className="rounded-md border"
+                  >
+                    <ToggleGroupItem value="exato" className="text-xs h-8 px-3">
+                      Exato
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="faixa" className="text-xs h-8 px-3">
+                      Faixa
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                {(filters.idFisicoMode || 'exato') === 'exato' ? (
+                  <Input
+                    placeholder="IdFisico"
+                    type="number"
+                    value={filters.idFisico || ''}
+                    onChange={(e) => handleInputChange('idFisico', e.target.value)}
+                  />
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      placeholder="De"
+                      type="number"
+                      value={filters.idFisicoMin || ''}
+                      onChange={(e) => handleInputChange('idFisicoMin', e.target.value)}
+                    />
+                    <Input
+                      placeholder="Até"
+                      type="number"
+                      value={filters.idFisicoMax || ''}
+                      onChange={(e) => handleInputChange('idFisicoMax', e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Contribuinte */}
@@ -181,12 +237,47 @@ export function AdvancedFiltersSheet({
               </div>
 
               <div className="space-y-2">
-                <Input
-                  placeholder="Ano"
-                  type="number"
-                  value={filters.exercicio || ''}
-                  onChange={(e) => handleInputChange('exercicio', e.target.value)}
-                />
+                <Label className="text-xs text-muted-foreground">Exercício (Ano)</Label>
+                <div className="flex items-center gap-2">
+                  <ToggleGroup
+                    type="single"
+                    value={filters.exercicioMode || 'exato'}
+                    onValueChange={(val) => {
+                      if (val) handleInputChange('exercicioMode', val)
+                    }}
+                    className="rounded-md border"
+                  >
+                    <ToggleGroupItem value="exato" className="text-xs h-8 px-3">
+                      Exato
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="faixa" className="text-xs h-8 px-3">
+                      Faixa
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                {(filters.exercicioMode || 'exato') === 'exato' ? (
+                  <Input
+                    placeholder="Ano"
+                    type="number"
+                    value={filters.exercicio || ''}
+                    onChange={(e) => handleInputChange('exercicio', e.target.value)}
+                  />
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      placeholder="De"
+                      type="number"
+                      value={filters.exercicioMin || ''}
+                      onChange={(e) => handleInputChange('exercicioMin', e.target.value)}
+                    />
+                    <Input
+                      placeholder="Até"
+                      type="number"
+                      value={filters.exercicioMax || ''}
+                      onChange={(e) => handleInputChange('exercicioMax', e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">

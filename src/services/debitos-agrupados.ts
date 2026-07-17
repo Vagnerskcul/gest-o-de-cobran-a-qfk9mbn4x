@@ -33,6 +33,13 @@ function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
   if (filters.quadra) query = query.ilike('ImovelQuadra', `%${filters.quadra}%`)
   if (filters.lotes) query = query.ilike('ImovelLotes', `%${filters.lotes}%`)
 
+  if (filters.idFisicoMode === 'faixa') {
+    if (filters.idFisicoMin) query = query.gte('IdOrigem', Number(filters.idFisicoMin))
+    if (filters.idFisicoMax) query = query.lte('IdOrigem', Number(filters.idFisicoMax))
+  } else {
+    if (filters.idFisico) query = query.eq('IdOrigem', Number(filters.idFisico))
+  }
+
   if (filters.nome) query = query.ilike('Nome', `%${filters.nome}%`)
   if (filters.cgccpf) {
     const cleanCpf = filters.cgccpf.replace(/\D/g, '')
@@ -48,7 +55,12 @@ function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
     query = query.or(
       `tributo_descricao.ilike.%${filters.tributo}%,tributo_abreviacao.ilike.%${filters.tributo}%`,
     )
-  if (filters.exercicio) query = query.eq('ExercicioLancto', Number(filters.exercicio))
+  if (filters.exercicioMode === 'faixa') {
+    if (filters.exercicioMin) query = query.gte('ExercicioLancto', Number(filters.exercicioMin))
+    if (filters.exercicioMax) query = query.lte('ExercicioLancto', Number(filters.exercicioMax))
+  } else {
+    if (filters.exercicio) query = query.eq('ExercicioLancto', Number(filters.exercicio))
+  }
   if (filters.vlrMin) query = query.gte('vlr_total', Number(filters.vlrMin))
   if (filters.vlrMax) query = query.lte('vlr_total', Number(filters.vlrMax))
 

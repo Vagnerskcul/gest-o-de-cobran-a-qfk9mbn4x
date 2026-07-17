@@ -961,6 +961,63 @@ export type Database = {
       }
     }
     Views: {
+      mat_view_debitos_agrupados: {
+        Row: {
+          CgcCpf: string | null
+          CodTributo: number | null
+          CRC: number | null
+          ExercicioLancto: number | null
+          has_active_wallet: boolean | null
+          has_available: boolean | null
+          has_dt_saida_null: boolean | null
+          has_principal: boolean | null
+          IdDevedor: number | null
+          IdGuia: number | null
+          IdOrigem: number | null
+          ImovelBairro: string | null
+          ImovelCep: string | null
+          ImovelEndereco: string | null
+          ImovelLoteamento: string | null
+          ImovelLotes: string | null
+          ImovelQuadra: string | null
+          Inscricao: string | null
+          Matricula: string | null
+          Nome: string | null
+          num_parcelas: number | null
+          tributo_abreviacao: string | null
+          tributo_descricao: string | null
+          vlr_correcao: number | null
+          vlr_honorarios: number | null
+          vlr_juros: number | null
+          vlr_multa: number | null
+          vlr_original: number | null
+          vlr_total: number | null
+          vlr_total_guia: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'Debitos_IdGuia_fkey'
+            columns: ['IdGuia']
+            isOneToOne: false
+            referencedRelation: 'Guias'
+            referencedColumns: ['IdGuia']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
+            columns: ['CodTributo']
+            isOneToOne: false
+            referencedRelation: 'Tributos'
+            referencedColumns: ['IdTributo']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
+          },
+        ]
+      }
       view_debitos_agrupados: {
         Row: {
           CgcCpf: string | null
@@ -1083,7 +1140,10 @@ export type Database = {
         Args: { p_user_id: string; payload: Json }
         Returns: Json
       }
+      refresh_mat_view_debitos: { Args: never; Returns: undefined }
       reset_debt_data: { Args: never; Returns: undefined }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { '': string }; Returns: string[] }
     }
     Enums: {
       [_ in never]: never
