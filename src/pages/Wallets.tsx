@@ -75,8 +75,10 @@ export default function Wallets() {
         status,
         created_at,
         carteira_debitos (
-          debito_id,
-          Debitos ( VlrTotalGuia, status, baixas_debitos ( valor_pago ) )
+          guia_id,
+          Guias (
+            Debitos ( VlrTotalGuia, status, baixas_debitos ( valor_pago ) )
+          )
         )
       ` as any,
       )
@@ -85,7 +87,7 @@ export default function Wallets() {
 
     if (!error && data) {
       const mapped = data.map((c) => {
-        const debitos = c.carteira_debitos?.map((cd: any) => cd.Debitos) || []
+        const debitos = c.carteira_debitos?.flatMap((cd: any) => cd.Guias?.Debitos || []) || []
         const total = debitos.reduce((sum: number, d: any) => sum + (d?.VlrTotalGuia || 0), 0)
 
         let recoveredCount = 0
@@ -108,7 +110,7 @@ export default function Wallets() {
 
         return {
           ...c,
-          qtdDebitos: c.carteira_debitos?.length || 0,
+          qtdDebitos: debitos.length,
           kpi: {
             total,
             arrecadado,

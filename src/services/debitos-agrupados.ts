@@ -207,6 +207,42 @@ export async function fetchParcelasByFilters(
   return (data as any[]).map((p) => p.id_parcela)
 }
 
+export function fetchGuiasByGroups(groups: string[]): number[] {
+  if (groups.length === 0) return []
+  const guiaSet = new Set<number>()
+  for (const s of groups) {
+    const parsed = JSON.parse(s) as GroupKey
+    guiaSet.add(parsed.idGuia)
+  }
+  return Array.from(guiaSet)
+}
+
+export async function fetchGuiasByFilters(
+  searchTerm: string,
+  filters: FiltersState,
+): Promise<number[]> {
+  const allGuias = new Set<number>()
+  let page = 1
+  const limit = 1000
+
+  while (true) {
+    let query = (supabase as any)
+      .from(MAT_VIEW)
+      .select('IdGuia')
+      .range((page - 1) * limit, page * limit - 1)
+    query = applyFilters(query, searchTerm, filters)
+    const { data, error } = await query
+    if (error || !data) {
+      throw new Error(error?.message || 'Erro ao buscar guias')
+    }
+    data.forEach((d: any) => allGuias.add(d.IdGuia))
+    if (data.length < limit) break
+    page++
+  }
+
+  return Array.from(allGuias)
+}
+
 export async function refreshMatView(): Promise<{ error: any | null }> {
   const { error } = await supabase.rpc('refresh_mat_view_debitos_agrupados')
   return { error }
