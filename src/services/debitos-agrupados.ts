@@ -63,14 +63,38 @@ function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
   return query
 }
 
-export function buildGroupedQuery(searchTerm: string, filters: FiltersState, selectAll = false) {
+export interface GroupedQueryResult {
+  data: any[] | null
+  count: number
+  error: any | null
+}
+
+export async function fetchGroupedPage(
+  searchTerm: string,
+  filters: FiltersState,
+  page: number,
+  limit: number,
+  selectAll = false,
+): Promise<GroupedQueryResult> {
   const columns = selectAll ? 'IdGuia,CodTributo,ExercicioLancto,IdOrigem,IdDevedor' : '*'
 
-  let query = (supabase as any).from('view_debitos_agrupados').select(columns)
+  let query = (supabase as any).from('view_debitos_agrupados').select(columns, { count: 'exact' })
 
   query = applyFilters(query, searchTerm, filters)
 
-  return query
+  const from = (page - 1) * limit
+  const to = from + limit - 1
+
+  const { data, count, error } = await query
+    .range(from, to)
+    .order('Nome', { ascending: true, nullsFirst: false })
+
+  if (error) {
+    console.error('Error fetching grouped page:', error)
+    return { data: null, count: 0, error }
+  }
+
+  return { data: data || [], count: count || 0, error: null }
 }
 
 export async function fetchGroupedCount(
@@ -79,7 +103,7 @@ export async function fetchGroupedCount(
 ): Promise<number> {
   let query = (supabase as any)
     .from('view_debitos_agrupados')
-    .select('*', { count: 'planned', head: true })
+    .select('*', { count: 'exact', head: true })
 
   query = applyFilters(query, searchTerm, filters)
 

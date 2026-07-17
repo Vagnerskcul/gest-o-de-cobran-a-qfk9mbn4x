@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/select'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
-import { buildGroupedQuery, makeGroupKey, fetchGroupedCount } from '@/services/debitos-agrupados'
+import { fetchGroupedPage, makeGroupKey } from '@/services/debitos-agrupados'
 import { useToast } from '@/hooks/use-toast'
 import { formatCurrency } from '@/lib/utils'
 
@@ -48,25 +48,16 @@ export default function Index() {
   ) => {
     setLoading(true)
     try {
-      const query = buildGroupedQuery(currentSearch, currentFilters)
-
-      const from = (page - 1) * limit
-      const to = from + limit - 1
-
-      const { data, error } = await query
-        .range(from, to)
-        .order('Nome', { ascending: true, nullsFirst: false })
+      const { data, count, error } = await fetchGroupedPage(
+        currentSearch,
+        currentFilters,
+        page,
+        limit,
+      )
 
       if (error) throw error
 
       setDebts(data || [])
-
-      let count = 0
-      try {
-        count = await fetchGroupedCount(currentSearch, currentFilters)
-      } catch (countErr) {
-        console.error('Error fetching count:', countErr)
-      }
 
       if (count > 0) {
         setTotalItems(count)
