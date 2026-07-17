@@ -24,7 +24,7 @@ import { useToast } from '@/hooks/use-toast'
 import { fetchParcelasByGroups, fetchParcelasByFilters } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
-const BATCH_SIZE = 100
+const BATCH_SIZE = 50
 
 interface WalletDialogProps {
   open: boolean
@@ -80,7 +80,7 @@ export function WalletDialog({
     links: { carteira_id: string; debito_id: number }[],
     walletId: string,
     isExisting: boolean,
-  ): Promise<{ success: boolean; inserted: number }> => {
+  ): Promise<{ success: boolean; inserted: number; errorMessage?: string }> => {
     const totalBatches = Math.ceil(links.length / BATCH_SIZE)
     let inserted = 0
 
@@ -98,7 +98,11 @@ export function WalletDialog({
         : await supabase.from('carteira_debitos').insert(batch)
 
       if (error) {
-        return { success: false, inserted }
+        return {
+          success: false,
+          inserted,
+          errorMessage: `Erro no lote ${batchNum}/${totalBatches}: ${error.message} (código: ${error.code || 'N/A'})`,
+        }
       }
 
       inserted += batch.length
@@ -169,8 +173,8 @@ export function WalletDialog({
 
       if (!result.success) {
         toast({
-          title: 'Erro',
-          description: `Falha ao associar parcelas. ${result.inserted} de ${links.length} foram associadas. Tente novamente para as restantes.`,
+          title: 'Erro ao Associar Parcelas',
+          description: `${result.errorMessage || 'Erro desconhecido'}. ${result.inserted} de ${links.length} parcelas foram associadas. O processo foi interrompido.`,
           variant: 'destructive',
         })
         setLoading(false)
@@ -202,8 +206,8 @@ export function WalletDialog({
 
       if (!result.success) {
         toast({
-          title: 'Erro',
-          description: `Falha ao associar parcelas. ${result.inserted} de ${links.length} foram associadas. Tente novamente para as restantes.`,
+          title: 'Erro ao Associar Parcelas',
+          description: `${result.errorMessage || 'Erro desconhecido'}. ${result.inserted} de ${links.length} parcelas foram associadas. O processo foi interrompido.`,
           variant: 'destructive',
         })
         setLoading(false)
