@@ -91,10 +91,43 @@ export function DebitDetailsSheet({
         )
       `)
       .eq('IdGuia', debitoId)
-      .single()
 
-    if (!error && data) {
-      setDebito(data)
+    if (!error && data && data.length > 0) {
+      const first = data[0]
+      const VlrOriginal = data.reduce((acc: number, d: any) => acc + (d.VlrOriginal || 0), 0)
+      const VlrJuros = data.reduce((acc: number, d: any) => acc + (d.VlrJuros || 0), 0)
+      const VlrMulta = data.reduce((acc: number, d: any) => acc + (d.VlrMulta || 0), 0)
+      const VlrCorrecao = data.reduce((acc: number, d: any) => acc + (d.VlrCorrecao || 0), 0)
+      const VlrHonorarios = data.reduce((acc: number, d: any) => acc + (d.VlrHonorarios || 0), 0)
+
+      let sumParcelas = 0
+      let hasParcelasValue = false
+      data.forEach((d: any) => {
+        if (d.VlrParcela != null && d.VlrParcela > 0) {
+          sumParcelas += d.VlrParcela
+          hasParcelasValue = true
+        }
+      })
+      const maxTotalGuia = Math.max(...data.map((d: any) => d.VlrTotalGuia || 0), 0)
+      const VlrTotalGuia = hasParcelasValue ? sumParcelas : maxTotalGuia
+
+      const allBaixas = data.flatMap((d: any) => d.baixas_debitos || [])
+      const hasAberto = data.some((d: any) => d.status === 'Aberto' || !d.status)
+
+      setDebito({
+        ...first,
+        status: hasAberto ? 'Aberto' : 'Quitado',
+        VlrOriginal,
+        VlrJuros,
+        VlrMulta,
+        VlrCorrecao,
+        VlrHonorarios,
+        VlrTotalGuia,
+        baixas_debitos: allBaixas,
+        parcelas: data,
+      })
+    } else {
+      setDebito(null)
     }
     setLoading(false)
   }

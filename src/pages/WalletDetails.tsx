@@ -81,6 +81,12 @@ export default function WalletDetails() {
   const [filters, setFilters] = useState({
     idGuia: '',
     idGuiaExclude: false,
+    idFisico: '',
+    idFisicoExclude: false,
+    exercicio: '',
+    exercicioExclude: false,
+    tributo: '',
+    tributoExclude: false,
     inscricao: '',
     inscricaoExclude: false,
     contribuinte: '',
@@ -187,13 +193,19 @@ export default function WalletDetails() {
 
         const apenasTitularAtivoUnico = mat?.has_principal && mat?.has_dt_saida_null
         const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
-        const sumParcelas = debitos.reduce((sum: number, d: any) => sum + (d.VlrParcela || 0), 0)
 
-        let valorGuia =
-          mat?.vlr_total_guia && mat.vlr_total_guia > 0 ? mat.vlr_total_guia : mat?.vlr_total || 0
-        if (valorGuia === 0) {
-          valorGuia = maxTotalGuia > 0 ? maxTotalGuia : sumParcelas
-        }
+        let sumParcelas = 0
+        let hasParcelasValue = false
+        debitos.forEach((d: any) => {
+          if (d.VlrParcela != null && d.VlrParcela > 0) {
+            sumParcelas += d.VlrParcela
+            hasParcelasValue = true
+          }
+        })
+
+        let valorGuia = hasParcelasValue
+          ? sumParcelas
+          : mat?.vlr_total_guia || maxTotalGuia || mat?.vlr_total || 0
 
         return {
           debito_id: guiaId,
@@ -207,6 +219,9 @@ export default function WalletDetails() {
           crc: mat?.CRC,
           nome: mat?.Nome || 'Contribuinte Não Identificado',
           cpfCnpj: mat?.CgcCpf || '---',
+          exercicio: mat?.ExercicioLancto || 'N/I',
+          idFisico: mat?.IdOrigem || 'N/I',
+          tributo: mat?.tributo_abreviacao || mat?.tributo_descricao || 'N/I',
         }
       })
       setDebitos(mapped)
@@ -234,6 +249,18 @@ export default function WalletDetails() {
       if (filters.idGuia) {
         const match = String(d.debito_id) === filters.idGuia
         if (filters.idGuiaExclude ? match : !match) return false
+      }
+      if (filters.idFisico) {
+        const match = String(d.idFisico) === filters.idFisico
+        if (filters.idFisicoExclude ? match : !match) return false
+      }
+      if (filters.exercicio) {
+        const match = String(d.exercicio) === filters.exercicio
+        if (filters.exercicioExclude ? match : !match) return false
+      }
+      if (filters.tributo) {
+        const match = d.tributo.toLowerCase().includes(filters.tributo.toLowerCase())
+        if (filters.tributoExclude ? match : !match) return false
       }
       if (filters.inscricao) {
         const match = d.inscricao.toLowerCase().includes(filters.inscricao.toLowerCase())
@@ -531,6 +558,60 @@ export default function WalletDetails() {
                 </div>
 
                 <div className="space-y-2">
+                  <Label>Cadastro (ID Físico)</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Busca Exata"
+                      value={filters.idFisico}
+                      onChange={(e) => setFilters({ ...filters, idFisico: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.idFisicoExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, idFisicoExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Exercício</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Ex: 2024"
+                      value={filters.exercicio}
+                      onChange={(e) => setFilters({ ...filters, exercicio: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.exercicioExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, exercicioExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Tributo</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Ex: IPTU"
+                      value={filters.tributo}
+                      onChange={(e) => setFilters({ ...filters, tributo: e.target.value })}
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={filters.tributoExclude}
+                        onCheckedChange={(c) => setFilters({ ...filters, tributoExclude: c })}
+                      />
+                      <Label className="text-xs">Excluir</Label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
                   <Label>Inscrição</Label>
                   <div className="flex gap-2 items-center">
                     <Input
@@ -624,6 +705,12 @@ export default function WalletDetails() {
                     setFilters({
                       idGuia: '',
                       idGuiaExclude: false,
+                      idFisico: '',
+                      idFisicoExclude: false,
+                      exercicio: '',
+                      exercicioExclude: false,
+                      tributo: '',
+                      tributoExclude: false,
                       inscricao: '',
                       inscricaoExclude: false,
                       contribuinte: '',
@@ -691,6 +778,9 @@ export default function WalletDetails() {
                     </DropdownMenu>
                   </TableHead>
                   <TableHead className="w-[100px]">ID Guia</TableHead>
+                  <TableHead className="w-[90px]">Cadastro</TableHead>
+                  <TableHead className="w-[90px]">Exercício</TableHead>
+                  <TableHead className="w-[120px]">Tributo</TableHead>
                   <TableHead className="w-[160px]">Status</TableHead>
                   <TableHead>Inscrição</TableHead>
                   <TableHead>Contribuinte</TableHead>
@@ -702,7 +792,7 @@ export default function WalletDetails() {
               <TableBody>
                 {paginatedDebitos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
+                    <TableCell colSpan={11} className="h-32 text-center text-muted-foreground">
                       {carteira?.status === 'Excluída'
                         ? 'Os débitos desta carteira foram liberados após a exclusão.'
                         : 'Nenhum débito encontrado.'}
@@ -724,6 +814,9 @@ export default function WalletDetails() {
                           />
                         </TableCell>
                         <TableCell className="font-mono text-[14px]">{d.debito_id}</TableCell>
+                        <TableCell className="font-mono text-[14px]">{d.idFisico}</TableCell>
+                        <TableCell className="text-[14px]">{d.exercicio}</TableCell>
+                        <TableCell className="text-[14px]">{d.tributo}</TableCell>
                         <TableCell>
                           <span className="text-[14px]">{d.labelStatus}</span>
                         </TableCell>

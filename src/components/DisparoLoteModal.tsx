@@ -37,6 +37,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   const [tipoDisparo, setTipoDisparo] = useState<'WhatsApp' | 'Email' | 'SMS'>('WhatsApp')
   const [destinatario, setDestinatario] = useState<string>('principal')
   const [filtroContatos, setFiltroContatos] = useState<string>('todos')
+  const [agrupamento, setAgrupamento] = useState<'guia' | 'cadastro'>('guia')
 
   const [templates, setTemplates] = useState<any[]>([])
   const [selectedTemplate, setSelectedTemplate] = useState<string>('')
@@ -129,6 +130,7 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
             tipoAcao: tipoDisparo,
             destinatario: destinatario,
             filtroContatos: filtroContatos,
+            agrupamento: agrupamento,
           },
         })
         if (funcError) throw funcError
@@ -264,6 +266,32 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
                 <SelectItem value="parentes">Contribuinte + Outros Parentes</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <Label>Agrupamento do Envio</Label>
+            <RadioGroup value={agrupamento} onValueChange={(v) => setAgrupamento(v as any)}>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem value="guia" id="r-agrup-guia" className="mt-1" />
+                  <Label htmlFor="r-agrup-guia" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">Por Guia (Tradicional)</span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Gera um envio separado para cada guia de arrecadação.
+                    </span>
+                  </Label>
+                </div>
+                <div className="flex items-start space-x-3 border p-3 rounded-md bg-white">
+                  <RadioGroupItem value="cadastro" id="r-agrup-cadastro" className="mt-1" />
+                  <Label htmlFor="r-agrup-cadastro" className="flex flex-col cursor-pointer">
+                    <span className="font-medium text-slate-800">Por Cadastro (Imóvel/Físico)</span>
+                    <span className="text-xs text-muted-foreground font-normal mt-0.5">
+                      Consolida as guias do mesmo cadastro em um único envio.
+                    </span>
+                  </Label>
+                </div>
+              </div>
+            </RadioGroup>
           </div>
 
           <div className="space-y-3 pt-4 border-t border-border">
