@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { DisparoManualModal } from './DisparoManualModal'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
+import { formatCurrency } from '@/lib/utils'
 import {
   Select,
   SelectContent,
@@ -131,9 +132,6 @@ export function DebitDetailsSheet({
     setSelectedCrc(crc)
     setAddContactOpen(true)
   }
-
-  const formatCurrency = (val: number) =>
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
 
   const baixas = debito?.baixas_debitos || []
   const totalPago = baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
