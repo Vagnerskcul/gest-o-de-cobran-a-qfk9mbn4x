@@ -197,12 +197,13 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- 16. Update merge_carteiras (5-param version with user_id)
+DROP FUNCTION IF EXISTS public.merge_carteiras(uuid[], text, text, text, uuid);
 CREATE OR REPLACE FUNCTION public.merge_carteiras(
   wallet_ids uuid[],
   new_name text,
   new_responsavel text,
   new_status text,
-  new_user_id uuid
+  new_user_id uuid DEFAULT NULL
 ) RETURNS uuid AS $$
 DECLARE
   new_wallet_id uuid;
