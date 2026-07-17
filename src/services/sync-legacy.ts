@@ -23,11 +23,11 @@ export interface TriggerSyncResponse {
   error?: string
 }
 
-export async function triggerSync(): Promise<TriggerSyncResponse> {
+export async function triggerSync(targetTable?: string): Promise<TriggerSyncResponse> {
   try {
     const { data, error } = await supabase.functions.invoke('sync-legacy-data', {
       method: 'POST',
-      body: { action: 'start' },
+      body: { action: 'start', target_table: targetTable },
     })
 
     if (error) {

@@ -245,7 +245,8 @@ export default function Ingestion() {
         </h1>
         <p className="text-muted-foreground">
           Dashboard de diagnóstico para conexão e sincronização com o banco de dados MySQL legado
-          (tabela DEBITOSMESV — formato baseado em parcelas).
+          (tabela DEBITOSMESV — formato baseado em parcelas). A sincronização processa todos os
+          registros em lotes de 100, com acompanhamento em tempo real do progresso.
         </p>
       </div>
 

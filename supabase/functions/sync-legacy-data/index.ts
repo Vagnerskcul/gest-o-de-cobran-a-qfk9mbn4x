@@ -27,6 +27,25 @@ async function updateProgress(sb: any, id: string, updates: Record<string, any>)
     .eq('id', id)
 }
 
+function selfInvoke(sb: any, body: Record<string, any>): Promise<void> {
+  const functionUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/sync-legacy-data`
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  return fetch(functionUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${serviceKey}`,
+      apikey: serviceKey,
+    },
+    body: JSON.stringify(body),
+  })
+    .then((res) => res.json())
+    .catch((err) => {
+      console.error('Self-invocation failed:', err)
+      throw err
+    })
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
 
@@ -39,6 +58,8 @@ Deno.serve(async (req: Request) => {
     )
 
     if (action === 'start') {
+      const targetTable = body.target_table || 'DEBITOSMESV'
+
       const { data: existing } = await sb
         .from('sync_progress')
         .select('*')
@@ -76,32 +97,47 @@ Deno.serve(async (req: Request) => {
           500,
         )
 
-      const { data: syncResult, error: syncError } = await sb.functions.invoke('sync-legacy-data', {
-        body: { action: 'process', syncId: rec.id, offset: 0 },
-      })
-
-      if (syncError || (syncResult && !syncResult.success)) {
-        const errMsg = syncError?.message || syncResult?.error || 'Erro ao processar sync'
+      try {
+        await selfInvoke(sb, {
+          action: 'process',
+          syncId: rec.id,
+          offset: 0,
+          target_table: targetTable,
+        })
+      } catch (invokeErr: any) {
         await updateProgress(sb, rec.id, {
           status: 'error',
-          error_message: errMsg,
+          error_message: `Falha ao iniciar processamento: ${invokeErr.message}`,
           completed_at: new Date().toISOString(),
         })
-        return json({ success: false, message: errMsg, error: errMsg }, 500)
+        return json(
+          { success: false, message: 'Falha ao iniciar processamento', error: invokeErr.message },
+          500,
+        )
       }
 
       return json({
         success: true,
         syncId: rec.id,
-        message: 'Sincronização iniciada (modo teste - máx. 100 registros)',
+        message: 'Sincronização iniciada em segundo plano',
       })
     }
 
     if (action === 'process') {
-      const { syncId, offset: startOffset } = body
-      const config = TABLE_CONFIG['DEBITOSMESV']
-      const bridgeKey = Deno.env.get('BRIDGE_API_KEY')
+      const { syncId, offset: startOffset, target_table: targetTableParam } = body
+      const targetTableKey = targetTableParam || 'DEBITOSMESV'
+      const config = TABLE_CONFIG[targetTableKey]
 
+      if (!config) {
+        await updateProgress(sb, syncId, {
+          status: 'error',
+          error_message: `Tabela não suportada: ${targetTableKey}`,
+          completed_at: new Date().toISOString(),
+        })
+        return json({ success: false, message: `Tabela não suportada: ${targetTableKey}` }, 400)
+      }
+
+      const bridgeKey = Deno.env.get('BRIDGE_API_KEY')
       if (!bridgeKey) {
         await updateProgress(sb, syncId, {
           status: 'error',
@@ -123,6 +159,8 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, message: 'Sync não está em andamento' })
 
       const currentOffset = Number(startOffset ?? syncData.last_offset ?? 0)
+      const currentProcessed = Number(syncData.processed_records ?? 0)
+      const currentTotal = Number(syncData.total_records ?? 0)
 
       const { data: cancelCheck } = await sb
         .from('sync_progress')
@@ -141,7 +179,11 @@ Deno.serve(async (req: Request) => {
         bridgeResp = await fetch(BRIDGE_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
-          body: JSON.stringify({ tabela: 'DEBITOSMESV', limit: BATCH_SIZE, offset: currentOffset }),
+          body: JSON.stringify({
+            tabela: targetTableKey,
+            limit: BATCH_SIZE,
+            offset: currentOffset,
+          }),
           signal: controller.signal,
         })
         clearTimeout(timeoutId)
@@ -188,23 +230,32 @@ Deno.serve(async (req: Request) => {
 
       const bridgeData = await bridgeResp.json()
       const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
-      const totalCount = bridgeData.total ?? records.length
+      const apiTotalCount = bridgeData.total ?? 0
 
       if (!Array.isArray(records) || records.length === 0) {
+        const finalTotal = currentTotal || currentProcessed
         await updateProgress(sb, syncId, {
           status: 'completed',
-          total_records: totalCount || 0,
-          processed_records: 0,
+          total_records: finalTotal,
+          processed_records: currentProcessed,
           last_offset: currentOffset,
           completed_at: new Date().toISOString(),
         })
+
         await sb.from('historico_importacoes').insert({
-          nome_arquivo: 'Sincronização Legado - DEBITOSMESV (Teste)',
+          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
           tipo_operacao: 'Sincronização',
-          quantidade_registros: 0,
-          status_processamento: 'Concluído - Sem dados',
+          quantidade_registros: currentProcessed,
+          status_processamento: 'Concluído',
         })
-        return json({ success: true, syncId, processed: 0, total: totalCount, hasMore: false })
+
+        return json({
+          success: true,
+          syncId,
+          processed: currentProcessed,
+          total: finalTotal,
+          hasMore: false,
+        })
       }
 
       let mapped = records.map((r: any) => mapRecord(r, config.fieldMap, config.target))
@@ -247,30 +298,75 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const totalProcessed = batchProcessed
+      const newProcessedCount = currentProcessed + batchProcessed
+      const newOffset = currentOffset + BATCH_SIZE
+      const newTotal =
+        currentTotal > 0 ? currentTotal : apiTotalCount > 0 ? apiTotalCount : newProcessedCount
 
       await updateProgress(sb, syncId, {
-        status: 'completed',
-        total_records: totalCount || totalProcessed,
-        processed_records: totalProcessed,
-        last_offset: currentOffset + BATCH_SIZE,
-        completed_at: new Date().toISOString(),
+        processed_records: newProcessedCount,
+        last_offset: newOffset,
+        total_records: newTotal,
       })
 
-      await sb.from('historico_importacoes').insert({
-        nome_arquivo: 'Sincronização Legado - DEBITOSMESV (Teste - máx. 100 registros)',
-        tipo_operacao: 'Sincronização',
-        quantidade_registros: totalProcessed,
-        status_processamento: 'Concluído',
-      })
+      const hasMore = records.length === BATCH_SIZE
 
-      return json({
-        success: true,
-        syncId,
-        processed: totalProcessed,
-        total: totalCount,
-        hasMore: false,
-      })
+      if (hasMore) {
+        try {
+          await selfInvoke(sb, {
+            action: 'process',
+            syncId,
+            offset: newOffset,
+            target_table: targetTableKey,
+          })
+        } catch (invokeErr: any) {
+          await updateProgress(sb, syncId, {
+            status: 'error',
+            error_message: `Falha ao processar próximo lote: ${invokeErr.message}`,
+            completed_at: new Date().toISOString(),
+          })
+          return json(
+            {
+              success: false,
+              message: 'Falha ao processar próximo lote',
+              error: invokeErr.message,
+            },
+            500,
+          )
+        }
+
+        return json({
+          success: true,
+          syncId,
+          processed: newProcessedCount,
+          total: newTotal,
+          hasMore: true,
+          batchProcessed,
+        })
+      } else {
+        await updateProgress(sb, syncId, {
+          status: 'completed',
+          total_records: newTotal,
+          processed_records: newProcessedCount,
+          last_offset: newOffset,
+          completed_at: new Date().toISOString(),
+        })
+
+        await sb.from('historico_importacoes').insert({
+          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
+          tipo_operacao: 'Sincronização',
+          quantidade_registros: newProcessedCount,
+          status_processamento: 'Concluído',
+        })
+
+        return json({
+          success: true,
+          syncId,
+          processed: newProcessedCount,
+          total: newTotal,
+          hasMore: false,
+        })
+      }
     }
 
     return json({ success: false, message: 'Invalid action' }, 400)

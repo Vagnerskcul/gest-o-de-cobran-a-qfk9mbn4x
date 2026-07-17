@@ -1,4 +1,11 @@
-export const TABLE_WHITELIST = ['DEBITOSMESV', 'FISICO3', 'GUIAS', 'IMOVEIS', 'CONTRIBUINTES']
+export const TABLE_WHITELIST = [
+  'DEBITOSMESV',
+  'FISICO3',
+  'GUIAS',
+  'IMOVEIS',
+  'CONTRIBUINTES',
+  'FISICOOUTROS',
+]
 
 export interface TableConfig {
   target: string
@@ -10,6 +17,7 @@ const NUMERIC_FIELDS: Record<string, Set<string>> = {
   Guias: new Set(['IdGuia']),
   Contribuintes: new Set(['CRC']),
   Fisicos: new Set(['IdFisico', 'AreaTerreno', 'AreaEdificada']),
+  Fisico_outros: new Set(['IdFisicoOutro', 'IdFisico', 'Crc']),
   Debitos: new Set([
     'IdParcela',
     'IdGuia',
@@ -30,6 +38,7 @@ const NUMERIC_FIELDS: Record<string, Set<string>> = {
 
 const DATE_FIELDS: Record<string, Set<string>> = {
   Debitos: new Set(['Vencto', 'DtCorrecao']),
+  Fisico_outros: new Set(['DtEntrada', 'DtSaida']),
 }
 
 function convertDate(value: any): string | null {
@@ -97,6 +106,19 @@ export const TABLE_CONFIG: Record<string, TableConfig> = {
       MATRICULA: 'Matricula',
       CODZONA: 'CodZona',
       IDLOTEAMENTO: 'IdLoteamento',
+    },
+  },
+  FISICOOUTROS: {
+    target: 'Fisico_outros',
+    conflictColumn: 'IdFisicoOutro',
+    fieldMap: {
+      IDFISICOOUTRO: 'IdFisicoOutro',
+      IDFISICO: 'IdFisico',
+      CRC: 'Crc',
+      IDENTIFICACAO: 'Identificacao',
+      DTENTRADA: 'DtEntrada',
+      DTSAIDA: 'DtSaida',
+      EHPRINCIPAL: 'EhPrincipal',
     },
   },
   DEBITOSMESV: {

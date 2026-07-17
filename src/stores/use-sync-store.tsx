@@ -9,7 +9,13 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
-import { triggerSync, getSyncProgress, getActiveSync, SyncProgress } from '@/services/sync-legacy'
+import {
+  triggerSync,
+  getSyncProgress,
+  getActiveSync,
+  cancelSync,
+  SyncProgress,
+} from '@/services/sync-legacy'
 
 interface SyncStoreState {
   isSyncing: boolean
@@ -22,7 +28,7 @@ interface SyncStoreState {
 }
 
 interface SyncStoreContextValue extends SyncStoreState {
-  triggerSync: () => Promise<void>
+  triggerSync: (targetTable?: string) => Promise<void>
   cancelActiveSync: () => Promise<void>
   resetState: () => void
 }
@@ -63,8 +69,6 @@ function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
     syncId: progress.id,
   }
 }
-
-import { cancelSync } from '@/services/sync-legacy'
 
 export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth()
@@ -108,45 +112,50 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
     [stopPolling],
   )
 
-  const handleTriggerSync = useCallback(async () => {
-    setState({
-      ...initialState,
-      isSyncing: true,
-      status: 'processing',
-      statusMessage: 'Iniciando sincronização...',
-    })
+  const handleTriggerSync = useCallback(
+    async (targetTable?: string) => {
+      const table = typeof targetTable === 'string' ? targetTable : undefined
 
-    try {
-      const result = await triggerSync()
-
-      if (result.success && result.syncId) {
-        const isExisting = result.message?.includes('já em andamento')
-        setState((prev) => ({
-          ...prev,
-          syncId: result.syncId!,
-          isSyncing: true,
-          status: 'processing',
-          processedCount: result.processed_records || 0,
-          totalCount: result.total_records || 0,
-          statusMessage: isExisting
-            ? 'Sincronização já está em andamento'
-            : 'Iniciando sincronização...',
-        }))
-        startPolling(result.syncId)
-        if (isExisting) toast.info('Sincronização já está em andamento')
-      } else {
-        throw new Error(result.message || 'Erro ao iniciar sincronização')
-      }
-    } catch (err: any) {
       setState({
         ...initialState,
-        status: 'failed',
-        error: err.message,
-        statusMessage: `Erro: ${err.message}`,
+        isSyncing: true,
+        status: 'processing',
+        statusMessage: 'Iniciando sincronização...',
       })
-      toast.error('Falha ao iniciar sincronização', { description: err.message })
-    }
-  }, [startPolling])
+
+      try {
+        const result = await triggerSync(table)
+
+        if (result.success && result.syncId) {
+          const isExisting = result.message?.includes('já em andamento')
+          setState((prev) => ({
+            ...prev,
+            syncId: result.syncId!,
+            isSyncing: true,
+            status: 'processing',
+            processedCount: result.processed_records || 0,
+            totalCount: result.total_records || 0,
+            statusMessage: isExisting
+              ? 'Sincronização já está em andamento'
+              : 'Sincronização em andamento no servidor...',
+          }))
+          startPolling(result.syncId)
+          if (isExisting) toast.info('Sincronização já está em andamento')
+        } else {
+          throw new Error(result.message || 'Erro ao iniciar sincronização')
+        }
+      } catch (err: any) {
+        setState({
+          ...initialState,
+          status: 'failed',
+          error: err.message,
+          statusMessage: `Erro: ${err.message}`,
+        })
+        toast.error('Falha ao iniciar sincronização', { description: err.message })
+      }
+    },
+    [startPolling],
+  )
 
   const cancelActiveSync = useCallback(async () => {
     if (!state.syncId || !state.isSyncing) return

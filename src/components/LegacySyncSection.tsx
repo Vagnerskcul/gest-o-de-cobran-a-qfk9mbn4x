@@ -89,7 +89,8 @@ export function LegacySyncSection() {
           </CardTitle>
           <CardDescription>
             Sincronize os débitos do sistema legado (tabela DEBITOSMESV) com processamento em
-            segundo plano no servidor. Modo de teste limitado a 100 registros por execução.
+            segundo plano no servidor. Os dados são processados em lotes de 100 registros até
+            concluir a importação total.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -103,8 +104,8 @@ export function LegacySyncSection() {
                   Endpoint: <code className="text-xs">api.v3rconsultoria.com.br/obter-dados</code>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Tabela origem: DEBITOSMESV • Upsert (ON CONFLICT DO UPDATE) • Modo teste: máx. 100
-                  registros por sincronização
+                  Tabela origem: DEBITOSMESV • Upsert (ON CONFLICT DO UPDATE) • Lotes de 100
+                  registros por processamento
                 </p>
               </div>
             </div>
@@ -121,7 +122,7 @@ export function LegacySyncSection() {
                 </Button>
               )}
               <Button
-                onClick={triggerSync}
+                onClick={() => triggerSync()}
                 disabled={isSyncing}
                 size="lg"
                 className="w-full md:w-auto"
