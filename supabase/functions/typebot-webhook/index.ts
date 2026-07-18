@@ -392,6 +392,76 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // === TAXPAYER-LEVEL AGGREGATION: For "cadastro" mode, fetch ALL debts ===
+    // for each taxpayer (not just selected guias) and sum vlr_total to produce
+    // the true total outstanding debt for the message.
+    if (groupMode === 'cadastro') {
+      const crcSet = new Set<number>()
+      for (const g of groups) {
+        if (g.idDevedor != null) crcSet.add(g.idDevedor)
+      }
+      const crcArray = Array.from(crcSet)
+
+      const taxpayerTotals = new Map<
+        number,
+        {
+          vlr_total: number
+          vlr_original: number
+          vlr_juros: number
+          vlr_multa: number
+          vlr_correcao: number
+          vlr_honorarios: number
+        }
+      >()
+
+      for (let i = 0; i < crcArray.length; i += CHUNK) {
+        const chunk = crcArray.slice(i, i + CHUNK)
+        const { data: allTaxpayerRows } = await (supabase as any)
+          .from(MAT_VIEW)
+          .select(
+            'IdDevedor, vlr_total, vlr_original, vlr_juros, vlr_multa, vlr_correcao, vlr_honorarios',
+          )
+          .in('IdDevedor', chunk)
+
+        if (allTaxpayerRows) {
+          for (const row of allTaxpayerRows) {
+            const id = row.IdDevedor
+            if (id == null) continue
+            const existing = taxpayerTotals.get(id) || {
+              vlr_total: 0,
+              vlr_original: 0,
+              vlr_juros: 0,
+              vlr_multa: 0,
+              vlr_correcao: 0,
+              vlr_honorarios: 0,
+            }
+            existing.vlr_total += Number(row.vlr_total) || 0
+            existing.vlr_original += Number(row.vlr_original) || 0
+            existing.vlr_juros += Number(row.vlr_juros) || 0
+            existing.vlr_multa += Number(row.vlr_multa) || 0
+            existing.vlr_correcao += Number(row.vlr_correcao) || 0
+            existing.vlr_honorarios += Number(row.vlr_honorarios) || 0
+            taxpayerTotals.set(id, existing)
+          }
+        }
+      }
+
+      for (const group of groups) {
+        if (group.idDevedor == null) continue
+        const totals = taxpayerTotals.get(group.idDevedor)
+        if (!totals) continue
+        const viewRow = groupViewData.get(group.key)
+        if (viewRow) {
+          viewRow.vlr_total = totals.vlr_total
+          viewRow.vlr_original = totals.vlr_original
+          viewRow.vlr_juros = totals.vlr_juros
+          viewRow.vlr_multa = totals.vlr_multa
+          viewRow.vlr_correcao = totals.vlr_correcao
+          viewRow.vlr_honorarios = totals.vlr_honorarios
+        }
+      }
+    }
+
     // === DISPATCH: One message per group per contact ===
     const disparosToInsert: any[] = []
     const dispatchTasks: (() => Promise<void>)[] = []

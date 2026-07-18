@@ -68,6 +68,18 @@ export const DATABASE_SCHEMA: TableSchema[] = [
       { name: 'Descricao', label: 'Descrição' },
     ],
   },
+  {
+    name: 'Consolidado',
+    label: 'Dados Consolidados (por Cadastro)',
+    columns: [
+      { name: 'vlr_total', label: 'Valor Total por Cadastro' },
+      { name: 'vlr_original', label: 'Valor Original Consolidado' },
+      { name: 'vlr_juros', label: 'Valor Juros Consolidado' },
+      { name: 'vlr_multa', label: 'Valor Multa Consolidado' },
+      { name: 'vlr_correcao', label: 'Valor Correção Consolidado' },
+      { name: 'vlr_honorarios', label: 'Valor Honorários Consolidado' },
+    ],
+  },
 ]
 
 export type VariableMapping = Record<string, { table: string; column: string } | undefined>

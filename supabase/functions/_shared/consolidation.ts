@@ -21,6 +21,12 @@ const COLUMN_TO_VIEW_MAP: Record<string, string> = {
   'Fisicos.ImovelLotes': 'ImovelLotes',
   'Tributos.Descricao': 'tributo_descricao',
   'Tributos.Abreviacao': 'tributo_abreviacao',
+  'Consolidado.vlr_total': 'vlr_total',
+  'Consolidado.vlr_original': 'vlr_original',
+  'Consolidado.vlr_juros': 'vlr_juros',
+  'Consolidado.vlr_multa': 'vlr_multa',
+  'Consolidado.vlr_correcao': 'vlr_correcao',
+  'Consolidado.vlr_honorarios': 'vlr_honorarios',
 }
 
 const DEFAULT_VAR_MAPPINGS: Record<string, string> = {
@@ -44,6 +50,7 @@ const DEFAULT_VAR_MAPPINGS: Record<string, string> = {
   tributo: 'tributo_descricao',
   tributo_descricao: 'tributo_descricao',
   tributo_abreviacao: 'tributo_abreviacao',
+  valor_total_cadastro: 'vlr_total',
 }
 
 const CURRENCY_COLS = new Set([
