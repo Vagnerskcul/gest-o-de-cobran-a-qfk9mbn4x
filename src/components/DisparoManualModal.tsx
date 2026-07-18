@@ -151,19 +151,33 @@ export function DisparoManualModal({
 
       if (acaoError || !acao) throw new Error('Erro ao registrar ação.')
 
-      await supabase.from('acao_debitos').insert({ acao_id: acao.id, debito_id: debitoId })
+      // Map IdGuia to IdParcela for acao_debitos
+      const { data: debitos } = await supabase
+        .from('Debitos')
+        .select('IdParcela')
+        .eq('IdGuia', debitoId)
+
+      const parcelasIds = debitos ? debitos.map((d) => d.IdParcela) : []
+
+      if (parcelasIds.length > 0) {
+        const acaoDebitos = parcelasIds.map((id) => ({ acao_id: acao.id, debito_id: id }))
+        await supabase.from('acao_debitos').insert(acaoDebitos)
+      } else {
+        await supabase.from('acao_debitos').insert({ acao_id: acao.id, debito_id: debitoId })
+      }
 
       if (!isScheduled) {
         const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
           body: {
             actionId: acao.id,
             carteiraId,
-            selectedIds: [debitoId],
+            selectedIds: parcelasIds.length > 0 ? parcelasIds : [debitoId],
             tipoAcao: defaultTab,
             destinatario: [contribuinteCrc],
             contribuinteCrc,
             contatosSelecionados: selectedContatos,
             templateId: selectedTemplate,
+            isManual: true,
           },
         })
         if (funcError) throw funcError

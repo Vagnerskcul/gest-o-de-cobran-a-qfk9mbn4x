@@ -70,7 +70,7 @@ export default function Disparos() {
       const [dispRes, adRes] = await Promise.all([
         supabase
           .from('disparos_meta')
-          .select(`*, Contribuintes ( Nome, CgcCpf )`)
+          .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia )`)
           .in('acao_id', acaoIds)
           .order('created_at', { ascending: false }),
         supabase.from('acao_debitos').select('acao_id, debito_id').in('acao_id', acaoIds),

@@ -55,14 +55,15 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
   const debitoGroups = useMemo(() => {
     const groups: Record<number, any[]> = {}
     disparos.forEach((d) => {
-      if (d.debito_id == null) return
-      if (!groups[d.debito_id]) groups[d.debito_id] = []
-      groups[d.debito_id].push(d)
+      const guiaId = d.Debitos?.IdGuia || d.debito_id
+      if (guiaId == null) return
+      if (!groups[guiaId]) groups[guiaId] = []
+      groups[guiaId].push(d)
     })
     return Object.entries(groups).map(([id, items]) => ({
       debitoId: Number(id),
       disparos: items,
-      ocorr: ocorrencias.filter((o) => o.debito_id === Number(id)),
+      ocorr: ocorrencias.filter((o) => items.some((i) => i.debito_id === o.debito_id)),
       contribuinte: items[0]?.Contribuintes?.Nome || 'N/I',
       cpfCnpj: items[0]?.Contribuintes?.CgcCpf || '---',
     }))

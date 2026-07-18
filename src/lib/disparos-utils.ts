@@ -82,7 +82,8 @@ export async function loadCarteiraDisparos(carteiraId: string) {
     .select(`
       *,
       Contribuintes ( Nome, CgcCpf ),
-      acoes_carteira ( tipo_acao )
+      acoes_carteira ( tipo_acao ),
+      Debitos ( IdGuia )
     `)
     .in('acao_id', acaoIds)
     .order('created_at', { ascending: false })
