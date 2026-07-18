@@ -178,6 +178,7 @@ export function DisparoManualModal({
             contatosSelecionados: selectedContatos,
             templateId: selectedTemplate,
             isManual: true,
+            agrupamento: 'guia',
           },
         })
         if (funcError) throw funcError

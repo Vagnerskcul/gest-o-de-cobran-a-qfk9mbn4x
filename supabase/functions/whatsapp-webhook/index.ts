@@ -124,13 +124,14 @@ async function processIncomingMessages(supabase: any, change: any) {
     const wamidToLookup = contextWamid || message.context?.message_id
     if (!wamidToLookup) continue
 
-    const { data: disparo, error: lookupError } = await supabase
+    const { data: disparos, error: lookupError } = await supabase
       .from('disparos_meta')
       .select('debito_id, contribuinte_crc, carteira_id')
       .eq('meta_message_id', wamidToLookup)
-      .maybeSingle()
+      .limit(1)
 
-    if (lookupError || !disparo || !disparo.debito_id) continue
+    if (lookupError || !disparos || disparos.length === 0 || !disparos[0].debito_id) continue
+    const disparo = disparos[0]
 
     const clickedText = buttonText || buttonPayload
     const isPagar =

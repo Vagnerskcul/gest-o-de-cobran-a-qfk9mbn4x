@@ -396,7 +396,8 @@ Deno.serve(async (req: Request) => {
     const disparosToInsert: any[] = []
     const dispatchTasks: (() => Promise<void>)[] = []
 
-    const processDestino = (viewRow: any, debitoFallback: any, destino: string) => {
+    const processDestino = (viewRow: any, groupDebitos: any[], destino: string) => {
+      const debitoFallback = groupDebitos[0]
       let payload: any = {}
       let isValid = true
       let errorMsg = ''
@@ -440,71 +441,85 @@ Deno.serve(async (req: Request) => {
             WHATSAPP_PHONE_NUMBER_ID || '',
             payload,
           )
-          disparosToInsert.push({
-            acao_id: actualActionId,
-            debito_id: debitoFallback.IdParcela,
-            contribuinte_crc: debitoFallback.IdDevedor,
-            telefone_destino: destino,
-            status: sendResult.ok ? 'Enviado' : 'Erro',
-            payload_enviado: payload,
-            mensagem_erro: sendResult.ok
-              ? null
-              : sendResult.metaData
-                ? JSON.stringify(sendResult.metaData)
-                : sendResult.error,
-            meta_message_id: sendResult.metaData?.messages?.[0]?.id || null,
-          })
+          const metaId = sendResult.metaData?.messages?.[0]?.id || null
+          const errMsg = sendResult.ok
+            ? null
+            : sendResult.metaData
+              ? JSON.stringify(sendResult.metaData)
+              : sendResult.error
+          const status = sendResult.ok ? 'Enviado' : 'Erro'
+          for (const d of groupDebitos) {
+            disparosToInsert.push({
+              acao_id: actualActionId,
+              debito_id: d.IdParcela,
+              contribuinte_crc: d.IdDevedor,
+              telefone_destino: destino,
+              status,
+              payload_enviado: payload,
+              mensagem_erro: errMsg,
+              meta_message_id: metaId,
+              carteira_id: acao.carteira_id,
+            })
+          }
         })
       } else if (channel === 'SMS' && isValid) {
         payload = {
           to: destino,
           text: replaceVariablesConsolidated(template.texto, mapping, viewRow, debitoFallback),
         }
-        disparosToInsert.push({
-          acao_id: actualActionId,
-          debito_id: debitoFallback.IdParcela,
-          contribuinte_crc: debitoFallback.IdDevedor,
-          telefone_destino: destino,
-          status: 'Enviado',
-          payload_enviado: payload,
-          mensagem_erro: null,
-        })
+        for (const d of groupDebitos) {
+          disparosToInsert.push({
+            acao_id: actualActionId,
+            debito_id: d.IdParcela,
+            contribuinte_crc: d.IdDevedor,
+            telefone_destino: destino,
+            status: 'Enviado',
+            payload_enviado: payload,
+            mensagem_erro: null,
+            carteira_id: acao.carteira_id,
+          })
+        }
       } else if (channel === 'Email' && isValid) {
         payload = {
           to: destino,
           subject: replaceVariablesConsolidated(template.assunto, mapping, viewRow, debitoFallback),
           body: replaceVariablesConsolidated(template.corpo, mapping, viewRow, debitoFallback),
         }
-        disparosToInsert.push({
-          acao_id: actualActionId,
-          debito_id: debitoFallback.IdParcela,
-          contribuinte_crc: debitoFallback.IdDevedor,
-          telefone_destino: destino,
-          status: 'Enviado',
-          payload_enviado: payload,
-          mensagem_erro: null,
-        })
+        for (const d of groupDebitos) {
+          disparosToInsert.push({
+            acao_id: actualActionId,
+            debito_id: d.IdParcela,
+            contribuinte_crc: d.IdDevedor,
+            telefone_destino: destino,
+            status: 'Enviado',
+            payload_enviado: payload,
+            mensagem_erro: null,
+            carteira_id: acao.carteira_id,
+          })
+        }
       } else {
-        disparosToInsert.push({
-          acao_id: actualActionId,
-          debito_id: debitoFallback.IdParcela,
-          contribuinte_crc: debitoFallback.IdDevedor,
-          telefone_destino: destino,
-          status: 'Invalido',
-          payload_enviado: null,
-          mensagem_erro: errorMsg,
-        })
+        for (const d of groupDebitos) {
+          disparosToInsert.push({
+            acao_id: actualActionId,
+            debito_id: d.IdParcela,
+            contribuinte_crc: d.IdDevedor,
+            telefone_destino: destino,
+            status: 'Invalido',
+            payload_enviado: null,
+            mensagem_erro: errorMsg,
+            carteira_id: acao.carteira_id,
+          })
+        }
       }
     }
 
     if (isManual && contatosSelecionados && contatosSelecionados.length > 0) {
       for (const group of groups) {
         const viewRow = groupViewData.get(group.key)
-        const debitoFallback = group.debitos[0]
         for (const contato of contatosSelecionados) {
           const formattedContato = channel === 'Email' ? contato.trim() : formatPhone(contato)
           if (!formattedContato) continue
-          processDestino(viewRow, debitoFallback, formattedContato)
+          processDestino(viewRow, group.debitos, formattedContato)
         }
       }
     } else {
@@ -537,21 +552,24 @@ Deno.serve(async (req: Request) => {
         }
 
         if (destinos.length === 0) {
-          disparosToInsert.push({
-            acao_id: actualActionId,
-            debito_id: debitoFallback.IdParcela,
-            contribuinte_crc: crc,
-            telefone_destino: null,
-            status: channel === 'Email' ? 'Sem_Email' : 'Sem_Telefone',
-            payload_enviado: null,
-            mensagem_erro: 'Nenhum contato encontrado',
-          })
+          for (const d of group.debitos) {
+            disparosToInsert.push({
+              acao_id: actualActionId,
+              debito_id: d.IdParcela,
+              contribuinte_crc: d.IdDevedor,
+              telefone_destino: null,
+              status: channel === 'Email' ? 'Sem_Email' : 'Sem_Telefone',
+              payload_enviado: null,
+              mensagem_erro: 'Nenhum contato encontrado',
+              carteira_id: acao.carteira_id,
+            })
+          }
           continue
         }
 
         const uniqueDestinos = Array.from(new Set(destinos))
         for (const destino of uniqueDestinos) {
-          processDestino(viewRow, debitoFallback, destino)
+          processDestino(viewRow, group.debitos, destino)
         }
       }
     }
