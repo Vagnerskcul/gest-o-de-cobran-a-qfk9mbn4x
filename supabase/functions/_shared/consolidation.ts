@@ -1,0 +1,185 @@
+const COLUMN_TO_VIEW_MAP: Record<string, string> = {
+  'Debitos.VlrParcela': 'vlr_total',
+  'Debitos.VlrOriginal': 'vlr_original',
+  'Debitos.VlrJuros': 'vlr_juros',
+  'Debitos.VlrMulta': 'vlr_multa',
+  'Debitos.VlrCorrecao': 'vlr_correcao',
+  'Debitos.VlrHonorarios': 'vlr_honorarios',
+  'Debitos.VlrTotalGuia': 'vlr_total_guia',
+  'Debitos.ExercicioLancto': 'ExercicioLancto',
+  'Debitos.IdGuia': 'IdGuia',
+  'Contribuintes.Nome': 'Nome',
+  'Contribuintes.CgcCpf': 'CgcCpf',
+  'Contribuintes.CRC': 'CRC',
+  'Fisicos.Inscricao': 'Inscricao',
+  'Fisicos.ImovelEndereco': 'ImovelEndereco',
+  'Fisicos.ImovelBairro': 'ImovelBairro',
+  'Fisicos.ImovelCep': 'ImovelCep',
+  'Fisicos.ImovelLoteamento': 'ImovelLoteamento',
+  'Fisicos.Matricula': 'Matricula',
+  'Fisicos.ImovelQuadra': 'ImovelQuadra',
+  'Fisicos.ImovelLotes': 'ImovelLotes',
+  'Tributos.Descricao': 'tributo_descricao',
+  'Tributos.Abreviacao': 'tributo_abreviacao',
+}
+
+const CURRENCY_COLS = new Set([
+  'VlrOriginal',
+  'VlrJuros',
+  'VlrMulta',
+  'VlrCorrecao',
+  'VlrHonorarios',
+  'VlrTotalGuia',
+  'VlrParcela',
+])
+const CURRENCY_VIEW_COLS = new Set([
+  'vlr_total',
+  'vlr_original',
+  'vlr_juros',
+  'vlr_multa',
+  'vlr_correcao',
+  'vlr_honorarios',
+  'vlr_total_guia',
+])
+
+function formatValue(val: any, column: string, isViewCol: boolean): string {
+  if (val == null) return ''
+  let strVal = String(val).trim()
+  const curSet = isViewCol ? CURRENCY_VIEW_COLS : CURRENCY_COLS
+  if (curSet.has(column)) {
+    const num = Number(val)
+    if (!isNaN(num)) {
+      strVal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num)
+    }
+  }
+  strVal = strVal.replace(/\s+/g, ' ')
+  return strVal
+}
+
+export function resolveVariable(mapping: any, varName: string, debito: any): string {
+  if (!mapping || !mapping[varName]) return ''
+  const { table, column } = mapping[varName]
+  let val: any = null
+  if (table === 'Debitos') {
+    val = debito[column]
+  } else if (table === 'Contribuintes' && debito.Contribuintes) {
+    val = debito.Contribuintes[column]
+  } else if (table === 'Fisicos' && debito.Fisicos) {
+    if (column === 'ImovelEndereco') {
+      val = [
+        debito.Fisicos.ImovelEndereco,
+        debito.Fisicos.ImovelQuadra ? `Q. ${debito.Fisicos.ImovelQuadra}` : '',
+        debito.Fisicos.ImovelLotes ? `L. ${debito.Fisicos.ImovelLotes}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    } else {
+      val = debito.Fisicos[column]
+    }
+  } else if (table === 'Tributos' && debito.Tributos) {
+    val = debito.Tributos[column]
+  }
+  return formatValue(val, column, false)
+}
+
+export function resolveVariableConsolidated(
+  mapping: any,
+  varName: string,
+  viewRow: any,
+  debitoFallback: any,
+): string {
+  if (!mapping || !mapping[varName]) return ''
+  const { table, column } = mapping[varName]
+  const key = `${table}.${column}`
+  const viewColumn = COLUMN_TO_VIEW_MAP[key]
+  if (viewColumn && viewRow) {
+    let val: any = null
+    if (column === 'ImovelEndereco') {
+      val = [
+        viewRow.ImovelEndereco,
+        viewRow.ImovelQuadra ? `Q. ${viewRow.ImovelQuadra}` : '',
+        viewRow.ImovelLotes ? `L. ${viewRow.ImovelLotes}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    } else {
+      val = viewRow[viewColumn]
+    }
+    return formatValue(val, viewColumn, true)
+  }
+  return resolveVariable(mapping, varName, debitoFallback)
+}
+
+export function replaceVariables(text: string, mapping: any, debito: any): string {
+  if (!text) return ''
+  return text.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (_, varName) =>
+    resolveVariable(mapping, varName, debito),
+  )
+}
+
+export function replaceVariablesConsolidated(
+  text: string,
+  mapping: any,
+  viewRow: any,
+  debitoFallback: any,
+): string {
+  if (!text) return ''
+  return text.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (_, varName) =>
+    resolveVariableConsolidated(mapping, varName, viewRow, debitoFallback),
+  )
+}
+
+export function consolidateViewRows(rows: any[]): any {
+  if (!rows || rows.length === 0) return null
+  const f = rows[0]
+  const sum = (col: string) => rows.reduce((s, r) => s + (Number(r[col]) || 0), 0)
+  const trim = (v: any) => (v != null ? String(v).trim() : null)
+  return {
+    IdGuia: f.IdGuia,
+    CodTributo: f.CodTributo,
+    ExercicioLancto: f.ExercicioLancto,
+    IdOrigem: f.IdOrigem,
+    IdDevedor: f.IdDevedor,
+    Inscricao: trim(f.Inscricao),
+    ImovelEndereco: trim(f.ImovelEndereco),
+    ImovelBairro: trim(f.ImovelBairro),
+    ImovelCep: trim(f.ImovelCep),
+    ImovelLoteamento: trim(f.ImovelLoteamento),
+    Matricula: trim(f.Matricula),
+    ImovelQuadra: trim(f.ImovelQuadra),
+    ImovelLotes: trim(f.ImovelLotes),
+    Nome: trim(f.Nome),
+    CgcCpf: trim(f.CgcCpf),
+    CRC: f.CRC,
+    tributo_descricao: trim(f.tributo_descricao),
+    tributo_abreviacao: trim(f.tributo_abreviacao),
+    vlr_total: sum('vlr_total'),
+    vlr_total_guia: sum('vlr_total_guia'),
+    vlr_original: sum('vlr_original'),
+    vlr_correcao: sum('vlr_correcao'),
+    vlr_juros: sum('vlr_juros'),
+    vlr_multa: sum('vlr_multa'),
+    vlr_honorarios: sum('vlr_honorarios'),
+    num_parcelas: sum('num_parcelas'),
+  }
+}
+
+export interface DebitoGroup {
+  key: string
+  debitos: any[]
+  idDevedor: number | null
+  idGuia: number | null
+}
+
+export function groupDebitos(debitos: any[], agrupamento: string): DebitoGroup[] {
+  const mode = agrupamento || 'guia'
+  const map = new Map<string, DebitoGroup>()
+  for (const d of debitos) {
+    const key = mode === 'cadastro' ? `crc_${d.IdDevedor}` : `guia_${d.IdGuia}`
+    if (!map.has(key)) {
+      map.set(key, { key, debitos: [], idDevedor: d.IdDevedor, idGuia: d.IdGuia })
+    }
+    map.get(key)!.debitos.push(d)
+  }
+  return Array.from(map.values())
+}

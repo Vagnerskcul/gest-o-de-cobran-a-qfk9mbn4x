@@ -1,5 +1,11 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import {
+  resolveVariableConsolidated,
+  replaceVariablesConsolidated,
+  consolidateViewRows,
+  groupDebitos,
+} from '../_shared/consolidation.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -16,84 +22,21 @@ function formatPhone(phone: string): string {
   return digits
 }
 
-function resolveVariable(mapping: any, varName: string, debito: any): string {
-  if (!mapping || !mapping[varName]) return ''
-  const { table, column } = mapping[varName]
-
-  let val: any = null
-
-  if (table === 'Debitos') {
-    val = debito[column]
-  } else if (table === 'Contribuintes' && debito.Contribuintes) {
-    val = debito.Contribuintes[column]
-  } else if (table === 'Fisicos' && debito.Fisicos) {
-    if (column === 'ImovelEndereco') {
-      val = [
-        debito.Fisicos.ImovelEndereco,
-        debito.Fisicos.ImovelQuadra ? `Q. ${debito.Fisicos.ImovelQuadra}` : '',
-        debito.Fisicos.ImovelLotes ? `L. ${debito.Fisicos.ImovelLotes}` : '',
-      ]
-        .filter(Boolean)
-        .join(', ')
-    } else {
-      val = debito.Fisicos[column]
-    }
-  } else if (table === 'Tributos' && debito.Tributos) {
-    val = debito.Tributos[column]
-  }
-
-  if (val == null) return ''
-
-  let strVal = String(val).trim()
-
-  if (
-    [
-      'VlrOriginal',
-      'VlrJuros',
-      'VlrMulta',
-      'VlrCorrecao',
-      'VlrHonorarios',
-      'VlrTotalGuia',
-      'VlrParcela',
-    ].includes(column)
-  ) {
-    const num = Number(val)
-    if (!isNaN(num)) {
-      strVal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num)
-    }
-  }
-
-  strVal = strVal.replace(/\s+/g, ' ')
-
-  return strVal
-}
-
 async function sendWhatsAppMessage(token: string, phoneId: string, payload: any) {
   if (!token || !phoneId) return { ok: false, error: 'Tokens não configurados' }
   try {
     const res = await fetch(`https://graph.facebook.com/v18.0/${phoneId}/messages`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
     const data = await res.json()
-    if (!res.ok) {
+    if (!res.ok)
       return { ok: false, error: data.error?.message || `Erro ${res.status}`, metaData: data }
-    }
     return { ok: true, metaData: data }
   } catch (err: any) {
     return { ok: false, error: err.message }
   }
-}
-
-function replaceVariables(text: string, mapping: any, debito: any): string {
-  if (!text) return ''
-  return text.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (_, varName) => {
-    return resolveVariable(mapping, varName, debito)
-  })
 }
 
 Deno.serve(async (req: Request) => {
@@ -148,12 +91,7 @@ Deno.serve(async (req: Request) => {
         template: {
           name: template.nome_meta,
           language: { code: 'pt_BR' },
-          components: [
-            {
-              type: 'body',
-              parameters: testParameters,
-            },
-          ],
+          components: [{ type: 'body', parameters: testParameters }],
         },
       }
 
@@ -192,16 +130,13 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify(payload),
           },
         )
-
         const metaData = await metaRes.json()
-
         await supabase.from('disparos_meta').insert({
           telefone_destino: formatPhone(testDestination),
           status: metaRes.ok ? 'Teste_Enviado' : 'Teste_Erro',
           payload_enviado: payload,
           mensagem_erro: metaRes.ok ? null : JSON.stringify(metaData),
         })
-
         if (!metaRes.ok) {
           return new Response(
             JSON.stringify({
@@ -216,7 +151,6 @@ Deno.serve(async (req: Request) => {
             },
           )
         }
-
         return new Response(
           JSON.stringify({
             success: true,
@@ -245,7 +179,6 @@ Deno.serve(async (req: Request) => {
       .select('*')
       .eq('id', actualActionId)
       .single()
-
     if (acaoError || !acao) throw new Error('Ação não encontrada')
 
     const tempId = templateId || acao.template_id
@@ -293,11 +226,8 @@ Deno.serve(async (req: Request) => {
         .from('acao_debitos')
         .select('debito_id')
         .eq('acao_id', retryActionId)
-
       if (adError) throw new Error('Erro ao buscar débitos da ação: ' + adError.message)
-      if (acaoDebitos) {
-        parcelasToProcess = acaoDebitos.map((ad: any) => ad.debito_id)
-      }
+      if (acaoDebitos) parcelasToProcess = acaoDebitos.map((ad: any) => ad.debito_id)
     }
 
     const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
@@ -337,33 +267,25 @@ Deno.serve(async (req: Request) => {
 
     for (let i = 0; i < numericIds.length; i += CHUNK) {
       const chunk = numericIds.slice(i, i + CHUNK)
-
       const { data: debitosChunk, error: debitosError } = await supabase
         .from('Debitos')
         .select('*')
         .in('IdParcela', chunk)
-
-      if (debitosError) {
-        throw new Error('Erro ao buscar débitos: ' + debitosError.message)
-      }
+      if (debitosError) throw new Error('Erro ao buscar débitos: ' + debitosError.message)
 
       if (debitosChunk && debitosChunk.length > 0) {
         allDebitos.push(...debitosChunk)
-
         const crcSet = new Set<number>()
         const fisicoSet = new Set<number>()
         const tributoSet = new Set<number>()
-
         for (const d of debitosChunk) {
           if (d.IdDevedor != null) crcSet.add(d.IdDevedor)
           if (d.IdOrigem != null) fisicoSet.add(d.IdOrigem)
           if (d.CodTributo != null) tributoSet.add(d.CodTributo)
         }
-
         const crcs = Array.from(crcSet)
         const fisicos = Array.from(fisicoSet)
         const tributos = Array.from(tributoSet)
-
         if (crcs.length > 0) {
           const { data: contribs } = await supabase
             .from('Contribuintes')
@@ -371,12 +293,10 @@ Deno.serve(async (req: Request) => {
             .in('CRC', crcs)
           if (contribs) allContribuintes.push(...contribs)
         }
-
         if (fisicos.length > 0) {
           const { data: fis } = await supabase.from('Fisicos').select('*').in('IdFisico', fisicos)
           if (fis) allFisicos.push(...fis)
         }
-
         if (tributos.length > 0) {
           const { data: tribs } = await supabase
             .from('Tributos')
@@ -389,10 +309,8 @@ Deno.serve(async (req: Request) => {
 
     const contribuinteMap = new Map<number, any>()
     for (const c of allContribuintes) contribuinteMap.set(c.CRC, c)
-
     const fisicoMap = new Map<number, any>()
     for (const f of allFisicos) fisicoMap.set(f.IdFisico, f)
-
     const tributoMap = new Map<number, any>()
     for (const t of allTributos) tributoMap.set(t.IdTributo, t)
 
@@ -414,10 +332,70 @@ Deno.serve(async (req: Request) => {
       )
     }
 
+    // === CONSOLIDATION: Group debitos and fetch aggregated view data ===
+    const groupMode = agrupamento || 'guia'
+    const groups = groupDebitos(debitos, groupMode)
+
+    const MAT_VIEW = 'mat_view_debitos_agrupados'
+    const groupViewData = new Map<string, any>()
+
+    if (groupMode === 'cadastro') {
+      const crcSet = new Set<number>()
+      for (const g of groups) {
+        if (g.idDevedor != null) crcSet.add(g.idDevedor)
+      }
+      const crcArray = Array.from(crcSet)
+      for (let i = 0; i < crcArray.length; i += CHUNK) {
+        const chunk = crcArray.slice(i, i + CHUNK)
+        const { data: viewData } = await (supabase as any)
+          .from(MAT_VIEW)
+          .select('*')
+          .in('CRC', chunk)
+        if (viewData) {
+          const byCrc = new Map<number, any[]>()
+          for (const v of viewData) {
+            if (v.CRC != null) {
+              if (!byCrc.has(v.CRC)) byCrc.set(v.CRC, [])
+              byCrc.get(v.CRC)!.push(v)
+            }
+          }
+          for (const [crc, rows] of byCrc) {
+            groupViewData.set(`crc_${crc}`, consolidateViewRows(rows))
+          }
+        }
+      }
+    } else {
+      const guiaSet = new Set<number>()
+      for (const g of groups) {
+        if (g.idGuia != null) guiaSet.add(g.idGuia)
+      }
+      const guiaArray = Array.from(guiaSet)
+      for (let i = 0; i < guiaArray.length; i += CHUNK) {
+        const chunk = guiaArray.slice(i, i + CHUNK)
+        const { data: viewData } = await (supabase as any)
+          .from(MAT_VIEW)
+          .select('*')
+          .in('IdGuia', chunk)
+        if (viewData) {
+          const byGuia = new Map<number, any[]>()
+          for (const v of viewData) {
+            if (v.IdGuia != null) {
+              if (!byGuia.has(v.IdGuia)) byGuia.set(v.IdGuia, [])
+              byGuia.get(v.IdGuia)!.push(v)
+            }
+          }
+          for (const [guia, rows] of byGuia) {
+            groupViewData.set(`guia_${guia}`, consolidateViewRows(rows))
+          }
+        }
+      }
+    }
+
+    // === DISPATCH: One message per group per contact ===
     const disparosToInsert: any[] = []
     const dispatchTasks: (() => Promise<void>)[] = []
 
-    const processDestino = (debito: any, destino: string) => {
+    const processDestino = (viewRow: any, debitoFallback: any, destino: string) => {
       let payload: any = {}
       let isValid = true
       let errorMsg = ''
@@ -449,13 +427,12 @@ Deno.serve(async (req: Request) => {
                 parameters: variables.map((v: string) => ({
                   type: 'text',
                   parameter_name: v,
-                  text: String(resolveVariable(mapping, v, debito)),
+                  text: String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
                 })),
               },
             ],
           },
         }
-
         dispatchTasks.push(async () => {
           const sendResult = await sendWhatsAppMessage(
             WHATSAPP_API_TOKEN || '',
@@ -464,8 +441,8 @@ Deno.serve(async (req: Request) => {
           )
           disparosToInsert.push({
             acao_id: actualActionId,
-            debito_id: debito.IdParcela,
-            contribuinte_crc: debito.IdDevedor,
+            debito_id: debitoFallback.IdParcela,
+            contribuinte_crc: debitoFallback.IdDevedor,
             telefone_destino: destino,
             status: sendResult.ok ? 'Enviado' : 'Erro',
             payload_enviado: payload,
@@ -480,12 +457,12 @@ Deno.serve(async (req: Request) => {
       } else if (channel === 'SMS' && isValid) {
         payload = {
           to: destino,
-          text: replaceVariables(template.texto, mapping, debito),
+          text: replaceVariablesConsolidated(template.texto, mapping, viewRow, debitoFallback),
         }
         disparosToInsert.push({
           acao_id: actualActionId,
-          debito_id: debito.IdParcela,
-          contribuinte_crc: debito.IdDevedor,
+          debito_id: debitoFallback.IdParcela,
+          contribuinte_crc: debitoFallback.IdDevedor,
           telefone_destino: destino,
           status: 'Enviado',
           payload_enviado: payload,
@@ -494,13 +471,13 @@ Deno.serve(async (req: Request) => {
       } else if (channel === 'Email' && isValid) {
         payload = {
           to: destino,
-          subject: replaceVariables(template.assunto, mapping, debito),
-          body: replaceVariables(template.corpo, mapping, debito),
+          subject: replaceVariablesConsolidated(template.assunto, mapping, viewRow, debitoFallback),
+          body: replaceVariablesConsolidated(template.corpo, mapping, viewRow, debitoFallback),
         }
         disparosToInsert.push({
           acao_id: actualActionId,
-          debito_id: debito.IdParcela,
-          contribuinte_crc: debito.IdDevedor,
+          debito_id: debitoFallback.IdParcela,
+          contribuinte_crc: debitoFallback.IdDevedor,
           telefone_destino: destino,
           status: 'Enviado',
           payload_enviado: payload,
@@ -509,8 +486,8 @@ Deno.serve(async (req: Request) => {
       } else {
         disparosToInsert.push({
           acao_id: actualActionId,
-          debito_id: debito.IdParcela,
-          contribuinte_crc: debito.IdDevedor,
+          debito_id: debitoFallback.IdParcela,
+          contribuinte_crc: debitoFallback.IdDevedor,
           telefone_destino: destino,
           status: 'Invalido',
           payload_enviado: null,
@@ -520,19 +497,25 @@ Deno.serve(async (req: Request) => {
     }
 
     if (isManual && contatosSelecionados && contatosSelecionados.length > 0) {
-      for (const debito of debitos) {
+      for (const group of groups) {
+        const viewRow = groupViewData.get(group.key)
+        const debitoFallback = group.debitos[0]
         for (const contato of contatosSelecionados) {
           const formattedContato = channel === 'Email' ? contato.trim() : formatPhone(contato)
           if (!formattedContato) continue
-          processDestino(debito, formattedContato)
+          processDestino(viewRow, debitoFallback, formattedContato)
         }
       }
     } else {
-      for (const debito of debitos) {
+      for (const group of groups) {
+        const viewRow = groupViewData.get(group.key)
+        const debitoFallback = group.debitos[0]
+        const crc = debitoFallback.IdDevedor
+
         const { data: contatos } = await supabase
           .from('contatos')
           .select('*')
-          .eq('contribuinte_crc', debito.IdDevedor)
+          .eq('contribuinte_crc', crc)
 
         let destinos: string[] = []
         if (contatos && contatos.length > 0) {
@@ -541,12 +524,12 @@ Deno.serve(async (req: Request) => {
             .map((c: any) => (channel === 'Email' ? c.valor.trim() : formatPhone(c.valor)))
             .filter(Boolean)
         } else {
-          if (channel === 'Email' && debito.Contribuintes?.Email) {
-            destinos = debito.Contribuintes.Email.split(/[,;/]/)
+          if (channel === 'Email' && debitoFallback.Contribuintes?.Email) {
+            destinos = debitoFallback.Contribuintes.Email.split(/[,;/]/)
               .map((e: string) => e.trim())
               .filter(Boolean)
-          } else if (channel !== 'Email' && debito.Contribuintes?.Telefones) {
-            destinos = debito.Contribuintes.Telefones.split(/[,;/]/)
+          } else if (channel !== 'Email' && debitoFallback.Contribuintes?.Telefones) {
+            destinos = debitoFallback.Contribuintes.Telefones.split(/[,;/]/)
               .map((t: string) => formatPhone(t))
               .filter(Boolean)
           }
@@ -555,8 +538,8 @@ Deno.serve(async (req: Request) => {
         if (destinos.length === 0) {
           disparosToInsert.push({
             acao_id: actualActionId,
-            debito_id: debito.IdParcela,
-            contribuinte_crc: debito.IdDevedor,
+            debito_id: debitoFallback.IdParcela,
+            contribuinte_crc: crc,
             telefone_destino: null,
             status: channel === 'Email' ? 'Sem_Email' : 'Sem_Telefone',
             payload_enviado: null,
@@ -567,7 +550,7 @@ Deno.serve(async (req: Request) => {
 
         const uniqueDestinos = Array.from(new Set(destinos))
         for (const destino of uniqueDestinos) {
-          processDestino(debito, destino)
+          processDestino(viewRow, debitoFallback, destino)
         }
       }
     }
@@ -584,18 +567,19 @@ Deno.serve(async (req: Request) => {
         const { error: insertError } = await supabase
           .from('disparos_meta')
           .insert(disparosToInsert.slice(i, i + chunkSize))
-        if (insertError) {
-          console.error('Error inserting disparos batch:', insertError)
-        }
+        if (insertError) console.error('Error inserting disparos batch:', insertError)
       }
     }
 
     await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actualActionId)
 
-    return new Response(JSON.stringify({ success: true, processed: disparosToInsert.length }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
+    return new Response(
+      JSON.stringify({ success: true, processed: disparosToInsert.length, groups: groups.length }),
+      {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      },
+    )
   } catch (err: any) {
     console.error('Typebot webhook error:', err)
     return new Response(JSON.stringify({ error: err.message }), {
