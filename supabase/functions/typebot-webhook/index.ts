@@ -73,10 +73,17 @@ Deno.serve(async (req: Request) => {
         .single()
       if (error || !template) throw new Error('Template não encontrado')
 
+      const testVars = testVariables || {}
+      const testParameters = (template.variaveis || []).map((v: string) => ({
+        type: 'text',
+        parameter_name: v,
+        text: String(testVars[v] || ''),
+      }))
+
       const payload = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
-        to: formatPhone(testDestination),
+        to: formatPhone(String(testDestination || '')),
         type: 'template',
         template: {
           name: template.nome_meta,
@@ -84,10 +91,7 @@ Deno.serve(async (req: Request) => {
           components: [
             {
               type: 'body',
-              parameters: (template.variaveis || []).map((v: string) => ({
-                type: 'text',
-                text: testVariables[v] || '',
-              })),
+              parameters: testParameters,
             },
           ],
         },
@@ -139,7 +143,18 @@ Deno.serve(async (req: Request) => {
         })
 
         if (!metaRes.ok) {
-          throw new Error(`Erro na API da Meta: ${JSON.stringify(metaData)}`)
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: metaData.error?.message || `Meta API Error (${metaRes.status})`,
+              metaResponse: metaData,
+              payload,
+            }),
+            {
+              status: 200,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            },
+          )
         }
 
         return new Response(
@@ -156,7 +171,7 @@ Deno.serve(async (req: Request) => {
         )
       } catch (err: any) {
         return new Response(JSON.stringify({ success: false, error: err.message, payload }), {
-          status: 500,
+          status: 200,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
       }
@@ -359,6 +374,7 @@ Deno.serve(async (req: Request) => {
                     type: 'body',
                     parameters: variables.map((v: string) => ({
                       type: 'text',
+                      parameter_name: v,
                       text: String(resolveVariable(mapping, v, debito)),
                     })),
                   },
@@ -459,6 +475,7 @@ Deno.serve(async (req: Request) => {
                     type: 'body',
                     parameters: variables.map((v: string) => ({
                       type: 'text',
+                      parameter_name: v,
                       text: String(resolveVariable(mapping, v, debito)),
                     })),
                   },
