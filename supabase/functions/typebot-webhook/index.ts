@@ -19,14 +19,74 @@ function formatPhone(phone: string): string {
 function resolveVariable(mapping: any, varName: string, debito: any): string {
   if (!mapping || !mapping[varName]) return ''
   const { table, column } = mapping[varName]
-  if (table === 'Debitos') return debito[column] != null ? String(debito[column]) : ''
-  if (table === 'Contribuintes' && debito.Contribuintes)
-    return debito.Contribuintes[column] != null ? String(debito.Contribuintes[column]) : ''
-  if (table === 'Fisicos' && debito.Fisicos)
-    return debito.Fisicos[column] != null ? String(debito.Fisicos[column]) : ''
-  if (table === 'Tributos' && debito.Tributos)
-    return debito.Tributos[column] != null ? String(debito.Tributos[column]) : ''
-  return ''
+
+  let val: any = null
+
+  if (table === 'Debitos') {
+    val = debito[column]
+  } else if (table === 'Contribuintes' && debito.Contribuintes) {
+    val = debito.Contribuintes[column]
+  } else if (table === 'Fisicos' && debito.Fisicos) {
+    if (column === 'ImovelEndereco') {
+      val = [
+        debito.Fisicos.ImovelEndereco,
+        debito.Fisicos.ImovelQuadra ? `Q. ${debito.Fisicos.ImovelQuadra}` : '',
+        debito.Fisicos.ImovelLotes ? `L. ${debito.Fisicos.ImovelLotes}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    } else {
+      val = debito.Fisicos[column]
+    }
+  } else if (table === 'Tributos' && debito.Tributos) {
+    val = debito.Tributos[column]
+  }
+
+  if (val == null) return ''
+
+  let strVal = String(val).trim()
+
+  if (
+    [
+      'VlrOriginal',
+      'VlrJuros',
+      'VlrMulta',
+      'VlrCorrecao',
+      'VlrHonorarios',
+      'VlrTotalGuia',
+      'VlrParcela',
+    ].includes(column)
+  ) {
+    const num = Number(val)
+    if (!isNaN(num)) {
+      strVal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num)
+    }
+  }
+
+  strVal = strVal.replace(/\s+/g, ' ')
+
+  return strVal
+}
+
+async function sendWhatsAppMessage(token: string, phoneId: string, payload: any) {
+  if (!token || !phoneId) return { ok: false, error: 'Tokens não configurados' }
+  try {
+    const res = await fetch(`https://graph.facebook.com/v18.0/${phoneId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      return { ok: false, error: data.error?.message || `Erro ${res.status}`, metaData: data }
+    }
+    return { ok: true, metaData: data }
+  } catch (err: any) {
+    return { ok: false, error: err.message }
+  }
 }
 
 function replaceVariables(text: string, mapping: any, debito: any): string {
@@ -240,6 +300,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
+    const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
+
     if (!parcelasToProcess || parcelasToProcess.length === 0) {
       await supabase.from('acoes_carteira').update({ status: 'Concluída' }).eq('id', actualActionId)
       return new Response(
@@ -351,57 +414,117 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const disparosToInsert = []
+    const disparosToInsert: any[] = []
+    const dispatchTasks: (() => Promise<void>)[] = []
+
+    const processDestino = (debito: any, destino: string) => {
+      let payload: any = {}
+      let isValid = true
+      let errorMsg = ''
+
+      if (channel === 'WhatsApp' || channel === 'SMS') {
+        if (destino.length < 12 || destino.length > 13) {
+          isValid = false
+          errorMsg = 'Número inválido. O formato deve conter DDI+DDD+Número.'
+        }
+      } else if (channel === 'Email') {
+        if (!destino.includes('@')) {
+          isValid = false
+          errorMsg = 'E-mail inválido'
+        }
+      }
+
+      if (channel === 'WhatsApp' && isValid) {
+        payload = {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: destino,
+          type: 'template',
+          template: {
+            name: template.nome_meta,
+            language: { code: 'pt_BR' },
+            components: [
+              {
+                type: 'body',
+                parameters: variables.map((v: string) => ({
+                  type: 'text',
+                  parameter_name: v,
+                  text: String(resolveVariable(mapping, v, debito)),
+                })),
+              },
+            ],
+          },
+        }
+
+        dispatchTasks.push(async () => {
+          const sendResult = await sendWhatsAppMessage(
+            WHATSAPP_API_TOKEN || '',
+            WHATSAPP_PHONE_NUMBER_ID || '',
+            payload,
+          )
+          disparosToInsert.push({
+            acao_id: actualActionId,
+            debito_id: debito.IdParcela,
+            contribuinte_crc: debito.IdDevedor,
+            telefone_destino: destino,
+            status: sendResult.ok ? 'Enviado' : 'Erro',
+            payload_enviado: payload,
+            mensagem_erro: sendResult.ok
+              ? null
+              : sendResult.metaData
+                ? JSON.stringify(sendResult.metaData)
+                : sendResult.error,
+            meta_message_id: sendResult.metaData?.messages?.[0]?.id || null,
+          })
+        })
+      } else if (channel === 'SMS' && isValid) {
+        payload = {
+          to: destino,
+          text: replaceVariables(template.texto, mapping, debito),
+        }
+        disparosToInsert.push({
+          acao_id: actualActionId,
+          debito_id: debito.IdParcela,
+          contribuinte_crc: debito.IdDevedor,
+          telefone_destino: destino,
+          status: 'Enviado',
+          payload_enviado: payload,
+          mensagem_erro: null,
+        })
+      } else if (channel === 'Email' && isValid) {
+        payload = {
+          to: destino,
+          subject: replaceVariables(template.assunto, mapping, debito),
+          body: replaceVariables(template.corpo, mapping, debito),
+        }
+        disparosToInsert.push({
+          acao_id: actualActionId,
+          debito_id: debito.IdParcela,
+          contribuinte_crc: debito.IdDevedor,
+          telefone_destino: destino,
+          status: 'Enviado',
+          payload_enviado: payload,
+          mensagem_erro: null,
+        })
+      } else {
+        disparosToInsert.push({
+          acao_id: actualActionId,
+          debito_id: debito.IdParcela,
+          contribuinte_crc: debito.IdDevedor,
+          telefone_destino: destino,
+          status: 'Invalido',
+          payload_enviado: null,
+          mensagem_erro: errorMsg,
+        })
+      }
+    }
 
     if (isManual && contatosSelecionados && contatosSelecionados.length > 0) {
       for (const debito of debitos) {
         for (const contato of contatosSelecionados) {
           const formattedContato = channel === 'Email' ? contato.trim() : formatPhone(contato)
           if (!formattedContato) continue
-
-          let payload: any = {}
-          if (channel === 'WhatsApp') {
-            payload = {
-              messaging_product: 'whatsapp',
-              recipient_type: 'individual',
-              to: formattedContato,
-              type: 'template',
-              template: {
-                name: template.nome_meta,
-                language: { code: 'pt_BR' },
-                components: [
-                  {
-                    type: 'body',
-                    parameters: variables.map((v: string) => ({
-                      type: 'text',
-                      parameter_name: v,
-                      text: String(resolveVariable(mapping, v, debito)),
-                    })),
-                  },
-                ],
-              },
-            }
-          } else if (channel === 'SMS') {
-            payload = {
-              to: formattedContato,
-              text: replaceVariables(template.texto, mapping, debito),
-            }
-          } else if (channel === 'Email') {
-            payload = {
-              to: formattedContato,
-              subject: replaceVariables(template.assunto, mapping, debito),
-              body: replaceVariables(template.corpo, mapping, debito),
-            }
-          }
-
-          disparosToInsert.push({
-            acao_id: actualActionId,
-            debito_id: debito.IdParcela,
-            contribuinte_crc: debito.IdDevedor,
-            telefone_destino: formattedContato,
-            status: 'Enviado',
-            payload_enviado: payload,
-          })
+          processDestino(debito, formattedContato)
         }
       }
     } else {
@@ -443,69 +566,16 @@ Deno.serve(async (req: Request) => {
         }
 
         const uniqueDestinos = Array.from(new Set(destinos))
-
         for (const destino of uniqueDestinos) {
-          let payload: any = {}
-          let isValid = true
-          let errorMsg = ''
-
-          if (channel === 'WhatsApp' || channel === 'SMS') {
-            if (destino.length < 12 || destino.length > 13) {
-              isValid = false
-              errorMsg = 'Número inválido. O formato deve conter DDI+DDD+Número.'
-            }
-          } else if (channel === 'Email') {
-            if (!destino.includes('@')) {
-              isValid = false
-              errorMsg = 'E-mail inválido'
-            }
-          }
-
-          if (channel === 'WhatsApp' && isValid) {
-            payload = {
-              messaging_product: 'whatsapp',
-              recipient_type: 'individual',
-              to: destino,
-              type: 'template',
-              template: {
-                name: template.nome_meta,
-                language: { code: 'pt_BR' },
-                components: [
-                  {
-                    type: 'body',
-                    parameters: variables.map((v: string) => ({
-                      type: 'text',
-                      parameter_name: v,
-                      text: String(resolveVariable(mapping, v, debito)),
-                    })),
-                  },
-                ],
-              },
-            }
-          } else if (channel === 'SMS' && isValid) {
-            payload = {
-              to: destino,
-              text: replaceVariables(template.texto, mapping, debito),
-            }
-          } else if (channel === 'Email' && isValid) {
-            payload = {
-              to: destino,
-              subject: replaceVariables(template.assunto, mapping, debito),
-              body: replaceVariables(template.corpo, mapping, debito),
-            }
-          }
-
-          disparosToInsert.push({
-            acao_id: actualActionId,
-            debito_id: debito.IdParcela,
-            contribuinte_crc: debito.IdDevedor,
-            telefone_destino: destino,
-            status: isValid ? 'Enviado' : 'Invalido',
-            payload_enviado: isValid ? payload : null,
-            mensagem_erro: isValid ? null : errorMsg,
-          })
+          processDestino(debito, destino)
         }
       }
+    }
+
+    const CONCURRENCY = 20
+    for (let i = 0; i < dispatchTasks.length; i += CONCURRENCY) {
+      const chunkTasks = dispatchTasks.slice(i, i + CONCURRENCY)
+      await Promise.all(chunkTasks.map((t) => t()))
     }
 
     if (disparosToInsert.length > 0) {
