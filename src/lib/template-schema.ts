@@ -30,7 +30,7 @@ export const DATABASE_SCHEMA: TableSchema[] = [
       { name: 'SetorOrigem', label: 'Setor de Origem' },
       { name: 'ExercicioLancto', label: 'Exercício' },
       { name: 'SetorDevedor', label: 'Setor Devedor' },
-      { name: 'VlrParcela', label: 'Valor Total Consolidado' },
+      { name: 'VlrParcela', label: 'Valor Total Consolidado (vlr_total)' },
       { name: 'VlrOriginal', label: 'Valor Original' },
       { name: 'VlrJuros', label: 'Valor Juros' },
       { name: 'VlrMulta', label: 'Valor Multa' },

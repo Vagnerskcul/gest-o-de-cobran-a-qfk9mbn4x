@@ -23,6 +23,29 @@ const COLUMN_TO_VIEW_MAP: Record<string, string> = {
   'Tributos.Abreviacao': 'tributo_abreviacao',
 }
 
+const DEFAULT_VAR_MAPPINGS: Record<string, string> = {
+  valor_total: 'vlr_total',
+  valor_original: 'vlr_original',
+  valor_juros: 'vlr_juros',
+  valor_multa: 'vlr_multa',
+  valor_correcao: 'vlr_correcao',
+  valor_honorarios: 'vlr_honorarios',
+  valor_total_guia: 'vlr_total_guia',
+  num_parcelas: 'num_parcelas',
+  exercicio: 'ExercicioLancto',
+  nome: 'Nome',
+  cgccpf: 'CgcCpf',
+  cpf_cnpj: 'CgcCpf',
+  inscricao: 'Inscricao',
+  endereco: 'ImovelEndereco',
+  bairro: 'ImovelBairro',
+  cep: 'ImovelCep',
+  matricula: 'Matricula',
+  tributo: 'tributo_descricao',
+  tributo_descricao: 'tributo_descricao',
+  tributo_abreviacao: 'tributo_abreviacao',
+}
+
 const CURRENCY_COLS = new Set([
   'VlrOriginal',
   'VlrJuros',
@@ -54,6 +77,20 @@ function formatValue(val: any, column: string, isViewCol: boolean): string {
   }
   strVal = strVal.replace(/\s+/g, ' ')
   return strVal
+}
+
+function resolveViewField(viewRow: any, viewColumn: string): any {
+  if (!viewRow) return null
+  if (viewColumn === 'ImovelEndereco') {
+    return [
+      viewRow.ImovelEndereco,
+      viewRow.ImovelQuadra ? `Q. ${viewRow.ImovelQuadra}` : '',
+      viewRow.ImovelLotes ? `L. ${viewRow.ImovelLotes}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ')
+  }
+  return viewRow[viewColumn]
 }
 
 export function resolveVariable(mapping: any, varName: string, debito: any): string {
@@ -88,26 +125,22 @@ export function resolveVariableConsolidated(
   viewRow: any,
   debitoFallback: any,
 ): string {
-  if (!mapping || !mapping[varName]) return ''
-  const { table, column } = mapping[varName]
-  const key = `${table}.${column}`
-  const viewColumn = COLUMN_TO_VIEW_MAP[key]
-  if (viewColumn && viewRow) {
-    let val: any = null
-    if (column === 'ImovelEndereco') {
-      val = [
-        viewRow.ImovelEndereco,
-        viewRow.ImovelQuadra ? `Q. ${viewRow.ImovelQuadra}` : '',
-        viewRow.ImovelLotes ? `L. ${viewRow.ImovelLotes}` : '',
-      ]
-        .filter(Boolean)
-        .join(', ')
-    } else {
-      val = viewRow[viewColumn]
+  if (mapping && mapping[varName]) {
+    const { table, column } = mapping[varName]
+    const key = `${table}.${column}`
+    const viewColumn = COLUMN_TO_VIEW_MAP[key]
+    if (viewColumn && viewRow) {
+      const val = resolveViewField(viewRow, viewColumn)
+      return formatValue(val, viewColumn, true)
     }
-    return formatValue(val, viewColumn, true)
+    return resolveVariable(mapping, varName, debitoFallback)
   }
-  return resolveVariable(mapping, varName, debitoFallback)
+  const defaultCol = DEFAULT_VAR_MAPPINGS[varName]
+  if (defaultCol && viewRow) {
+    const val = resolveViewField(viewRow, defaultCol)
+    return formatValue(val, defaultCol, true)
+  }
+  return ''
 }
 
 export function replaceVariables(text: string, mapping: any, debito: any): string {

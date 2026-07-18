@@ -400,6 +400,7 @@ export type Database = {
       disparos_meta: {
         Row: {
           acao_id: string | null
+          carteira_id: string | null
           contribuinte_crc: number | null
           created_at: string
           debito_id: number | null
@@ -412,6 +413,7 @@ export type Database = {
         }
         Insert: {
           acao_id?: string | null
+          carteira_id?: string | null
           contribuinte_crc?: number | null
           created_at?: string
           debito_id?: number | null
@@ -424,6 +426,7 @@ export type Database = {
         }
         Update: {
           acao_id?: string | null
+          carteira_id?: string | null
           contribuinte_crc?: number | null
           created_at?: string
           debito_id?: number | null
@@ -440,6 +443,13 @@ export type Database = {
             columns: ['acao_id']
             isOneToOne: false
             referencedRelation: 'acoes_carteira'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_meta_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
             referencedColumns: ['id']
           },
           {
