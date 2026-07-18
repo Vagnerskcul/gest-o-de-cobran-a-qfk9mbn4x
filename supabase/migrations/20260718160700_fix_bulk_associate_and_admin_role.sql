@@ -1,6 +1,8 @@
 -- Fix bulk_associate_debitos: use correct column name 'guia_id' (not 'debito_id')
 -- The carteira_debitos table has column 'guia_id', not 'debito_id'
 
+DROP FUNCTION IF EXISTS public.bulk_associate_debitos(uuid, bigint[]);
+
 CREATE OR REPLACE FUNCTION public.bulk_associate_debitos(
   p_carteira_id uuid,
   p_debito_ids bigint[]
