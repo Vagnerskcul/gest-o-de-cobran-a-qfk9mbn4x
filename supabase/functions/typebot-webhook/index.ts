@@ -60,7 +60,107 @@ Deno.serve(async (req: Request) => {
       contribuinteCrc,
       contatosSelecionados,
       retryActionId,
+      isTest,
+      testDestination,
+      testVariables,
     } = body
+
+    if (isTest) {
+      const { data: template, error } = await supabase
+        .from('whatsapp_templates')
+        .select('*')
+        .eq('id', templateId)
+        .single()
+      if (error || !template) throw new Error('Template não encontrado')
+
+      const payload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: formatPhone(testDestination),
+        type: 'template',
+        template: {
+          name: template.nome_meta,
+          language: { code: 'pt_BR' },
+          components: [
+            {
+              type: 'body',
+              parameters: (template.variaveis || []).map((v: string) => ({
+                type: 'text',
+                text: testVariables[v] || '',
+              })),
+            },
+          ],
+        },
+      }
+
+      const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
+      const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
+
+      if (!WHATSAPP_API_TOKEN || !WHATSAPP_PHONE_NUMBER_ID) {
+        await supabase.from('disparos_meta').insert({
+          telefone_destino: formatPhone(testDestination),
+          status: 'Teste',
+          payload_enviado: payload,
+          mensagem_erro: 'Simulação (Tokens não configurados)',
+        })
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'Simulação de teste (tokens não configurados)',
+            payload,
+          }),
+          {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          },
+        )
+      }
+
+      try {
+        const metaRes = await fetch(
+          `https://graph.facebook.com/v18.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${WHATSAPP_API_TOKEN}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+          },
+        )
+
+        const metaData = await metaRes.json()
+
+        await supabase.from('disparos_meta').insert({
+          telefone_destino: formatPhone(testDestination),
+          status: metaRes.ok ? 'Teste_Enviado' : 'Teste_Erro',
+          payload_enviado: payload,
+          mensagem_erro: metaRes.ok ? null : JSON.stringify(metaData),
+        })
+
+        if (!metaRes.ok) {
+          throw new Error(`Erro na API da Meta: ${JSON.stringify(metaData)}`)
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'Teste enviado com sucesso',
+            payload,
+            metaData,
+          }),
+          {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          },
+        )
+      } catch (err: any) {
+        return new Response(JSON.stringify({ success: false, error: err.message, payload }), {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+    }
 
     const actualActionId = actionId || retryActionId
     if (!actualActionId) throw new Error('Action ID is required')

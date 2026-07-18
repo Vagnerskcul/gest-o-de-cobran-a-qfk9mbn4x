@@ -37,6 +37,7 @@ import {
   DownloadCloud,
   Tags,
   Pencil,
+  Play,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -61,6 +62,15 @@ export default function WhatsAppTemplates() {
     texto_completo: '',
   })
   const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
+
+  const [openTest, setOpenTest] = useState(false)
+  const [testForm, setTestForm] = useState({
+    templateId: '',
+    destination: '',
+    variables: {} as Record<string, string>,
+  })
+  const [testLoading, setTestLoading] = useState(false)
+  const [testResult, setTestResult] = useState<any>(null)
 
   const detectedVariables = useMemo(
     () => extractAllVariables(formTemplate.texto_completo, formTemplate.variaveis_str),
@@ -189,6 +199,80 @@ export default function WhatsAppTemplates() {
     setLoading(false)
   }
 
+  const handleTestTemplateChange = (templateId: string) => {
+    const t = templates.find((tmp) => tmp.id === templateId)
+    const vars = t?.variaveis || []
+    const initialVars: Record<string, string> = {}
+    vars.forEach((v: string) => {
+      initialVars[v] = testForm.variables[v] || ''
+    })
+    setTestForm({ ...testForm, templateId, variables: initialVars })
+  }
+
+  const handleOpenTest = (templateId?: string) => {
+    setTestResult(null)
+    if (templateId) {
+      const t = templates.find((tmp) => tmp.id === templateId)
+      const vars = t?.variaveis || []
+      const initialVars: Record<string, string> = {}
+      vars.forEach((v: string) => {
+        initialVars[v] = ''
+      })
+      setTestForm({ templateId, destination: '', variables: initialVars })
+    } else {
+      setTestForm({ templateId: '', destination: '', variables: {} })
+    }
+    setOpenTest(true)
+  }
+
+  const handleSendTest = async () => {
+    if (!testForm.templateId || !testForm.destination) {
+      toast.error('Preencha o template e o número de destino.')
+      return
+    }
+    setTestLoading(true)
+    setTestResult(null)
+
+    try {
+      const { data, error } = await supabase.functions.invoke('typebot-webhook', {
+        body: {
+          isTest: true,
+          templateId: testForm.templateId,
+          testDestination: testForm.destination,
+          testVariables: testForm.variables,
+        },
+      })
+
+      if (error) {
+        let rawResponse = error
+        if (error.context && typeof error.context.json === 'function') {
+          try {
+            rawResponse = await error.context.json()
+          } catch (e) {
+            // ignore
+          }
+        }
+        setTestResult(rawResponse)
+        throw new Error(rawResponse.error || error.message || 'Erro na Edge Function')
+      }
+
+      if (!data.success) {
+        setTestResult(data)
+        throw new Error(data.error || 'Erro na operação de teste')
+      }
+
+      toast.success('Teste concluído!')
+      setTestResult(data)
+    } catch (err: any) {
+      toast.error('Erro ao enviar teste', {
+        description: err.message || 'Verifique o retorno detalhado da API.',
+      })
+      setTestResult((prev: any) => prev || { error: err.message || err })
+    } finally {
+      setTestLoading(false)
+    }
+  }
+
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
       <div className="bg-white border-b border-border p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -207,6 +291,9 @@ export default function WhatsAppTemplates() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => handleOpenTest()}>
+            <Play className="w-4 h-4 mr-2" /> Testar Disparo
+          </Button>
           <Button variant="outline" onClick={() => setOpenTipo(true)}>
             <Tags className="w-4 h-4 mr-2" /> Gerenciar Tipos
           </Button>
@@ -276,6 +363,15 @@ export default function WhatsAppTemplates() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleOpenTest(t.id)}
+                              className="text-blue-600 hover:bg-blue-50"
+                              title="Testar Template"
+                            >
+                              <Play className="w-4 h-4" />
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -427,6 +523,110 @@ export default function WhatsAppTemplates() {
             </Button>
             <Button onClick={handleSaveTipo} disabled={saving || !formTipo.nome}>
               Adicionar Tipo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={openTest} onOpenChange={setOpenTest}>
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Testar Disparo de Template</DialogTitle>
+            <DialogDescription>
+              Envie uma mensagem de teste para verificar a integração com a API da Meta e o
+              preenchimento de variáveis.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Template</Label>
+              <Select value={testForm.templateId} onValueChange={handleTestTemplateChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um template para testar..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.nome_meta}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Número de Destino (WhatsApp)</Label>
+              <Input
+                placeholder="ex: 5511999999999"
+                value={testForm.destination}
+                onChange={(e) => setTestForm({ ...testForm, destination: e.target.value })}
+              />
+              <p className="text-[10px] text-muted-foreground">
+                Insira o DDI + DDD + Número (apenas números)
+              </p>
+            </div>
+
+            {testForm.templateId && Object.keys(testForm.variables).length > 0 && (
+              <div className="space-y-3 p-3 bg-slate-50 border border-border rounded-lg">
+                <Label className="text-xs font-semibold">Variáveis do Template</Label>
+                <div className="grid gap-2">
+                  {Object.keys(testForm.variables).map((v) => (
+                    <div key={v} className="grid grid-cols-[120px_1fr] items-center gap-2">
+                      <span className="text-xs font-mono text-right truncate" title={`{{${v}}}`}>
+                        {`{{${v}}}`}
+                      </span>
+                      <Input
+                        className="h-8 text-sm"
+                        placeholder="Valor de teste"
+                        value={testForm.variables[v]}
+                        onChange={(e) =>
+                          setTestForm({
+                            ...testForm,
+                            variables: { ...testForm.variables, [v]: e.target.value },
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {testResult && (
+              <div className="space-y-2 pt-2 border-t border-border mt-4">
+                <Label className="flex items-center gap-2">
+                  Retorno da API
+                  {testResult.success ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                      Sucesso
+                    </span>
+                  ) : (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700">
+                      Erro
+                    </span>
+                  )}
+                </Label>
+                <pre className="bg-slate-900 text-slate-50 p-3 rounded-md text-[10px] overflow-auto max-h-[200px] whitespace-pre-wrap">
+                  {JSON.stringify(testResult, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenTest(false)}>
+              Fechar
+            </Button>
+            <Button
+              onClick={handleSendTest}
+              disabled={testLoading || !testForm.templateId || !testForm.destination}
+            >
+              {testLoading ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4 mr-2" />
+              )}
+              Enviar Teste
             </Button>
           </DialogFooter>
         </DialogContent>
