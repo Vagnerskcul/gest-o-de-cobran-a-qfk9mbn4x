@@ -164,6 +164,42 @@ export function consolidateViewRows(rows: any[]): any {
   }
 }
 
+export function consolidateDebitos(debitos: any[]): any {
+  if (!debitos || debitos.length === 0) return null
+  const f = debitos[0]
+  const sum = (col: string) => debitos.reduce((s, d) => s + (Number(d[col]) || 0), 0)
+  const max = (col: string) => Math.max(...debitos.map((d) => Number(d[col]) || 0))
+  const trim = (v: any) => (v != null ? String(v).trim() : null)
+  return {
+    IdGuia: f.IdGuia,
+    CodTributo: f.CodTributo,
+    ExercicioLancto: f.ExercicioLancto,
+    IdOrigem: f.IdOrigem,
+    IdDevedor: f.IdDevedor,
+    Inscricao: trim(f.Fisicos?.Inscricao),
+    ImovelEndereco: trim(f.Fisicos?.ImovelEndereco),
+    ImovelBairro: trim(f.Fisicos?.ImovelBairro),
+    ImovelCep: trim(f.Fisicos?.ImovelCep),
+    ImovelLoteamento: trim(f.Fisicos?.ImovelLoteamento),
+    Matricula: trim(f.Fisicos?.Matricula),
+    ImovelQuadra: trim(f.Fisicos?.ImovelQuadra),
+    ImovelLotes: trim(f.Fisicos?.ImovelLotes),
+    Nome: trim(f.Contribuintes?.Nome),
+    CgcCpf: trim(f.Contribuintes?.CgcCpf),
+    CRC: f.IdDevedor,
+    tributo_descricao: trim(f.Tributos?.Descricao),
+    tributo_abreviacao: trim(f.Tributos?.Abreviacao),
+    vlr_total: sum('VlrParcela'),
+    vlr_total_guia: max('VlrTotalGuia'),
+    vlr_original: sum('VlrOriginal'),
+    vlr_correcao: sum('VlrCorrecao'),
+    vlr_juros: sum('VlrJuros'),
+    vlr_multa: sum('VlrMulta'),
+    vlr_honorarios: sum('VlrHonorarios'),
+    num_parcelas: debitos.length,
+  }
+}
+
 export interface DebitoGroup {
   key: string
   debitos: any[]

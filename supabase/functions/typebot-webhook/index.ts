@@ -4,6 +4,7 @@ import {
   resolveVariableConsolidated,
   replaceVariablesConsolidated,
   consolidateViewRows,
+  consolidateDebitos,
   groupDebitos,
 } from '../_shared/consolidation.ts'
 
@@ -339,55 +340,55 @@ Deno.serve(async (req: Request) => {
     const MAT_VIEW = 'mat_view_debitos_agrupados'
     const groupViewData = new Map<string, any>()
 
-    if (groupMode === 'cadastro') {
-      const crcSet = new Set<number>()
-      for (const g of groups) {
-        if (g.idDevedor != null) crcSet.add(g.idDevedor)
-      }
-      const crcArray = Array.from(crcSet)
-      for (let i = 0; i < crcArray.length; i += CHUNK) {
-        const chunk = crcArray.slice(i, i + CHUNK)
-        const { data: viewData } = await (supabase as any)
-          .from(MAT_VIEW)
-          .select('*')
-          .in('CRC', chunk)
-        if (viewData) {
-          const byCrc = new Map<number, any[]>()
-          for (const v of viewData) {
-            if (v.CRC != null) {
-              if (!byCrc.has(v.CRC)) byCrc.set(v.CRC, [])
-              byCrc.get(v.CRC)!.push(v)
-            }
-          }
-          for (const [crc, rows] of byCrc) {
-            groupViewData.set(`crc_${crc}`, consolidateViewRows(rows))
-          }
-        }
-      }
-    } else {
-      const guiaSet = new Set<number>()
-      for (const g of groups) {
-        if (g.idGuia != null) guiaSet.add(g.idGuia)
-      }
-      const guiaArray = Array.from(guiaSet)
-      for (let i = 0; i < guiaArray.length; i += CHUNK) {
-        const chunk = guiaArray.slice(i, i + CHUNK)
-        const { data: viewData } = await (supabase as any)
-          .from(MAT_VIEW)
-          .select('*')
-          .in('IdGuia', chunk)
-        if (viewData) {
-          const byGuia = new Map<number, any[]>()
-          for (const v of viewData) {
-            if (v.IdGuia != null) {
-              if (!byGuia.has(v.IdGuia)) byGuia.set(v.IdGuia, [])
-              byGuia.get(v.IdGuia)!.push(v)
-            }
-          }
-          for (const [guia, rows] of byGuia) {
-            groupViewData.set(`guia_${guia}`, consolidateViewRows(rows))
+    // Always fetch by IdGuia to ensure we only aggregate SELECTED debitos
+    // (not all debts for a taxpayer) — critical for accurate consolidated totals
+    const guiaSet = new Set<number>()
+    for (const g of groups) {
+      if (g.idGuia != null) guiaSet.add(g.idGuia)
+    }
+    const guiaArray = Array.from(guiaSet)
+
+    for (let i = 0; i < guiaArray.length; i += CHUNK) {
+      const chunk = guiaArray.slice(i, i + CHUNK)
+      const { data: viewData } = await (supabase as any)
+        .from(MAT_VIEW)
+        .select('*')
+        .in('IdGuia', chunk)
+      if (!viewData) continue
+
+      if (groupMode === 'cadastro') {
+        // Group view rows by CRC to consolidate all selected guias for the same taxpayer
+        const byCrc = new Map<number, any[]>()
+        for (const v of viewData) {
+          if (v.CRC != null) {
+            if (!byCrc.has(v.CRC)) byCrc.set(v.CRC, [])
+            byCrc.get(v.CRC)!.push(v)
           }
         }
+        for (const [crc, rows] of byCrc) {
+          groupViewData.set(`crc_${crc}`, consolidateViewRows(rows))
+        }
+      } else {
+        // Group view rows by IdGuia for per-guia consolidation
+        const byGuia = new Map<number, any[]>()
+        for (const v of viewData) {
+          if (v.IdGuia != null) {
+            if (!byGuia.has(v.IdGuia)) byGuia.set(v.IdGuia, [])
+            byGuia.get(v.IdGuia)!.push(v)
+          }
+        }
+        for (const [guia, rows] of byGuia) {
+          groupViewData.set(`guia_${guia}`, consolidateViewRows(rows))
+        }
+      }
+    }
+
+    // Fallback: for groups without view data (e.g., all debitos in active wallets),
+    // compute consolidated values directly from the debito records
+    for (const group of groups) {
+      if (!groupViewData.has(group.key)) {
+        const fallback = consolidateDebitos(group.debitos)
+        if (fallback) groupViewData.set(group.key, fallback)
       }
     }
 
