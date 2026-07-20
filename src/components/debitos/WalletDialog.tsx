@@ -25,6 +25,7 @@ import {
   fetchGuiasByGroups,
   fetchGuiasByFilters,
   bulkAssociateDebitos,
+  refreshMatViewDebitos,
 } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
@@ -154,6 +155,9 @@ export function WalletDialog({
           : ''
       }`,
     })
+
+    // Refresh materialized view to immediately hide associated debts from "Open Debts" grid
+    await refreshMatViewDebitos()
 
     onSuccess()
     setLoading(false)

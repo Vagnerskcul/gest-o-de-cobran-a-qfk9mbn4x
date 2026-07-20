@@ -65,121 +65,128 @@ export default function Wallets() {
 
   const fetchCarteiras = async () => {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data: carteiras, error } = await supabase
       .from('carteiras')
-      .select(
-        `
-        id,
-        nome,
-        responsavel,
-        status,
-        created_at,
-        carteira_debitos (
-          guia_id,
-          Guias (
-            Debitos ( VlrTotalGuia, VlrParcela, status, baixas_debitos ( valor_pago ) )
-          )
-        )
-      ` as any,
-      )
+      .select('id, nome, responsavel, status, created_at')
       .neq('status', 'Excluída')
       .order('created_at', { ascending: false })
 
-    if (!error && data) {
-      const allGuiaIds = new Set<number>()
-      data.forEach((c) => {
-        c.carteira_debitos?.forEach((cd: any) => {
-          if (cd.guia_id) allGuiaIds.add(cd.guia_id)
-        })
-      })
+    if (error || !carteiras) {
+      setLoading(false)
+      return
+    }
 
-      const matViewData = new Map<number, any>()
-      const guiaIdsArray = Array.from(allGuiaIds)
+    let allCDs: any[] = []
+    let cdPage = 0
+    while (true) {
+      const { data } = await supabase
+        .from('carteira_debitos')
+        .select('carteira_id, guia_id')
+        .range(cdPage * 1000, (cdPage + 1) * 1000 - 1)
+      if (!data || data.length === 0) break
+      allCDs.push(...data)
+      if (data.length < 1000) break
+      cdPage++
+    }
 
-      const chunkSize = 500
-      for (let i = 0; i < guiaIdsArray.length; i += chunkSize) {
-        const chunk = guiaIdsArray.slice(i, i + chunkSize)
-        const { data: matChunk } = await supabase
-          .from('mat_view_debitos_agrupados')
-          .select('IdGuia, vlr_total')
-          .in('IdGuia', chunk)
-        if (matChunk) {
-          matChunk.forEach((m) => matViewData.set(m.IdGuia, m))
-        }
+    const allGuiaIds = Array.from(new Set(allCDs.map((cd) => cd.guia_id).filter(Boolean)))
+
+    const matViewData = new Map<number, any>()
+    const debitosData = new Map<number, any[]>()
+
+    const chunkSize = 500
+    for (let i = 0; i < allGuiaIds.length; i += chunkSize) {
+      const chunk = allGuiaIds.slice(i, i + chunkSize)
+
+      const { data: matChunk } = await (supabase as any)
+        .from('view_guias_detalhes')
+        .select('IdGuia, vlr_total')
+        .in('IdGuia', chunk)
+      if (matChunk) {
+        matChunk.forEach((m: any) => matViewData.set(m.IdGuia, m))
       }
 
-      const mapped = data.map((c) => {
-        const guias =
-          c.carteira_debitos
-            ?.map((cd: any) => (cd.Guias ? { ...cd.Guias, _guia_id: cd.guia_id } : null))
-            .filter(Boolean) || []
+      const { data: debChunk } = await supabase
+        .from('Debitos')
+        .select('IdGuia, VlrTotalGuia, VlrParcela, status, baixas_debitos(valor_pago)')
+        .in('IdGuia', chunk)
 
-        let total = 0
-        let recoveredCount = 0
-        let recoveredAmount = 0
+      if (debChunk) {
+        debChunk.forEach((d) => {
+          if (!debitosData.has(d.IdGuia)) debitosData.set(d.IdGuia, [])
+          debitosData.get(d.IdGuia)!.push(d)
+        })
+      }
+    }
 
-        guias.forEach((g: any) => {
-          const debitos = g.Debitos || []
-          const mat = matViewData.get(g._guia_id)
+    const mapped = carteiras.map((c) => {
+      const guias = allCDs.filter((cd) => cd.carteira_id === c.id).map((cd) => cd.guia_id)
 
-          let valGuia = mat?.vlr_total
-          if (valGuia == null) {
-            const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
-            let sumParcelas = 0
-            let hasParcelasValue = false
-            debitos.forEach((d: any) => {
-              if (d.VlrParcela != null && d.VlrParcela > 0) {
-                sumParcelas += d.VlrParcela
-                hasParcelasValue = true
-              }
-            })
-            valGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
-          }
+      let total = 0
+      let recoveredCount = 0
+      let recoveredAmount = 0
 
-          total += valGuia
+      guias.forEach((guiaId) => {
+        const debitos = debitosData.get(guiaId) || []
+        const mat = matViewData.get(guiaId)
 
-          let guiaPaid = 0
-          let allQuitado = true
-          if (debitos.length === 0) allQuitado = false
-
+        let valGuia = mat?.vlr_total
+        if (valGuia == null) {
+          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
+          let sumParcelas = 0
+          let hasParcelasValue = false
           debitos.forEach((d: any) => {
-            if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
-              allQuitado = false
+            if (d.VlrParcela != null && d.VlrParcela > 0) {
+              sumParcelas += d.VlrParcela
+              hasParcelasValue = true
             }
-            const paid =
-              d.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
-            guiaPaid += paid
           })
+          valGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
+        }
 
-          recoveredAmount += guiaPaid
-          if (allQuitado || (valGuia > 0 && guiaPaid >= valGuia)) {
-            recoveredCount++
+        total += valGuia
+
+        let guiaPaid = 0
+        let allQuitado = true
+        if (debitos.length === 0) allQuitado = false
+
+        debitos.forEach((d: any) => {
+          if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
+            allQuitado = false
           }
+          const paid =
+            d.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
+          guiaPaid += paid
         })
 
-        const recoveryPercentage = total > 0 ? (recoveredAmount / total) * 100 : 0
-        const arrecadado = recoveredAmount
-        const parcelado = 0
-        const cancelado = 0
-        const aReceber = Math.max(0, total - arrecadado - parcelado - cancelado)
-
-        return {
-          ...c,
-          qtdDebitos: guias.length,
-          kpi: {
-            total,
-            arrecadado,
-            parcelado,
-            cancelado,
-            aReceber,
-            recoveryPercentage,
-            recoveredCount,
-            recoveredAmount,
-          },
+        recoveredAmount += guiaPaid
+        if (allQuitado || (valGuia > 0 && guiaPaid >= valGuia)) {
+          recoveredCount++
         }
       })
-      setCarteiras(mapped)
-    }
+
+      const recoveryPercentage = total > 0 ? (recoveredAmount / total) * 100 : 0
+      const arrecadado = recoveredAmount
+      const parcelado = 0
+      const cancelado = 0
+      const aReceber = Math.max(0, total - arrecadado - parcelado - cancelado)
+
+      return {
+        ...c,
+        qtdDebitos: guias.length,
+        kpi: {
+          total,
+          arrecadado,
+          parcelado,
+          cancelado,
+          aReceber,
+          recoveryPercentage,
+          recoveredCount,
+          recoveredAmount,
+        },
+      }
+    })
+    setCarteiras(mapped)
     setLoading(false)
   }
 

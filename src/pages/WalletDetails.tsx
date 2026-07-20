@@ -11,6 +11,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react'
 import {
   Table,
@@ -102,6 +104,11 @@ export default function WalletDetails() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  // Sorting State
+  const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(
+    null,
+  )
+
   // Timeline State
   const [timelineDebitoId, setTimelineDebitoId] = useState<number | null>(null)
 
@@ -132,39 +139,45 @@ export default function WalletDetails() {
       .order('nome')
     if (opData) setOperadores(opData)
 
-    const { data: cartDebitos } = await supabase
-      .from('carteira_debitos')
-      .select(`
-        guia_id,
-        Guias (
-          Debitos (
-            status,
-            VlrTotalGuia,
-            VlrParcela,
-            baixas_debitos ( valor_pago )
-          )
-        )
-      `)
-      .eq('carteira_id', id)
+    let allCDs: any[] = []
+    let cdPage = 0
+    while (true) {
+      const { data: chunk } = await supabase
+        .from('carteira_debitos')
+        .select('guia_id')
+        .eq('carteira_id', id!)
+        .range(cdPage * 1000, (cdPage + 1) * 1000 - 1)
+      if (!chunk || chunk.length === 0) break
+      allCDs.push(...chunk)
+      if (chunk.length < 1000) break
+      cdPage++
+    }
 
-    if (cartDebitos) {
-      const guiaIds = cartDebitos.map((cd: any) => cd.guia_id).filter(Boolean)
+    if (allCDs.length > 0) {
+      const guiaIds = allCDs.map((cd: any) => cd.guia_id).filter(Boolean)
 
       const matViewData: any[] = []
+      const debitosData: any[] = []
       const chunkSize = 500
       for (let i = 0; i < guiaIds.length; i += chunkSize) {
         const chunk = guiaIds.slice(i, i + chunkSize)
-        const { data: matChunk } = await supabase
-          .from('mat_view_debitos_agrupados')
+
+        const { data: matChunk } = await (supabase as any)
+          .from('view_guias_detalhes')
           .select('*')
           .in('IdGuia', chunk)
         if (matChunk) matViewData.push(...matChunk)
+
+        const { data: debChunk } = await supabase
+          .from('Debitos')
+          .select('IdGuia, VlrTotalGuia, VlrParcela, status, baixas_debitos(valor_pago)')
+          .in('IdGuia', chunk)
+        if (debChunk) debitosData.push(...debChunk)
       }
 
-      const mapped = cartDebitos.map((cd: any) => {
-        const guiaId = cd.guia_id
+      const mapped = guiaIds.map((guiaId: number) => {
         const mat = matViewData.find((m) => m.IdGuia === guiaId)
-        const debitos = cd.Guias?.Debitos || []
+        const debitos = debitosData.filter((d) => d.IdGuia === guiaId) || []
 
         let rawStatus = 'Em Aberto'
         let labelStatus = 'Em Aberto'
@@ -239,7 +252,7 @@ export default function WalletDetails() {
   }, [filters, statusFilter])
 
   const filteredDebitos = useMemo(() => {
-    return debitos.filter((d) => {
+    let result = debitos.filter((d) => {
       if (statusFilter) {
         if (d.labelStatus !== statusFilter) return false
       }
@@ -286,7 +299,60 @@ export default function WalletDetails() {
       }
       return true
     })
-  }, [debitos, filters, statusFilter])
+
+    if (sortConfig) {
+      result = result.sort((a, b) => {
+        const aVal = a[sortConfig.key]
+        const bVal = b[sortConfig.key]
+
+        if (typeof aVal === 'string' && typeof bVal === 'string') {
+          return sortConfig.direction === 'asc'
+            ? aVal.localeCompare(bVal)
+            : bVal.localeCompare(aVal)
+        } else {
+          return sortConfig.direction === 'asc'
+            ? (aVal as number) - (bVal as number)
+            : (bVal as number) - (aVal as number)
+        }
+      })
+    }
+    return result
+  }, [debitos, filters, statusFilter, sortConfig])
+
+  const handleSort = (key: string) => {
+    let direction: 'asc' | 'desc' = 'asc'
+    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    setSortConfig({ key, direction })
+  }
+
+  const SortableHead = ({
+    label,
+    sortKey,
+    className = '',
+  }: {
+    label: string
+    sortKey: string
+    className?: string
+  }) => (
+    <TableHead
+      onClick={() => handleSort(sortKey)}
+      className={cn('cursor-pointer hover:bg-slate-100 select-none', className)}
+    >
+      <div
+        className={cn('flex items-center gap-1', className.includes('text-right') && 'justify-end')}
+      >
+        {label}
+        {sortConfig?.key === sortKey &&
+          (sortConfig.direction === 'asc' ? (
+            <ArrowUp className="w-3 h-3" />
+          ) : (
+            <ArrowDown className="w-3 h-3" />
+          ))}
+      </div>
+    </TableHead>
+  )
 
   const paginatedDebitos = useMemo(() => {
     const start = (page - 1) * pageSize
@@ -775,15 +841,15 @@ export default function WalletDetails() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableHead>
-                  <TableHead className="w-[100px]">ID Guia</TableHead>
-                  <TableHead className="w-[90px]">Cadastro</TableHead>
-                  <TableHead className="w-[90px]">Exercício</TableHead>
-                  <TableHead className="w-[120px]">Tributo</TableHead>
-                  <TableHead className="w-[160px]">Status</TableHead>
-                  <TableHead>Inscrição</TableHead>
-                  <TableHead>Contribuinte</TableHead>
-                  <TableHead>CPF/CNPJ</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
+                  <SortableHead sortKey="debito_id" label="ID Guia" className="w-[100px]" />
+                  <SortableHead sortKey="idFisico" label="Cadastro" className="w-[110px]" />
+                  <SortableHead sortKey="exercicio" label="Exercício" className="w-[110px]" />
+                  <SortableHead sortKey="tributo" label="Tributo" className="w-[120px]" />
+                  <SortableHead sortKey="labelStatus" label="Status" className="w-[140px]" />
+                  <SortableHead sortKey="inscricao" label="Inscrição" />
+                  <SortableHead sortKey="nome" label="Contribuinte" />
+                  <SortableHead sortKey="cpfCnpj" label="CPF/CNPJ" />
+                  <SortableHead sortKey="valor" label="Valor" className="text-right" />
                   <TableHead className="text-right w-[120px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
