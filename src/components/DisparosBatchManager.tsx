@@ -110,7 +110,7 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
   }
 
   return (
-    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0">
+    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0 w-full">
       <div className="flex items-center gap-2 p-3 border-b border-border flex-wrap">
         <Filter className="w-4 h-4 text-muted-foreground" />
         <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -159,8 +159,8 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
       </div>
 
       <div className="flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-slate-50 sticky top-0 z-10">
+        <Table className="w-full">
+          <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
             <TableRow>
               <TableHead className="w-10"></TableHead>
               <TableHead className="w-[150px]">Data</TableHead>

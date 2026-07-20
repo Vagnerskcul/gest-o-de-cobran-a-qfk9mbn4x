@@ -31,32 +31,59 @@ export function DebtDispatchHistory({ disparos, canal }: DebtDispatchHistoryProp
     })
   }, [disparos, canal])
 
+  // Assume tipoAgrupamento is provided or default to 'guia' if not available in this context
   const debitoGroups = useMemo(() => {
-    const groups: Record<number, any[]> = {}
-    filteredDisparos.forEach((d) => {
-      const debId = d.debito_id
-      if (debId == null) return
-      if (!groups[debId]) groups[debId] = []
-      groups[debId].push(d)
+    const groups: Record<string, any> = {}
+
+    // Attempt to deduplicate for effective messages
+    const seen = new Set<string>()
+    const uniqueDisparos = filteredDisparos.filter((d) => {
+      if (d.meta_message_id) {
+        if (seen.has(d.meta_message_id)) return false
+        seen.add(d.meta_message_id)
+        return true
+      }
+      // fallback
+      const keyId = d.debito_id || d.contribuinte_crc
+      const key = `${d.acao_id}-${d.telefone_destino || 'sem-tel'}-${keyId}-${d.status}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
     })
-    return Object.entries(groups).map(([debId, items]) => ({
-      debitoId: Number(debId),
-      disparos: items,
-      contribuinte: items[0]?.Contribuintes?.Nome || 'N/I',
-      cpfCnpj: items[0]?.Contribuintes?.CgcCpf || '---',
-      total: items.length,
-      ultimoStatus: items[0]?.status || '',
+
+    uniqueDisparos.forEach((d) => {
+      // Determine key - if contribuinte_crc is the only valid aggregator or fallback to IdGuia
+      // Here we don't have carteira context easily, let's use IdGuia if available, else debito_id
+      const keyId = d.Debitos?.IdGuia || d.debito_id
+      if (keyId == null) return
+      const groupKey = `guia-${keyId}`
+
+      if (!groups[groupKey]) {
+        groups[groupKey] = {
+          debitoId: keyId,
+          disparos: [],
+          contribuinte: d.Contribuintes?.Nome || 'N/I',
+          cpfCnpj: d.Contribuintes?.CgcCpf || '---',
+        }
+      }
+      groups[groupKey].disparos.push(d)
+    })
+
+    return Object.values(groups).map((group) => ({
+      ...group,
+      total: group.disparos.length,
+      ultimoStatus: group.disparos[0]?.status || '',
     }))
   }, [filteredDisparos])
 
   return (
-    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-[400px]">
+    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-[400px] w-full">
       <div className="flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-slate-50 sticky top-0 z-10">
+        <Table className="w-full">
+          <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
             <TableRow>
-              <TableHead className="w-10"></TableHead>
-              <TableHead className="w-[100px]">ID Guia</TableHead>
+              <TableHead className="w-12"></TableHead>
+              <TableHead className="w-[180px]">ID Guia</TableHead>
               <TableHead>Contribuinte</TableHead>
               <TableHead>CPF/CNPJ</TableHead>
               <TableHead className="w-[100px]">Disparos</TableHead>
@@ -87,26 +114,20 @@ export function DebtDispatchHistory({ disparos, canal }: DebtDispatchHistoryProp
                         <ChevronRight className="w-4 h-4 text-muted-foreground" />
                       )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{group.debitoId}</TableCell>
-                    <TableCell
-                      className="font-medium text-xs truncate max-w-[250px]"
-                      title={group.contribuinte}
-                    >
+                    <TableCell className="font-mono text-sm">{group.debitoId}</TableCell>
+                    <TableCell className="font-medium text-sm truncate" title={group.contribuinte}>
                       {group.contribuinte}
                     </TableCell>
-                    <TableCell className="text-xs">{group.cpfCnpj}</TableCell>
+                    <TableCell className="text-sm">{group.cpfCnpj}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" className="text-xs">
                         {group.total}
                       </Badge>
                     </TableCell>
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className={cn(
-                          'text-[10px]',
-                          STATUS_STYLES[group.ultimoStatus]?.color || '',
-                        )}
+                        className={cn('text-xs', STATUS_STYLES[group.ultimoStatus]?.color || '')}
                       >
                         {group.ultimoStatus}
                       </Badge>
@@ -114,9 +135,9 @@ export function DebtDispatchHistory({ disparos, canal }: DebtDispatchHistoryProp
                   </TableRow>
                   {expandedDebit === group.debitoId && (
                     <TableRow key={`expand-${group.debitoId}`} className="bg-slate-50/50">
-                      <TableCell colSpan={6} className="p-0">
-                        <div className="p-4">
-                          <Table>
+                      <TableCell colSpan={6} className="p-4">
+                        <div className="rounded-md border border-border overflow-hidden bg-white shadow-sm w-full">
+                          <Table className="w-full">
                             <TableHeader>
                               <TableRow>
                                 <TableHead className="text-xs">Data/Hora</TableHead>

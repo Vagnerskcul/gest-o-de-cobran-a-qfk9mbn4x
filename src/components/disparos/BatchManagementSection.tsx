@@ -114,7 +114,7 @@ export function BatchManagementSection({
   }
 
   return (
-    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-[300px]">
+    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-[300px] w-full">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border gap-2 flex-wrap shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
           <Select value={filterCanal} onValueChange={setFilterCanal}>
@@ -174,8 +174,8 @@ export function BatchManagementSection({
       </div>
 
       <div className="flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-slate-50 sticky top-0 z-10">
+        <Table className="w-full">
+          <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
             <TableRow>
               <TableHead className="w-10"></TableHead>
               <TableHead className="w-[100px]">ID</TableHead>

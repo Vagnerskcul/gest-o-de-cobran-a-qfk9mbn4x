@@ -43,16 +43,30 @@ export const EMPTY_STATS: DisparoStats = {
 }
 
 export function calcStats(disparos: any[]): DisparoStats {
+  const seen = new Set<string>()
+  const uniqueDisparos = disparos.filter((d) => {
+    if (d.meta_message_id) {
+      if (seen.has(d.meta_message_id)) return false
+      seen.add(d.meta_message_id)
+      return true
+    }
+    const keyId = d.debito_id || d.contribuinte_crc
+    const key = `${d.acao_id}-${d.telefone_destino || 'sem-tel'}-${keyId}-${d.status}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+
   return {
-    total: disparos.length,
-    processando: disparos.filter((d) => d.status === 'Processando').length,
-    enviado: disparos.filter((d) => d.status === 'Enviado').length,
-    entregue: disparos.filter((d) => d.status === 'Entregue').length,
-    lido: disparos.filter((d) => d.status === 'Lido').length,
-    erro: disparos.filter((d) => d.status === 'Erro').length,
-    invalido: disparos.filter((d) => d.status === 'Invalido').length,
-    sem_telefone: disparos.filter((d) => d.status === 'Sem_Telefone').length,
-    sem_email: disparos.filter((d) => d.status === 'Sem_Email').length,
+    total: uniqueDisparos.length,
+    processando: uniqueDisparos.filter((d) => d.status === 'Processando').length,
+    enviado: uniqueDisparos.filter((d) => d.status === 'Enviado').length,
+    entregue: uniqueDisparos.filter((d) => d.status === 'Entregue').length,
+    lido: uniqueDisparos.filter((d) => d.status === 'Lido').length,
+    erro: uniqueDisparos.filter((d) => d.status === 'Erro').length,
+    invalido: uniqueDisparos.filter((d) => d.status === 'Invalido').length,
+    sem_telefone: uniqueDisparos.filter((d) => d.status === 'Sem_Telefone').length,
+    sem_email: uniqueDisparos.filter((d) => d.status === 'Sem_Email').length,
   }
 }
 

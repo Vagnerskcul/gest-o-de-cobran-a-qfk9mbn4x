@@ -16,7 +16,7 @@ import { ptBR } from 'date-fns/locale'
 
 interface DisparosDebtHistoryProps {
   disparos: any[]
-  acaoDebitos: any[]
+  tipoAgrupamento: string
 }
 
 const statusBadgeClass = (status: string) => {
@@ -33,29 +33,35 @@ const statusBadgeClass = (status: string) => {
   return 'bg-slate-50 text-slate-700 border-slate-200'
 }
 
-export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHistoryProps) {
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtHistoryProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [payloadView, setPayloadView] = useState<any>(null)
 
   const debits = useMemo(() => {
-    const debitoIds = new Set(acaoDebitos.map((ad) => ad.debito_id))
-    const grouped: Record<number, any[]> = {}
-    disparos.forEach((d) => {
-      if (d.debito_id) {
-        if (!grouped[d.debito_id]) grouped[d.debito_id] = []
-        grouped[d.debito_id].push(d)
-        debitoIds.add(d.debito_id)
-      }
-    })
-    return Array.from(debitoIds).map((id) => ({
-      debitoId: id,
-      disparos: grouped[id] || [],
-      contribuinteNome: grouped[id]?.[0]?.Contribuintes?.Nome || 'N/I',
-      cpfCnpj: grouped[id]?.[0]?.Contribuintes?.CgcCpf || '---',
-    }))
-  }, [disparos, acaoDebitos])
+    const grouped: Record<string, any> = {}
 
-  const toggle = (id: number) => {
+    disparos.forEach((d) => {
+      const isContribuinte = tipoAgrupamento === 'contribuinte'
+      const keyId = isContribuinte ? d.contribuinte_crc : d.Debitos?.IdGuia || d.debito_id
+      const groupKey = isContribuinte ? `crc-${keyId}` : `guia-${keyId}`
+
+      if (!grouped[groupKey]) {
+        grouped[groupKey] = {
+          groupKey,
+          id: keyId,
+          contribuinteNome: d.Contribuintes?.Nome || 'N/I',
+          cpfCnpj: d.Contribuintes?.CgcCpf || '---',
+          disparos: [],
+        }
+      }
+
+      grouped[groupKey].disparos.push(d)
+    })
+
+    return Object.values(grouped).sort((a, b) => b.disparos.length - a.disparos.length)
+  }, [disparos, tipoAgrupamento])
+
+  const toggle = (id: string) => {
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -66,34 +72,36 @@ export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHisto
 
   if (debits.length === 0) {
     return (
-      <div className="bg-white border border-border rounded-lg shadow-sm flex items-center justify-center min-h-[300px] text-muted-foreground text-sm">
-        Nenhum débito com disparos encontrado.
+      <div className="bg-white border border-border rounded-lg shadow-sm flex items-center justify-center min-h-[300px] w-full text-muted-foreground text-sm">
+        Nenhum disparo efetivo encontrado para esta carteira.
       </div>
     )
   }
 
+  const idColumnLabel = tipoAgrupamento === 'contribuinte' ? 'CRC (Contribuinte)' : 'ID Guia'
+
   return (
-    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0 overflow-auto">
+    <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0 w-full overflow-hidden">
       <div className="flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-slate-50 sticky top-0 z-10">
+        <Table className="w-full">
+          <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
             <TableRow>
-              <TableHead className="w-10"></TableHead>
-              <TableHead className="w-[100px]">ID Guia</TableHead>
+              <TableHead className="w-12"></TableHead>
+              <TableHead className="w-[180px]">{idColumnLabel}</TableHead>
               <TableHead>Contribuinte</TableHead>
-              <TableHead className="w-[120px]">CPF/CNPJ</TableHead>
-              <TableHead className="w-[80px]">Disparos</TableHead>
+              <TableHead className="w-[180px]">CPF/CNPJ</TableHead>
+              <TableHead className="w-[120px]">Disparos</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {debits.map((deb) => {
-              const isOpen = expanded.has(deb.debitoId)
+              const isOpen = expanded.has(deb.groupKey)
               return (
                 <>
                   <TableRow
-                    key={deb.debitoId}
+                    key={deb.groupKey}
                     className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => toggle(deb.debitoId)}
+                    onClick={() => toggle(deb.groupKey)}
                   >
                     <TableCell>
                       {isOpen ? (
@@ -102,9 +110,9 @@ export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHisto
                         <ChevronRight className="w-4 h-4 text-muted-foreground" />
                       )}
                     </TableCell>
-                    <TableCell className="font-mono text-sm">{deb.debitoId}</TableCell>
+                    <TableCell className="font-mono text-sm">{deb.id || '---'}</TableCell>
                     <TableCell
-                      className="font-medium text-sm max-w-[250px] truncate"
+                      className="font-medium text-sm truncate"
                       title={deb.contribuinteNome}
                     >
                       {deb.contribuinteNome}
@@ -117,21 +125,21 @@ export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHisto
                     </TableCell>
                   </TableRow>
                   {isOpen && deb.disparos.length > 0 && (
-                    <TableRow key={`${deb.debitoId}-detail`} className="bg-slate-50/50">
+                    <TableRow key={`${deb.groupKey}-detail`} className="bg-slate-50/50">
                       <TableCell colSpan={5} className="p-4">
-                        <div className="rounded-md border border-border overflow-hidden">
-                          <Table>
+                        <div className="rounded-md border border-border overflow-hidden bg-white shadow-sm w-full">
+                          <Table className="w-full">
                             <TableHeader>
                               <TableRow>
-                                <TableHead className="w-[140px]">Data/Hora</TableHead>
-                                <TableHead className="w-[100px]">Destino</TableHead>
-                                <TableHead className="w-[100px]">Status</TableHead>
+                                <TableHead className="w-[160px]">Data/Hora</TableHead>
+                                <TableHead className="w-[160px]">Destino</TableHead>
+                                <TableHead className="w-[140px]">Status</TableHead>
                                 <TableHead>Detalhes</TableHead>
-                                <TableHead className="w-[60px]"></TableHead>
+                                <TableHead className="w-[80px]"></TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {deb.disparos.map((d) => (
+                              {deb.disparos.map((d: any) => (
                                 <TableRow key={d.id}>
                                   <TableCell className="text-xs">
                                     {format(new Date(d.created_at), 'dd/MM/yyyy HH:mm', {
@@ -156,7 +164,7 @@ export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHisto
                                     </Badge>
                                   </TableCell>
                                   <TableCell
-                                    className="text-xs text-muted-foreground max-w-xs truncate"
+                                    className="text-xs text-muted-foreground truncate max-w-[300px]"
                                     title={d.mensagem_erro || ''}
                                   >
                                     {d.mensagem_erro || 'Sucesso'}
@@ -177,16 +185,6 @@ export function DisparosDebtHistory({ disparos, acaoDebitos }: DisparosDebtHisto
                             </TableBody>
                           </Table>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {isOpen && deb.disparos.length === 0 && (
-                    <TableRow key={`${deb.debitoId}-empty`} className="bg-slate-50/50">
-                      <TableCell
-                        colSpan={5}
-                        className="p-4 text-center text-xs text-muted-foreground italic"
-                      >
-                        Aguardando processamento dos disparos para este débito.
                       </TableCell>
                     </TableRow>
                   )}

@@ -45,7 +45,7 @@ export function DisparosSummaryCards({ stats }: DisparosSummaryCardsProps) {
   ]
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-3 shrink-0">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-3 shrink-0 w-full">
       {cards.map((card) => (
         <div
           key={card.label}

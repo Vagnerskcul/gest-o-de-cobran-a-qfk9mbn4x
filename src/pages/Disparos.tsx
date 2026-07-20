@@ -21,9 +21,9 @@ export default function Disparos() {
   const navigate = useNavigate()
   const carteiraId = searchParams.get('carteiraId')
 
+  const [carteira, setCarteira] = useState<any>(null)
   const [acoes, setAcoes] = useState<any[]>([])
   const [disparos, setDisparos] = useState<any[]>([])
-  const [acaoDebitos, setAcaoDebitos] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
@@ -67,17 +67,17 @@ export default function Disparos() {
 
       const acaoIds = acoesData.map((a) => a.id)
 
-      const [dispRes, adRes] = await Promise.all([
+      const [carteiraRes, dispRes] = await Promise.all([
+        supabase.from('carteiras').select('*').eq('id', carteiraId).single(),
         supabase
           .from('disparos_meta')
           .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia )`)
           .in('acao_id', acaoIds)
           .order('created_at', { ascending: false }),
-        supabase.from('acao_debitos').select('acao_id, debito_id').in('acao_id', acaoIds),
       ])
 
+      if (carteiraRes.data) setCarteira(carteiraRes.data)
       setDisparos(dispRes.data || [])
-      setAcaoDebitos(adRes.data || [])
       setLoading(false)
       setIsRefreshing(false)
     },
@@ -95,29 +95,43 @@ export default function Disparos() {
     return acoes.filter((a) => a.tipo_acao === channel)
   }, [acoes, channel])
 
-  const filteredDisparos = useMemo(() => {
+  const uniqueDisparos = useMemo(() => {
     const ids = new Set(filteredAcoes.map((a) => a.id))
-    return disparos.filter((d) => ids.has(d.acao_id))
-  }, [disparos, filteredAcoes])
+    const baseDisparos = disparos.filter((d) => ids.has(d.acao_id))
 
-  const filteredAcaoDebitos = useMemo(() => {
-    const ids = new Set(filteredAcoes.map((a) => a.id))
-    return acaoDebitos.filter((ad) => ids.has(ad.acao_id))
-  }, [acaoDebitos, filteredAcoes])
+    const seen = new Set<string>()
+    return baseDisparos.filter((d) => {
+      if (d.meta_message_id) {
+        if (seen.has(d.meta_message_id)) return false
+        seen.add(d.meta_message_id)
+        return true
+      }
+
+      const keyId =
+        carteira?.tipo_agrupamento === 'contribuinte'
+          ? d.contribuinte_crc
+          : d.Debitos?.IdGuia || d.debito_id
+
+      const key = `${d.acao_id}-${d.telefone_destino || 'sem-tel'}-${keyId}-${d.status}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [disparos, filteredAcoes, carteira?.tipo_agrupamento])
 
   const stats = useMemo(
     () => ({
-      total: filteredDisparos.length,
-      processando: filteredDisparos.filter((d) => d.status === 'Processando').length,
-      enviado: filteredDisparos.filter((d) => d.status === 'Enviado').length,
-      entregue: filteredDisparos.filter((d) => d.status === 'Entregue').length,
-      lido: filteredDisparos.filter((d) => d.status === 'Lido').length,
-      erro: filteredDisparos.filter((d) => d.status === 'Erro').length,
-      invalido: filteredDisparos.filter((d) => d.status === 'Invalido').length,
-      sem_telefone: filteredDisparos.filter((d) => d.status === 'Sem_Telefone').length,
-      sem_email: filteredDisparos.filter((d) => d.status === 'Sem_Email').length,
+      total: uniqueDisparos.length,
+      processando: uniqueDisparos.filter((d) => d.status === 'Processando').length,
+      enviado: uniqueDisparos.filter((d) => d.status === 'Enviado').length,
+      entregue: uniqueDisparos.filter((d) => d.status === 'Entregue').length,
+      lido: uniqueDisparos.filter((d) => d.status === 'Lido').length,
+      erro: uniqueDisparos.filter((d) => d.status === 'Erro').length,
+      invalido: uniqueDisparos.filter((d) => d.status === 'Invalido').length,
+      sem_telefone: uniqueDisparos.filter((d) => d.status === 'Sem_Telefone').length,
+      sem_email: uniqueDisparos.filter((d) => d.status === 'Sem_Email').length,
     }),
-    [filteredDisparos],
+    [uniqueDisparos],
   )
 
   if (loading) {
@@ -207,7 +221,7 @@ export default function Disparos() {
 
         <div className="flex items-center gap-2 shrink-0">
           <Badge variant="outline" className="text-xs">
-            {filteredAcoes.length} lotes • {filteredDisparos.length} disparos
+            {filteredAcoes.length} lotes • {uniqueDisparos.length} mensagens efetivas
           </Badge>
         </div>
 
@@ -220,16 +234,19 @@ export default function Disparos() {
               Histórico por Débito
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="lotes" className="flex-1 flex flex-col min-h-0 mt-4">
+          <TabsContent value="lotes" className="flex-1 flex flex-col min-h-0 mt-4 w-full">
             <DisparosBatchManager
               acoes={filteredAcoes}
-              disparos={filteredDisparos}
+              disparos={uniqueDisparos}
               carteiraId={carteiraId}
               onRefresh={() => load(true)}
             />
           </TabsContent>
-          <TabsContent value="debitos" className="flex-1 flex flex-col min-h-0 mt-4">
-            <DisparosDebtHistory disparos={filteredDisparos} acaoDebitos={filteredAcaoDebitos} />
+          <TabsContent value="debitos" className="flex-1 flex flex-col min-h-0 mt-4 w-full">
+            <DisparosDebtHistory
+              disparos={uniqueDisparos}
+              tipoAgrupamento={carteira?.tipo_agrupamento || 'guia'}
+            />
           </TabsContent>
         </Tabs>
       </div>

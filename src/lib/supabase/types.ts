@@ -1085,6 +1085,33 @@ export type Database = {
           },
         ]
       }
+      view_guias_detalhes: {
+        Row: {
+          CgcCpf: string | null
+          CodTributo: number | null
+          CRC: number | null
+          ExercicioLancto: number | null
+          has_dt_saida_null: boolean | null
+          has_principal: boolean | null
+          IdDevedor: number | null
+          IdGuia: number | null
+          IdOrigem: number | null
+          Inscricao: string | null
+          Nome: string | null
+          tributo_abreviacao: string | null
+          tributo_descricao: string | null
+          vlr_total: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'Debitos_IdGuia_fkey'
+            columns: ['IdGuia']
+            isOneToOne: false
+            referencedRelation: 'Guias'
+            referencedColumns: ['IdGuia']
+          },
+        ]
+      }
     }
     Functions: {
       bulk_associate_debitos: {
