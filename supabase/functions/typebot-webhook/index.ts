@@ -182,6 +182,7 @@ Deno.serve(async (req: Request) => {
       .eq('id', actualActionId)
       .single()
     if (acaoError || !acao) throw new Error('Ação não encontrada')
+    if (!acao.carteira_id) throw new Error('Ação sem carteira associada')
 
     const tempId = templateId || acao.template_id
     if (!tempId) throw new Error('Template não definido')
@@ -338,7 +339,7 @@ Deno.serve(async (req: Request) => {
     const groupMode = agrupamento || 'guia'
     const groups = groupDebitos(debitos, groupMode)
 
-    const MAT_VIEW = 'mat_view_debitos_agrupados'
+    const MAT_VIEW = 'view_debitos_agrupados'
     const groupViewData = new Map<string, any>()
 
     // Always fetch by IdGuia to ensure we only aggregate SELECTED debitos
@@ -354,6 +355,7 @@ Deno.serve(async (req: Request) => {
       const { data: viewData } = await (supabase as any)
         .from(MAT_VIEW)
         .select('*')
+        .eq('carteira_id', acao.carteira_id)
         .in('IdGuia', chunk)
       if (!viewData) continue
 
@@ -436,6 +438,7 @@ Deno.serve(async (req: Request) => {
           .select(
             `${fieldId}, vlr_total, vlr_original, vlr_juros, vlr_multa, vlr_correcao, vlr_honorarios`,
           )
+          .eq('carteira_id', acao.carteira_id)
           .in(fieldId, chunk)
 
         if (allRows) {
@@ -495,6 +498,7 @@ Deno.serve(async (req: Request) => {
       const { data: origemRows } = await (supabase as any)
         .from('view_debitos_consolidado_cadastro')
         .select('IdOrigem, vlr_total')
+        .eq('carteira_id', acao.carteira_id)
         .in('IdOrigem', chunk)
 
       if (origemRows) {

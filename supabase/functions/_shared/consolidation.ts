@@ -14,7 +14,11 @@ export function consolidateDebitos(debitos: any[]) {
   const exercicios = new Set<string>()
 
   for (const d of debitos) {
-    consolidated.vlr_total += Number(d.VlrTotalGuia || d.VlrParcela || 0)
+    consolidated.vlr_total +=
+      Number(d.VlrOriginal || 0) +
+      Number(d.VlrJuros || 0) +
+      Number(d.VlrMulta || 0) +
+      Number(d.VlrHonorarios || 0)
     consolidated.vlr_original += Number(d.VlrOriginal || 0)
     consolidated.vlr_juros += Number(d.VlrJuros || 0)
     consolidated.vlr_multa += Number(d.VlrMulta || 0)
@@ -66,7 +70,7 @@ export function sanitizeMetaParameter(text: string): string {
   if (text == null) return 'Não informado'
   let val = String(text)
   val = val.replace(/[\n\r\t]/g, ' ')
-  val = val.replace(/\s{4,}/g, '   ')
+  val = val.replace(/\s{5,}/g, ' ')
   val = val.trim()
   val = val.replace(/[-,\s]+$/, '')
   if (val === '') return 'Não informado'

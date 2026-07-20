@@ -1012,20 +1012,6 @@ export type Database = {
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
           },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
         ]
       }
       view_debitos_agrupados: {
@@ -1069,21 +1055,19 @@ export type Database = {
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
           },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
         ]
+      }
+      view_debitos_consolidado_cadastro: {
+        Row: {
+          IdOrigem: number | null
+          vlr_correcao: number | null
+          vlr_honorarios: number | null
+          vlr_juros: number | null
+          vlr_multa: number | null
+          vlr_original: number | null
+          vlr_total: number | null
+        }
+        Relationships: []
       }
       view_guias_detalhes: {
         Row: {
