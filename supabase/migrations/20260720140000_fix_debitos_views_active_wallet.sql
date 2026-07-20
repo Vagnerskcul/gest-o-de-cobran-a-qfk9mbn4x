@@ -5,8 +5,7 @@ DROP TRIGGER IF EXISTS trg_refresh_mat_view_on_carteiras_update ON public.cartei
 DROP MATERIALIZED VIEW IF EXISTS public.mat_view_debitos_agrupados CASCADE;
 DROP VIEW IF EXISTS public.view_debitos_agrupados CASCADE;
 
-CREATE OR REPLACE VIEW public.view_debitos_agrupados
-WITH (security_invoker = true) AS
+CREATE OR REPLACE VIEW public.view_debitos_agrupados AS
 SELECT
   d."IdGuia",
   d."CodTributo",
@@ -63,8 +62,7 @@ GRANT SELECT ON public.view_debitos_agrupados TO anon;
 GRANT SELECT ON public.view_debitos_agrupados TO service_role;
 
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS public.mat_view_debitos_agrupados
-WITH (security_invoker = true) AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS public.mat_view_debitos_agrupados AS
 SELECT
   d."IdGuia",
   d."CodTributo",
