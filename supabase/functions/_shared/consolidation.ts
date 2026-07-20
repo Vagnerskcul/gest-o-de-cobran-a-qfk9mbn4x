@@ -11,6 +11,8 @@ export function consolidateDebitos(debitos: any[]) {
     vlr_honorarios: 0,
   }
 
+  const exercicios = new Set<string>()
+
   for (const d of debitos) {
     consolidated.vlr_total += Number(d.VlrTotalGuia || d.VlrParcela || 0)
     consolidated.vlr_original += Number(d.VlrOriginal || 0)
@@ -18,7 +20,13 @@ export function consolidateDebitos(debitos: any[]) {
     consolidated.vlr_multa += Number(d.VlrMulta || 0)
     consolidated.vlr_correcao += Number(d.VlrCorrecao || 0)
     consolidated.vlr_honorarios += Number(d.VlrHonorarios || 0)
+    if (d.ExercicioLancto) exercicios.add(String(d.ExercicioLancto))
   }
+
+  if (exercicios.size > 0) {
+    consolidated.ExercicioLanctoStr = Array.from(exercicios).sort().join(', ')
+  }
+
   return consolidated
 }
 
@@ -35,6 +43,8 @@ export function consolidateViewRows(rows: any[]) {
     vlr_honorarios: 0,
   }
 
+  const exercicios = new Set<string>()
+
   for (const r of rows) {
     consolidated.vlr_total += Number(r.vlr_total || 0)
     consolidated.vlr_original += Number(r.vlr_original || 0)
@@ -42,8 +52,25 @@ export function consolidateViewRows(rows: any[]) {
     consolidated.vlr_multa += Number(r.vlr_multa || 0)
     consolidated.vlr_correcao += Number(r.vlr_correcao || 0)
     consolidated.vlr_honorarios += Number(r.vlr_honorarios || 0)
+    if (r.ExercicioLancto) exercicios.add(String(r.ExercicioLancto))
   }
+
+  if (exercicios.size > 0) {
+    consolidated.ExercicioLanctoStr = Array.from(exercicios).sort().join(', ')
+  }
+
   return consolidated
+}
+
+export function sanitizeMetaParameter(text: string): string {
+  if (text == null) return 'Não informado'
+  let val = String(text)
+  val = val.replace(/[\n\r\t]/g, ' ')
+  val = val.replace(/\s{4,}/g, '   ')
+  val = val.trim()
+  val = val.replace(/[-,\s]+$/, '')
+  if (val === '') return 'Não informado'
+  return val
 }
 
 export function groupDebitos(debitos: any[], groupMode: string) {
@@ -52,6 +79,8 @@ export function groupDebitos(debitos: any[], groupMode: string) {
     let key = ''
     if (groupMode === 'cadastro') {
       key = `crc_${d.IdDevedor}`
+    } else if (groupMode === 'inscricao') {
+      key = `insc_${d.IdOrigem}`
     } else {
       key = `guia_${d.IdGuia}`
     }
@@ -83,10 +112,17 @@ export function resolveVariableConsolidated(
   viewRow: any,
   debitoFallback: any,
 ) {
+  if (varName === 'valor_total_cadastro' && viewRow?.valor_total_cadastro != null) {
+    return formatCurrency(viewRow.valor_total_cadastro)
+  }
+
   const mapPath = normalizeMapPath(mapping?.[varName])
   if (!mapPath) return ''
 
   if (viewRow) {
+    if (mapPath === 'view_debitos_agrupados.valor_total_cadastro') {
+      return formatCurrency(viewRow.valor_total_cadastro ?? viewRow.vlr_total ?? 0)
+    }
     if (mapPath === 'view_debitos_agrupados.vlr_total') return formatCurrency(viewRow.vlr_total)
     if (mapPath === 'view_debitos_agrupados.vlr_original')
       return formatCurrency(viewRow.vlr_original)
@@ -108,6 +144,8 @@ export function resolveVariableConsolidated(
     if (mapPath === 'view_debitos_agrupados.ImovelCep') return viewRow.ImovelCep || ''
     if (mapPath === 'view_debitos_agrupados.ImovelLoteamento') return viewRow.ImovelLoteamento || ''
     if (mapPath === 'view_debitos_agrupados.Matricula') return viewRow.Matricula || ''
+    if (mapPath === 'view_debitos_agrupados.ExercicioLancto')
+      return viewRow.ExercicioLanctoStr || viewRow.ExercicioLancto || ''
   }
 
   if (debitoFallback) {
@@ -125,6 +163,9 @@ export function resolveVariableConsolidated(
     }
     if (mapPath.startsWith('Debitos.')) {
       const field = mapPath.split('.')[1]
+      if (field === 'ExercicioLancto' && debitoFallback.ExercicioLanctoStr) {
+        return debitoFallback.ExercicioLanctoStr
+      }
       const val = debitoFallback[field]
       if (
         [

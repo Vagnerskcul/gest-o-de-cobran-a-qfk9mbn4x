@@ -6,6 +6,7 @@ import {
   consolidateViewRows,
   consolidateDebitos,
   groupDebitos,
+  sanitizeMetaParameter,
 } from '../_shared/consolidation.ts'
 
 const corsHeaders = {
@@ -81,7 +82,7 @@ Deno.serve(async (req: Request) => {
       const testParameters = (template.variaveis || []).map((v: string) => ({
         type: 'text',
         parameter_name: v,
-        text: String(testVars[v] || ''),
+        text: sanitizeMetaParameter(String(testVars[v] || '')),
       }))
 
       const payload = {
@@ -368,6 +369,18 @@ Deno.serve(async (req: Request) => {
         for (const [crc, rows] of byCrc) {
           groupViewData.set(`crc_${crc}`, consolidateViewRows(rows))
         }
+      } else if (groupMode === 'inscricao') {
+        // Group view rows by IdOrigem (Inscrição)
+        const byOrigem = new Map<number, any[]>()
+        for (const v of viewData) {
+          if (v.IdOrigem != null) {
+            if (!byOrigem.has(v.IdOrigem)) byOrigem.set(v.IdOrigem, [])
+            byOrigem.get(v.IdOrigem)!.push(v)
+          }
+        }
+        for (const [origem, rows] of byOrigem) {
+          groupViewData.set(`insc_${origem}`, consolidateViewRows(rows))
+        }
       } else {
         // Group view rows by IdGuia for per-guia consolidation
         const byGuia = new Map<number, any[]>()
@@ -392,17 +405,19 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // === TAXPAYER-LEVEL AGGREGATION: For "cadastro" mode, fetch ALL debts ===
-    // for each taxpayer (not just selected guias) and sum vlr_total to produce
+    // === TAXPAYER/REGISTRATION-LEVEL AGGREGATION: For "cadastro" or "inscricao" mode, fetch ALL debts ===
+    // for each taxpayer/registration (not just selected guias) and sum vlr_total to produce
     // the true total outstanding debt for the message.
-    if (groupMode === 'cadastro') {
-      const crcSet = new Set<number>()
+    if (groupMode === 'cadastro' || groupMode === 'inscricao') {
+      const fieldId = groupMode === 'cadastro' ? 'IdDevedor' : 'IdOrigem'
+      const idSet = new Set<number>()
       for (const g of groups) {
-        if (g.idDevedor != null) crcSet.add(g.idDevedor)
+        const idVal = groupMode === 'cadastro' ? g.idDevedor : g.debitos[0]?.IdOrigem
+        if (idVal != null) idSet.add(idVal)
       }
-      const crcArray = Array.from(crcSet)
+      const idArray = Array.from(idSet)
 
-      const taxpayerTotals = new Map<
+      const aggregatedTotals = new Map<
         number,
         {
           vlr_total: number
@@ -414,20 +429,20 @@ Deno.serve(async (req: Request) => {
         }
       >()
 
-      for (let i = 0; i < crcArray.length; i += CHUNK) {
-        const chunk = crcArray.slice(i, i + CHUNK)
-        const { data: allTaxpayerRows } = await (supabase as any)
+      for (let i = 0; i < idArray.length; i += CHUNK) {
+        const chunk = idArray.slice(i, i + CHUNK)
+        const { data: allRows } = await (supabase as any)
           .from(MAT_VIEW)
           .select(
-            'IdDevedor, vlr_total, vlr_original, vlr_juros, vlr_multa, vlr_correcao, vlr_honorarios',
+            `${fieldId}, vlr_total, vlr_original, vlr_juros, vlr_multa, vlr_correcao, vlr_honorarios`,
           )
-          .in('IdDevedor', chunk)
+          .in(fieldId, chunk)
 
-        if (allTaxpayerRows) {
-          for (const row of allTaxpayerRows) {
-            const id = row.IdDevedor
+        if (allRows) {
+          for (const row of allRows) {
+            const id = row[fieldId]
             if (id == null) continue
-            const existing = taxpayerTotals.get(id) || {
+            const existing = aggregatedTotals.get(id) || {
               vlr_total: 0,
               vlr_original: 0,
               vlr_juros: 0,
@@ -441,14 +456,15 @@ Deno.serve(async (req: Request) => {
             existing.vlr_multa += Number(row.vlr_multa) || 0
             existing.vlr_correcao += Number(row.vlr_correcao) || 0
             existing.vlr_honorarios += Number(row.vlr_honorarios) || 0
-            taxpayerTotals.set(id, existing)
+            aggregatedTotals.set(id, existing)
           }
         }
       }
 
       for (const group of groups) {
-        if (group.idDevedor == null) continue
-        const totals = taxpayerTotals.get(group.idDevedor)
+        const idVal = groupMode === 'cadastro' ? group.idDevedor : group.debitos[0]?.IdOrigem
+        if (idVal == null) continue
+        const totals = aggregatedTotals.get(idVal)
         if (!totals) continue
         const viewRow = groupViewData.get(group.key)
         if (viewRow) {
@@ -459,6 +475,56 @@ Deno.serve(async (req: Request) => {
           viewRow.vlr_correcao = totals.vlr_correcao
           viewRow.vlr_honorarios = totals.vlr_honorarios
         }
+      }
+    }
+
+    // === REGISTRATION-LEVEL (IdOrigem) AGGREGATION ===
+    // Compute total debt per registration (IdOrigem/IdFisico) across ALL guias
+    // Provides the {{valor_total_cadastro}} variable for WhatsApp/Typebot templates
+    const origemSet = new Set<number>()
+    for (const g of groups) {
+      const origemVal = g.debitos[0]?.IdOrigem
+      if (origemVal != null) origemSet.add(origemVal)
+    }
+    const origemArray = Array.from(origemSet)
+
+    const cadastroTotals = new Map<number, number>()
+
+    for (let i = 0; i < origemArray.length; i += CHUNK) {
+      const chunk = origemArray.slice(i, i + CHUNK)
+      const { data: origemRows } = await (supabase as any)
+        .from('view_debitos_consolidado_cadastro')
+        .select('IdOrigem, vlr_total')
+        .in('IdOrigem', chunk)
+
+      if (origemRows) {
+        for (const row of origemRows) {
+          const id = row.IdOrigem
+          if (id == null) continue
+          cadastroTotals.set(id, Number(row.vlr_total || 0))
+        }
+      }
+    }
+
+    for (const group of groups) {
+      const origemVal = group.debitos[0]?.IdOrigem
+
+      const exercicios = new Set<string>()
+      for (const d of group.debitos) {
+        if (d.ExercicioLancto) exercicios.add(String(d.ExercicioLancto))
+      }
+      const exerciciosStr = Array.from(exercicios).sort().join(', ')
+
+      const viewRow = groupViewData.get(group.key)
+      if (viewRow) {
+        if (origemVal != null) {
+          const total = cadastroTotals.get(origemVal)
+          viewRow.valor_total_cadastro = total != null ? total : viewRow.vlr_total || 0
+        }
+        viewRow.ExercicioLanctoStr = exerciciosStr
+      }
+      if (group.debitos[0]) {
+        group.debitos[0].ExercicioLanctoStr = exerciciosStr
       }
     }
 
@@ -499,7 +565,9 @@ Deno.serve(async (req: Request) => {
                 parameters: variables.map((v: string) => ({
                   type: 'text',
                   parameter_name: v,
-                  text: String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
+                  text: sanitizeMetaParameter(
+                    String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
+                  ),
                 })),
               },
             ],
