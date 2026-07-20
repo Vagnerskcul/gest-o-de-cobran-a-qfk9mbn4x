@@ -9,26 +9,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { DisparosSummaryCards } from '@/components/DisparosSummaryCards'
 import { DisparosBatchManager } from '@/components/DisparosBatchManager'
 import { DisparosDebtHistory } from '@/components/DisparosDebtHistory'
+import { calcStats } from '@/lib/disparos-utils'
 import { cn } from '@/lib/utils'
+import { format } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 
 export default function Disparos() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const carteiraId = searchParams.get('carteiraId')
-
   const [carteira, setCarteira] = useState<any>(null)
   const [acoes, setAcoes] = useState<any[]>([])
   const [disparos, setDisparos] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
-  const [channel, setChannel] = useState<string>('all')
-  const [section, setSection] = useState<string>('lotes')
+  const [channel, setChannel] = useState('all')
+  const [selectedBatch, setSelectedBatch] = useState<any | null>(null)
 
   useEffect(() => {
     if (!carteiraId) {
@@ -48,34 +50,27 @@ export default function Disparos() {
       }
       if (!isSilent) setLoading(true)
       else setIsRefreshing(true)
-
       const { data: acoesData } = await supabase
         .from('acoes_carteira')
         .select('*')
         .eq('carteira_id', carteiraId)
         .order('created_at', { ascending: false })
-
       setAcoes(acoesData || [])
-
-      if (!acoesData || acoesData.length === 0) {
+      if (!acoesData?.length) {
         setDisparos([])
-        setAcaoDebitos([])
         setLoading(false)
         setIsRefreshing(false)
         return
       }
-
       const acaoIds = acoesData.map((a) => a.id)
-
       const [carteiraRes, dispRes] = await Promise.all([
         supabase.from('carteiras').select('*').eq('id', carteiraId).single(),
         supabase
           .from('disparos_meta')
-          .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia )`)
+          .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia, IdOrigem )`)
           .in('acao_id', acaoIds)
           .order('created_at', { ascending: false }),
       ])
-
       if (carteiraRes.data) setCarteira(carteiraRes.data)
       setDisparos(dispRes.data || [])
       setLoading(false)
@@ -86,70 +81,42 @@ export default function Disparos() {
 
   useEffect(() => {
     load()
-    const intervalId = setInterval(() => load(true), 5000)
-    return () => clearInterval(intervalId)
+    const id = setInterval(() => load(true), 5000)
+    return () => clearInterval(id)
   }, [load])
 
-  const filteredAcoes = useMemo(() => {
-    if (channel === 'all') return acoes
-    return acoes.filter((a) => a.tipo_acao === channel)
-  }, [acoes, channel])
-
-  const uniqueDisparos = useMemo(() => {
+  const tipoAgrupamento = carteira?.tipo_agrupamento || 'guia'
+  const filteredAcoes = useMemo(
+    () => (channel === 'all' ? acoes : acoes.filter((a) => a.tipo_acao === channel)),
+    [acoes, channel],
+  )
+  const channelDisparos = useMemo(() => {
     const ids = new Set(filteredAcoes.map((a) => a.id))
-    const baseDisparos = disparos.filter((d) => ids.has(d.acao_id))
-
-    const seen = new Set<string>()
-    return baseDisparos.filter((d) => {
-      if (d.meta_message_id) {
-        if (seen.has(d.meta_message_id)) return false
-        seen.add(d.meta_message_id)
-        return true
-      }
-
-      const keyId =
-        carteira?.tipo_agrupamento === 'contribuinte'
-          ? d.contribuinte_crc
-          : d.Debitos?.IdGuia || d.debito_id
-
-      const key = `${d.acao_id}-${d.telefone_destino || 'sem-tel'}-${keyId}-${d.status}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }, [disparos, filteredAcoes, carteira?.tipo_agrupamento])
-
+    return disparos.filter((d) => ids.has(d.acao_id))
+  }, [disparos, filteredAcoes])
   const stats = useMemo(
-    () => ({
-      total: uniqueDisparos.length,
-      processando: uniqueDisparos.filter((d) => d.status === 'Processando').length,
-      enviado: uniqueDisparos.filter((d) => d.status === 'Enviado').length,
-      entregue: uniqueDisparos.filter((d) => d.status === 'Entregue').length,
-      lido: uniqueDisparos.filter((d) => d.status === 'Lido').length,
-      erro: uniqueDisparos.filter((d) => d.status === 'Erro').length,
-      invalido: uniqueDisparos.filter((d) => d.status === 'Invalido').length,
-      sem_telefone: uniqueDisparos.filter((d) => d.status === 'Sem_Telefone').length,
-      sem_email: uniqueDisparos.filter((d) => d.status === 'Sem_Email').length,
-    }),
-    [uniqueDisparos],
+    () => calcStats(channelDisparos, tipoAgrupamento),
+    [channelDisparos, tipoAgrupamento],
+  )
+  const batchDisparos = useMemo(
+    () => (selectedBatch ? disparos.filter((d) => d.acao_id === selectedBatch.id) : []),
+    [disparos, selectedBatch],
   )
 
-  if (loading) {
+  if (loading)
     return (
       <div className="flex h-full items-center justify-center text-muted-foreground">
         <Loader2 className="animate-spin w-6 h-6 mr-2" /> Carregando disparos...
       </div>
     )
-  }
 
-  if (!carteiraId) {
+  if (!carteiraId)
     return (
       <div className="flex flex-col h-full items-center justify-center text-muted-foreground bg-[#F9FAFB] p-6">
         <AlertCircle className="w-12 h-12 mb-4 text-slate-300" />
         <h3 className="text-lg font-medium text-slate-700 mb-2">Selecione uma Carteira</h3>
         <p className="text-sm text-slate-500 mb-6 text-center max-w-md">
-          Escolha uma das carteiras disponíveis para acompanhar o histórico e os status dos
-          disparos.
+          Escolha uma carteira para acompanhar os disparos.
         </p>
         <div className="w-full max-w-xs">
           <Select onValueChange={(val) => navigate(`/disparos?carteiraId=${val}`)}>
@@ -167,7 +134,6 @@ export default function Disparos() {
         </div>
       </div>
     )
-  }
 
   const channels = [
     { value: 'all', label: 'Todos', icon: Layers },
@@ -178,30 +144,29 @@ export default function Disparos() {
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
-      <div className="bg-white border-b border-border p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
+      <div className="bg-white border-b border-border px-4 py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
         <div>
           <Link
-            to={carteiraId ? `/wallets/${carteiraId}` : '/wallets'}
-            className="inline-flex items-center text-sm font-medium text-primary hover:underline mb-2"
+            to={`/wallets/${carteiraId}`}
+            className="inline-flex items-center text-sm font-medium text-primary hover:underline mb-1"
           >
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            <span>Voltar para a Carteira</span>
+            <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para a Carteira
           </Link>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
+          <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
             Dashboard de Disparos
             {isRefreshing && stats.processando > 0 && (
               <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
             )}
           </h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Acompanhamento de campanhas de comunicação multi-canal em tempo real.
-          </p>
         </div>
         <div className="flex gap-1 bg-slate-100 p-1 rounded-lg shrink-0">
           {channels.map((ch) => (
             <button
               key={ch.value}
-              onClick={() => setChannel(ch.value)}
+              onClick={() => {
+                setChannel(ch.value)
+                setSelectedBatch(null)
+              }}
               className={cn(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
                 channel === ch.value
@@ -216,39 +181,57 @@ export default function Disparos() {
         </div>
       </div>
 
-      <div className="p-6 w-full flex-1 flex flex-col min-h-0 overflow-y-auto gap-6">
+      <div className="px-4 pt-3 shrink-0">
         <DisparosSummaryCards stats={stats} />
+      </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <Badge variant="outline" className="text-xs">
-            {filteredAcoes.length} lotes • {uniqueDisparos.length} mensagens efetivas
-          </Badge>
-        </div>
-
-        <Tabs value={section} onValueChange={setSection} className="flex-1 flex flex-col min-h-0">
-          <TabsList className="w-fit">
-            <TabsTrigger value="lotes" className="text-xs">
-              Lotes
-            </TabsTrigger>
-            <TabsTrigger value="debitos" className="text-xs">
-              Histórico por Débito
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="lotes" className="flex-1 flex flex-col min-h-0 mt-4 w-full">
-            <DisparosBatchManager
-              acoes={filteredAcoes}
-              disparos={uniqueDisparos}
-              carteiraId={carteiraId}
-              onRefresh={() => load(true)}
-            />
-          </TabsContent>
-          <TabsContent value="debitos" className="flex-1 flex flex-col min-h-0 mt-4 w-full">
-            <DisparosDebtHistory
-              disparos={uniqueDisparos}
-              tipoAgrupamento={carteira?.tipo_agrupamento || 'guia'}
-            />
-          </TabsContent>
-        </Tabs>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4">
+        {selectedBatch ? (
+          <div className="flex flex-col gap-3 h-full">
+            <div className="flex items-center justify-between shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedBatch(null)}
+                className="text-sm"
+              >
+                <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para Lotes
+              </Button>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-xs">
+                  {selectedBatch.tipo_acao}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'text-xs',
+                    selectedBatch.status === 'Concluída'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : selectedBatch.status === 'Em Andamento'
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200',
+                  )}
+                >
+                  {selectedBatch.status}
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  {format(new Date(selectedBatch.created_at), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                </span>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0">
+              <DisparosDebtHistory disparos={batchDisparos} tipoAgrupamento={tipoAgrupamento} />
+            </div>
+          </div>
+        ) : (
+          <DisparosBatchManager
+            acoes={filteredAcoes}
+            disparos={channelDisparos}
+            carteiraId={carteiraId}
+            onRefresh={() => load(true)}
+            onSelectBatch={setSelectedBatch}
+          />
+        )}
       </div>
     </div>
   )

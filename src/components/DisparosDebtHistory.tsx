@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { Fragment, useState, useMemo } from 'react'
 import {
   Table,
   TableBody,
@@ -10,14 +10,26 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ChevronRight, ChevronDown, Eye, Loader2 } from 'lucide-react'
+import {
+  ChevronRight,
+  ChevronDown,
+  Eye,
+  Loader2,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+} from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { cn } from '@/lib/utils'
 
 interface DisparosDebtHistoryProps {
   disparos: any[]
   tipoAgrupamento: string
 }
+
+type SortColumn = 'id' | 'idFisico' | 'contribuinte' | 'cpfCnpj' | 'disparos'
+type SortDir = 'asc' | 'desc'
 
 const statusBadgeClass = (status: string) => {
   const s = (status || '').toLowerCase()
@@ -25,7 +37,6 @@ const statusBadgeClass = (status: string) => {
   if (s === 'enviado') return 'bg-cyan-50 text-cyan-700 border-cyan-200'
   if (s === 'entregue') return 'bg-emerald-50 text-emerald-700 border-emerald-200'
   if (s === 'lido') return 'bg-violet-50 text-violet-700 border-violet-200'
-  if (s === 'resposta' || s === 'replied') return 'bg-indigo-50 text-indigo-700 border-indigo-200'
   if (s === 'erro') return 'bg-red-50 text-red-700 border-red-200'
   if (s === 'invalido') return 'bg-amber-50 text-amber-700 border-amber-200'
   if (s === 'sem_telefone' || s === 'sem_email')
@@ -33,50 +44,103 @@ const statusBadgeClass = (status: string) => {
   return 'bg-slate-50 text-slate-700 border-slate-200'
 }
 
+function SortHeader({
+  label,
+  column,
+  sortColumn,
+  sortDir,
+  onSort,
+}: {
+  label: string
+  column: SortColumn
+  sortColumn: SortColumn
+  sortDir: SortDir
+  onSort: (c: SortColumn) => void
+}) {
+  return (
+    <button
+      className="flex items-center gap-1 hover:text-foreground transition-colors"
+      onClick={() => onSort(column)}
+    >
+      {label}
+      {sortColumn === column ? (
+        sortDir === 'asc' ? (
+          <ArrowUp className="w-3 h-3" />
+        ) : (
+          <ArrowDown className="w-3 h-3" />
+        )
+      ) : (
+        <ArrowUpDown className="w-3 h-3 opacity-40" />
+      )}
+    </button>
+  )
+}
+
 export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtHistoryProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [payloadView, setPayloadView] = useState<any>(null)
+  const [sortColumn, setSortColumn] = useState<SortColumn>('id')
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
+
+  const handleSort = (col: SortColumn) => {
+    if (sortColumn === col) setSortDir((p) => (p === 'asc' ? 'desc' : 'asc'))
+    else {
+      setSortColumn(col)
+      setSortDir('asc')
+    }
+  }
 
   const debits = useMemo(() => {
+    const isContribuinte = tipoAgrupamento === 'contribuinte'
     const grouped: Record<string, any> = {}
-
     disparos.forEach((d) => {
-      const isContribuinte = tipoAgrupamento === 'contribuinte'
       const keyId = isContribuinte ? d.contribuinte_crc : d.Debitos?.IdGuia || d.debito_id
       const groupKey = isContribuinte ? `crc-${keyId}` : `guia-${keyId}`
-
       if (!grouped[groupKey]) {
         grouped[groupKey] = {
           groupKey,
           id: keyId,
+          idFisico: d.Debitos?.IdOrigem || null,
           contribuinteNome: d.Contribuintes?.Nome || 'N/I',
           cpfCnpj: d.Contribuintes?.CgcCpf || '---',
           disparos: [],
         }
       }
-
       grouped[groupKey].disparos.push(d)
     })
+    const dir = sortDir === 'asc' ? 1 : -1
+    return Object.values(grouped).sort((a: any, b: any) => {
+      switch (sortColumn) {
+        case 'id':
+          return ((a.id || 0) - (b.id || 0)) * dir
+        case 'idFisico':
+          return ((a.idFisico || 0) - (b.idFisico || 0)) * dir
+        case 'contribuinte':
+          return (a.contribuinteNome || '').localeCompare(b.contribuinteNome || '') * dir
+        case 'cpfCnpj':
+          return (a.cpfCnpj || '').localeCompare(b.cpfCnpj || '') * dir
+        case 'disparos':
+          return (a.disparos.length - b.disparos.length) * dir
+        default:
+          return 0
+      }
+    })
+  }, [disparos, tipoAgrupamento, sortColumn, sortDir])
 
-    return Object.values(grouped).sort((a, b) => b.disparos.length - a.disparos.length)
-  }, [disparos, tipoAgrupamento])
-
-  const toggle = (id: string) => {
+  const toggle = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
 
-  if (debits.length === 0) {
+  if (!debits.length)
     return (
       <div className="bg-white border border-border rounded-lg shadow-sm flex items-center justify-center min-h-[300px] w-full text-muted-foreground text-sm">
-        Nenhum disparo efetivo encontrado para esta carteira.
+        Nenhum disparo encontrado para este lote.
       </div>
     )
-  }
 
   const idColumnLabel = tipoAgrupamento === 'contribuinte' ? 'CRC (Contribuinte)' : 'ID Guia'
 
@@ -87,19 +151,59 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
           <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
             <TableRow>
               <TableHead className="w-12"></TableHead>
-              <TableHead className="w-[180px]">{idColumnLabel}</TableHead>
-              <TableHead>Contribuinte</TableHead>
-              <TableHead className="w-[180px]">CPF/CNPJ</TableHead>
-              <TableHead className="w-[120px]">Disparos</TableHead>
+              <TableHead className="w-[180px]">
+                <SortHeader
+                  label={idColumnLabel}
+                  column="id"
+                  sortColumn={sortColumn}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </TableHead>
+              <TableHead className="w-[120px]">
+                <SortHeader
+                  label="IdFisico"
+                  column="idFisico"
+                  sortColumn={sortColumn}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </TableHead>
+              <TableHead>
+                <SortHeader
+                  label="Contribuinte"
+                  column="contribuinte"
+                  sortColumn={sortColumn}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </TableHead>
+              <TableHead className="w-[180px]">
+                <SortHeader
+                  label="CPF/CNPJ"
+                  column="cpfCnpj"
+                  sortColumn={sortColumn}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </TableHead>
+              <TableHead className="w-[120px]">
+                <SortHeader
+                  label="Disparos"
+                  column="disparos"
+                  sortColumn={sortColumn}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {debits.map((deb) => {
+            {debits.map((deb: any) => {
               const isOpen = expanded.has(deb.groupKey)
               return (
-                <>
+                <Fragment key={deb.groupKey}>
                   <TableRow
-                    key={deb.groupKey}
                     className="cursor-pointer hover:bg-slate-50"
                     onClick={() => toggle(deb.groupKey)}
                   >
@@ -111,6 +215,7 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
                       )}
                     </TableCell>
                     <TableCell className="font-mono text-sm">{deb.id || '---'}</TableCell>
+                    <TableCell className="font-mono text-sm">{deb.idFisico || '---'}</TableCell>
                     <TableCell
                       className="font-medium text-sm truncate"
                       title={deb.contribuinteNome}
@@ -125,8 +230,8 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
                     </TableCell>
                   </TableRow>
                   {isOpen && deb.disparos.length > 0 && (
-                    <TableRow key={`${deb.groupKey}-detail`} className="bg-slate-50/50">
-                      <TableCell colSpan={5} className="p-4">
+                    <TableRow className="bg-slate-50/50">
+                      <TableCell colSpan={6} className="p-4">
                         <div className="rounded-md border border-border overflow-hidden bg-white shadow-sm w-full">
                           <Table className="w-full">
                             <TableHeader>
@@ -152,7 +257,7 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
                                   <TableCell>
                                     <Badge
                                       variant="outline"
-                                      className={`text-xs ${statusBadgeClass(d.status)}`}
+                                      className={cn('text-xs', statusBadgeClass(d.status))}
                                     >
                                       {d.status === 'Processando' ? (
                                         <span className="flex items-center gap-1">
@@ -188,13 +293,12 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
                       </TableCell>
                     </TableRow>
                   )}
-                </>
+                </Fragment>
               )
             })}
           </TableBody>
         </Table>
       </div>
-
       <Dialog open={!!payloadView} onOpenChange={(o) => !o && setPayloadView(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

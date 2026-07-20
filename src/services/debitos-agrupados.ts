@@ -279,6 +279,8 @@ export async function bulkAssociateDebitos(
     totalAlreadyLinked += result?.already_linked ?? 0
   }
 
+  await refreshMatViewDebitos()
+
   return {
     inserted: totalInserted,
     alreadyLinked: totalAlreadyLinked,

@@ -42,40 +42,43 @@ export const EMPTY_STATS: DisparoStats = {
   sem_email: 0,
 }
 
-export function calcStats(disparos: any[]): DisparoStats {
-  const seen = new Set<string>()
-  const uniqueDisparos = disparos.filter((d) => {
+export function deduplicateDisparos(disparos: any[], tipoAgrupamento: string): any[] {
+  const groups = new Map<string, any>()
+  for (const d of disparos) {
+    let key: string
     if (d.meta_message_id) {
-      if (seen.has(d.meta_message_id)) return false
-      seen.add(d.meta_message_id)
-      return true
+      key = `meta-${d.meta_message_id}`
+    } else if (tipoAgrupamento === 'contribuinte') {
+      key = `crc-${d.contribuinte_crc}-${d.acao_id}-${d.telefone_destino || ''}`
+    } else {
+      const guiaId = d.Debitos?.IdGuia || d.debito_id
+      key = `guia-${guiaId}-${d.acao_id}-${d.telefone_destino || ''}`
     }
-    const keyId = d.debito_id || d.contribuinte_crc
-    const key = `${d.acao_id}-${d.telefone_destino || 'sem-tel'}-${keyId}-${d.status}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+    if (!groups.has(key) || new Date(d.created_at) > new Date(groups.get(key).created_at)) {
+      groups.set(key, d)
+    }
+  }
+  return Array.from(groups.values())
+}
 
+export function calcStats(disparos: any[], tipoAgrupamento: string = 'guia'): DisparoStats {
+  const unique = deduplicateDisparos(disparos, tipoAgrupamento)
   return {
-    total: uniqueDisparos.length,
-    processando: uniqueDisparos.filter((d) => d.status === 'Processando').length,
-    enviado: uniqueDisparos.filter((d) => d.status === 'Enviado').length,
-    entregue: uniqueDisparos.filter((d) => d.status === 'Entregue').length,
-    lido: uniqueDisparos.filter((d) => d.status === 'Lido').length,
-    erro: uniqueDisparos.filter((d) => d.status === 'Erro').length,
-    invalido: uniqueDisparos.filter((d) => d.status === 'Invalido').length,
-    sem_telefone: uniqueDisparos.filter((d) => d.status === 'Sem_Telefone').length,
-    sem_email: uniqueDisparos.filter((d) => d.status === 'Sem_Email').length,
+    total: unique.length,
+    processando: unique.filter((d) => d.status === 'Processando').length,
+    enviado: unique.filter((d) => d.status === 'Enviado').length,
+    entregue: unique.filter((d) => d.status === 'Entregue').length,
+    lido: unique.filter((d) => d.status === 'Lido').length,
+    erro: unique.filter((d) => d.status === 'Erro').length,
+    invalido: unique.filter((d) => d.status === 'Invalido').length,
+    sem_telefone: unique.filter((d) => d.status === 'Sem_Telefone').length,
+    sem_email: unique.filter((d) => d.status === 'Sem_Email').length,
   }
 }
 
 export function filterDisparosByCanal(disparos: any[], canal: CanalDisparo): any[] {
   if (canal === 'Todos') return disparos
-  return disparos.filter((d) => {
-    const tipoAcao = (d.acoes_carteira as any)?.tipo_acao
-    return tipoAcao === canal
-  })
+  return disparos.filter((d) => (d.acoes_carteira as any)?.tipo_acao === canal)
 }
 
 export async function loadCarteiraDisparos(carteiraId: string) {
@@ -97,7 +100,7 @@ export async function loadCarteiraDisparos(carteiraId: string) {
       *,
       Contribuintes ( Nome, CgcCpf ),
       acoes_carteira ( tipo_acao ),
-      Debitos ( IdGuia )
+      Debitos ( IdGuia, IdOrigem )
     `)
     .in('acao_id', acaoIds)
     .order('created_at', { ascending: false })

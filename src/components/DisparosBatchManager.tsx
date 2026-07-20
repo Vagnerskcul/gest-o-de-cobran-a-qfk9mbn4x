@@ -24,48 +24,50 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ChevronDown, FileBarChart, RefreshCw, Filter } from 'lucide-react'
+import { ChevronDown, FileBarChart, RefreshCw, Filter, Eye } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { cn } from '@/lib/utils'
 
 interface DisparosBatchManagerProps {
   acoes: any[]
   disparos: any[]
   carteiraId: string
   onRefresh: () => void
+  onSelectBatch?: (batch: any) => void
 }
 
-export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBatchManagerProps) {
+export function DisparosBatchManager({
+  acoes,
+  disparos,
+  onRefresh,
+  onSelectBatch,
+}: DisparosBatchManagerProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [dateFilter, setDateFilter] = useState<string>('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [dateFilter, setDateFilter] = useState('')
 
-  const filtered = useMemo(() => {
-    return acoes.filter((a) => {
-      if (statusFilter !== 'all' && a.status !== statusFilter) return false
-      if (dateFilter) {
-        const acaoDate = format(new Date(a.created_at), 'yyyy-MM-dd')
-        if (acaoDate !== dateFilter) return false
-      }
-      return true
-    })
-  }, [acoes, statusFilter, dateFilter])
+  const filtered = useMemo(
+    () =>
+      acoes.filter((a) => {
+        if (statusFilter !== 'all' && a.status !== statusFilter) return false
+        if (dateFilter && format(new Date(a.created_at), 'yyyy-MM-dd') !== dateFilter) return false
+        return true
+      }),
+    [acoes, statusFilter, dateFilter],
+  )
 
   const getProgress = (acaoId: string) => {
-    const acaoDisparos = disparos.filter((d) => d.acao_id === acaoId)
-    const total = acaoDisparos.length
-    const completed = acaoDisparos.filter((d) => d.status !== 'Processando').length
-    return { total, completed, pct: total > 0 ? Math.round((completed / total) * 100) : 0 }
+    const ds = disparos.filter((d) => d.acao_id === acaoId)
+    const total = ds.length
+    const done = ds.filter((d) => d.status !== 'Processando').length
+    return { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 }
   }
 
-  const handleSelectFiltered = () => setSelectedIds(filtered.map((a) => a.id))
-  const handleSelectAll = () => setSelectedIds(acoes.map((a) => a.id))
-  const handleUnselectAll = () => setSelectedIds([])
-  const toggleOne = (id: string, checked: boolean) => {
+  const toggleOne = (id: string, checked: boolean) =>
     setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)))
-  }
 
   const handleResume = async (acaoId: string) => {
     try {
@@ -84,7 +86,7 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
   const handleGenerateReport = () => {
     const target =
       selectedIds.length > 0 ? filtered.filter((a) => selectedIds.includes(a.id)) : filtered
-    if (target.length === 0) return toast.error('Nenhum lote para exportar.')
+    if (!target.length) return toast.error('Nenhum lote para exportar.')
     const headers = ['ID', 'Data', 'Canal', 'Status', 'Total', 'Concluidos', 'Progresso']
     const rows = target.map((a) => {
       const p = getProgress(a.id)
@@ -94,7 +96,7 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
         a.tipo_acao,
         a.status,
         p.total,
-        p.completed,
+        p.done,
         `${p.pct}%`,
       ]
     })
@@ -138,13 +140,15 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem onClick={handleSelectFiltered}>
+              <DropdownMenuItem onClick={() => setSelectedIds(filtered.map((a) => a.id))}>
                 Selecionar Filtrados ({filtered.length})
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleSelectAll}>
+              <DropdownMenuItem onClick={() => setSelectedIds(acoes.map((a) => a.id))}>
                 Selecionar Todos ({acoes.length})
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleUnselectAll}>Desmarcar Todos</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSelectedIds([])}>
+                Desmarcar Todos
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button
@@ -157,7 +161,6 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
           </Button>
         </div>
       </div>
-
       <div className="flex-1 overflow-auto">
         <Table className="w-full">
           <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
@@ -167,7 +170,7 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
               <TableHead className="w-[100px]">Canal</TableHead>
               <TableHead className="w-[100px]">Status</TableHead>
               <TableHead>Progresso</TableHead>
-              <TableHead className="w-[80px]">Ações</TableHead>
+              <TableHead className="w-[120px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -181,7 +184,10 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
               filtered.map((a) => {
                 const p = getProgress(a.id)
                 return (
-                  <TableRow key={a.id} className={selectedIds.includes(a.id) ? 'bg-slate-50' : ''}>
+                  <TableRow
+                    key={a.id}
+                    className={cn('hover:bg-slate-50', selectedIds.includes(a.id) && 'bg-slate-50')}
+                  >
                     <TableCell>
                       <Checkbox
                         checked={selectedIds.includes(a.id)}
@@ -199,13 +205,14 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className={`text-xs ${
+                        className={cn(
+                          'text-xs',
                           a.status === 'Concluída'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : a.status === 'Agendada'
                               ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-blue-50 text-blue-700 border-blue-200'
-                        }`}
+                              : 'bg-blue-50 text-blue-700 border-blue-200',
+                        )}
                       >
                         {a.status}
                       </Badge>
@@ -214,22 +221,35 @@ export function DisparosBatchManager({ acoes, disparos, onRefresh }: DisparosBat
                       <div className="flex items-center gap-2">
                         <Progress value={p.pct} className="h-2 flex-1" />
                         <span className="text-xs text-muted-foreground whitespace-nowrap">
-                          {p.completed}/{p.total} ({p.pct}%)
+                          {p.done}/{p.total} ({p.pct}%)
                         </span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      {p.total > p.completed && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 w-8 p-0"
-                          onClick={() => handleResume(a.id)}
-                          title="Retomar Progresso"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5 text-primary" />
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {onSelectBatch && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => onSelectBatch(a)}
+                            title="Ver Detalhes"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-primary" />
+                          </Button>
+                        )}
+                        {p.total > p.done && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => handleResume(a.id)}
+                            title="Retomar"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 text-primary" />
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 )
