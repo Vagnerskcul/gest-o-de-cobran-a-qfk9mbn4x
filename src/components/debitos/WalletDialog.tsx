@@ -135,7 +135,7 @@ export function WalletDialog({
 
     const { data, error: rpcError } = await supabase.rpc('bulk_associate_debitos', {
       p_carteira_id: walletId,
-      p_guia_ids: guiaIds,
+      p_debito_ids: guiaIds,
     })
 
     if (rpcError) {
