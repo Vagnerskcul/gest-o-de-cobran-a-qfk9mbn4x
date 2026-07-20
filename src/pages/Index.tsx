@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Filter, Wallet, Search, RefreshCw } from 'lucide-react'
+import { Filter, Wallet, Search, RefreshCw, ChevronDown } from 'lucide-react'
 import {
   Pagination,
   PaginationContent,
@@ -17,6 +17,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { AdvancedFiltersSheet, FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 import { WalletDialog } from '@/components/debitos/WalletDialog'
 import { fetchGroupedPage, makeGroupKey, refreshMatViewDebitos } from '@/services/debitos-agrupados'
@@ -27,6 +33,8 @@ export default function Index() {
   const [searchTerm, setSearchTerm] = useState('')
   const [debts, setDebts] = useState<any[]>([])
   const [selectedDebts, setSelectedDebts] = useState<Set<string>>(new Set())
+  const [excludedFromAll, setExcludedFromAll] = useState<Set<string>>(new Set())
+  const [selectAllFiltered, setSelectAllFiltered] = useState(false)
   const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false)
   const [isFiltersOpen, setIsFiltersOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
@@ -105,6 +113,7 @@ export default function Index() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
+    resetSelection()
     fetchDebts(1, itemsPerPage, searchTerm, filters)
     setCurrentPage(1)
   }
@@ -120,32 +129,87 @@ export default function Index() {
         k !== 'idFisicoMode',
     ).length
     setAppliedFiltersCount(count)
+    resetSelection()
     fetchDebts(1, itemsPerPage, searchTerm, newFilters)
     setCurrentPage(1)
   }
 
-  const toggleDebt = (debtId: string) => {
-    const newSelected = new Set(selectedDebts)
-    if (newSelected.has(debtId)) {
-      newSelected.delete(debtId)
-    } else {
-      newSelected.add(debtId)
-    }
-    setSelectedDebts(newSelected)
+  const pageKeys = useMemo(() => debts.map((d) => makeGroupKey(d)), [debts])
+
+  const isRowSelected = (key: string) => {
+    if (selectAllFiltered) return !excludedFromAll.has(key)
+    return selectedDebts.has(key)
   }
 
-  const toggleAll = () => {
-    if (selectedDebts.size === debts.length && debts.length > 0) {
-      setSelectedDebts(new Set())
+  const totalSelected = selectAllFiltered
+    ? Math.max(0, totalItems - excludedFromAll.size)
+    : selectedDebts.size
+
+  const resetSelection = () => {
+    setSelectAllFiltered(false)
+    setSelectedDebts(new Set())
+    setExcludedFromAll(new Set())
+  }
+
+  const toggleDebt = (debtKey: string) => {
+    if (selectAllFiltered) {
+      const newExcluded = new Set(excludedFromAll)
+      if (newExcluded.has(debtKey)) {
+        newExcluded.delete(debtKey)
+      } else {
+        newExcluded.add(debtKey)
+      }
+      setExcludedFromAll(newExcluded)
     } else {
-      setSelectedDebts(new Set(debts.map((d) => makeGroupKey(d))))
+      const newSelected = new Set(selectedDebts)
+      if (newSelected.has(debtKey)) {
+        newSelected.delete(debtKey)
+      } else {
+        newSelected.add(debtKey)
+      }
+      setSelectedDebts(newSelected)
     }
   }
 
-  const getSelectAllState = () => {
-    if (debts.length === 0) return false
-    if (selectedDebts.size === 0) return false
-    if (selectedDebts.size === debts.length) return true
+  const handleSelectAllFiltered = () => {
+    setSelectAllFiltered(true)
+    setExcludedFromAll(new Set())
+    setSelectedDebts(new Set())
+  }
+
+  const handleSelectPage = () => {
+    if (selectAllFiltered) {
+      const newExcluded = new Set(excludedFromAll)
+      pageKeys.forEach((k) => newExcluded.delete(k))
+      setExcludedFromAll(newExcluded)
+    } else {
+      const newSelected = new Set(selectedDebts)
+      pageKeys.forEach((k) => newSelected.add(k))
+      setSelectedDebts(newSelected)
+    }
+  }
+
+  const handleDeselectPage = () => {
+    if (selectAllFiltered) {
+      const newExcluded = new Set(excludedFromAll)
+      pageKeys.forEach((k) => newExcluded.add(k))
+      setExcludedFromAll(newExcluded)
+    } else {
+      const newSelected = new Set(selectedDebts)
+      pageKeys.forEach((k) => newSelected.delete(k))
+      setSelectedDebts(newSelected)
+    }
+  }
+
+  const handleClearAll = () => {
+    resetSelection()
+  }
+
+  const getHeaderCheckboxState = (): boolean | 'indeterminate' => {
+    if (pageKeys.length === 0) return false
+    const selectedOnPage = pageKeys.filter((k) => isRowSelected(k)).length
+    if (selectedOnPage === 0) return false
+    if (selectedOnPage === pageKeys.length) return true
     return 'indeterminate'
   }
 
@@ -192,11 +256,15 @@ export default function Index() {
           </form>
         </div>
 
-        {selectedDebts.size > 0 && (
+        {totalSelected > 0 && (
           <div className="bg-primary/5 border-b px-4 py-3 flex items-center justify-between animate-fade-in">
             <span className="text-sm font-medium text-primary flex items-center gap-2">
               <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-              {selectedDebts.size} guia(s) selecionada(s)
+              {selectAllFiltered
+                ? excludedFromAll.size > 0
+                  ? `Todos os ${totalItems} registros filtrados selecionados (${excludedFromAll.size} excluído(s))`
+                  : `Todos os ${totalItems} registros filtrados selecionados`
+                : `${totalSelected} guia(s) selecionada(s)`}
             </span>
             <Button onClick={() => setIsWalletDialogOpen(true)} size="sm" className="shadow-sm">
               Adicionar à Carteira
@@ -209,11 +277,34 @@ export default function Index() {
             <thead className="text-xs text-muted-foreground uppercase bg-muted/30 border-b">
               <tr>
                 <th className="px-4 py-3 w-12 font-semibold">
-                  <Checkbox
-                    checked={getSelectAllState()}
-                    onCheckedChange={toggleAll}
-                    aria-label="Selecionar tudo"
-                  />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className="inline-flex items-center justify-center h-7 px-1.5 rounded-md hover:bg-muted cursor-pointer"
+                      >
+                        <Checkbox
+                          checked={getHeaderCheckboxState()}
+                          className="pointer-events-none"
+                          aria-label="Controle de seleção"
+                        />
+                        <ChevronDown className="w-3 h-3 ml-1.5 text-muted-foreground" />
+                      </div>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem onClick={handleSelectAllFiltered}>
+                        Selecionar todos os filtrados ({totalItems})
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={handleSelectPage}>
+                        Selecionar por página ({pageKeys.length})
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={handleDeselectPage}>
+                        Desmarcar por página
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={handleClearAll}>Desmarcar todos</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </th>
                 <th className="px-4 py-3 font-semibold">Guia</th>
                 <th className="px-4 py-3 font-semibold">Inscrição</th>
@@ -268,7 +359,7 @@ export default function Index() {
                     >
                       <td className="px-4 py-3">
                         <Checkbox
-                          checked={selectedDebts.has(id)}
+                          checked={isRowSelected(id)}
                           onCheckedChange={() => toggleDebt(id)}
                         />
                       </td>
@@ -302,7 +393,7 @@ export default function Index() {
         <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground bg-muted/10">
           <div className="flex items-center gap-2 font-medium">
             <span>
-              {selectedDebts.size} selecionado(s) de {totalItems} registros
+              {totalSelected} selecionado(s) de {totalItems} registros
             </span>
           </div>
 
@@ -372,12 +463,13 @@ export default function Index() {
       <WalletDialog
         open={isWalletDialogOpen}
         onOpenChange={setIsWalletDialogOpen}
-        selectedGroups={Array.from(selectedDebts)}
+        selectedGroups={selectAllFiltered ? [] : Array.from(selectedDebts)}
         filters={filters}
         searchTerm={searchTerm}
-        totalItems={totalItems}
+        isSelectAll={selectAllFiltered}
+        totalCount={totalItems}
         onSuccess={() => {
-          setSelectedDebts(new Set())
+          resetSelection()
           setLoading(true)
           refreshMatViewDebitos().finally(() => {
             fetchDebts(currentPage, itemsPerPage, searchTerm, filters)
