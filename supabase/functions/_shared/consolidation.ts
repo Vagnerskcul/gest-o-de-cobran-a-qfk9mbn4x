@@ -69,13 +69,21 @@ export function groupDebitos(debitos: any[], groupMode: string) {
   return Array.from(groupsMap.values())
 }
 
+function normalizeMapPath(raw: any): string {
+  if (typeof raw === 'string') return raw
+  if (raw && typeof raw === 'object' && raw.table && raw.column) {
+    return `${raw.table}.${raw.column}`
+  }
+  return ''
+}
+
 export function resolveVariableConsolidated(
   mapping: any,
   varName: string,
   viewRow: any,
   debitoFallback: any,
 ) {
-  const mapPath = mapping?.[varName]
+  const mapPath = normalizeMapPath(mapping?.[varName])
   if (!mapPath) return ''
 
   if (viewRow) {
