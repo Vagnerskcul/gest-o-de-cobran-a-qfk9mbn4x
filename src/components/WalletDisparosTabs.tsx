@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table,
@@ -223,16 +223,16 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  debitoGroups.map((g) => (
-                    <Fragment key={g.debitoId}>
+                  debitoGroups.map((g) => {
+                    const isExpanded = expandedDebit === g.debitoId
+                    return [
                       <TableRow
+                        key={g.debitoId}
                         className="h-8 cursor-pointer hover:bg-slate-50"
-                        onClick={() =>
-                          setExpandedDebit(expandedDebit === g.debitoId ? null : g.debitoId)
-                        }
+                        onClick={() => setExpandedDebit(isExpanded ? null : g.debitoId)}
                       >
                         <TableCell className="py-0.5 px-3">
-                          {expandedDebit === g.debitoId ? (
+                          {isExpanded ? (
                             <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                           ) : (
                             <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
@@ -253,9 +253,9 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
                             {g.disparos.length}
                           </Badge>
                         </TableCell>
-                      </TableRow>
-                      {expandedDebit === g.debitoId && (
-                        <TableRow className="bg-slate-50/50">
+                      </TableRow>,
+                      isExpanded ? (
+                        <TableRow key={`${g.debitoId}-detail`} className="bg-slate-50/50">
                           <TableCell colSpan={5} className="p-2">
                             {g.disparos.length > 0 && (
                               <div className="rounded border border-border overflow-hidden mb-1">
@@ -350,9 +350,9 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
                             )}
                           </TableCell>
                         </TableRow>
-                      )}
-                    </Fragment>
-                  ))
+                      ) : null,
+                    ]
+                  })
                 )}
               </TableBody>
             </Table>

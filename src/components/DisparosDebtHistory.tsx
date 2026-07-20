@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import {
   Table,
   TableBody,
@@ -204,100 +204,96 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
           <TableBody>
             {debits.map((deb: any) => {
               const isOpen = expanded.has(deb.groupKey)
-              return (
-                <Fragment key={deb.groupKey}>
-                  <TableRow
-                    className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => toggle(deb.groupKey)}
-                  >
-                    <TableCell>
-                      {isOpen ? (
-                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                      )}
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">{deb.id || '---'}</TableCell>
-                    <TableCell className="font-mono text-sm">{deb.idFisico || '---'}</TableCell>
-                    <TableCell
-                      className="font-medium text-sm truncate"
-                      title={deb.contribuinteNome}
-                    >
-                      {deb.contribuinteNome}
-                    </TableCell>
-                    <TableCell className="text-sm">{deb.cpfCnpj}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className="text-xs">
-                        {deb.disparos.length}
-                      </Badge>
+              return [
+                <TableRow
+                  key={deb.groupKey}
+                  className="cursor-pointer hover:bg-slate-50"
+                  onClick={() => toggle(deb.groupKey)}
+                >
+                  <TableCell>
+                    {isOpen ? (
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">{deb.id || '---'}</TableCell>
+                  <TableCell className="font-mono text-sm">{deb.idFisico || '---'}</TableCell>
+                  <TableCell className="font-medium text-sm truncate" title={deb.contribuinteNome}>
+                    {deb.contribuinteNome}
+                  </TableCell>
+                  <TableCell className="text-sm">{deb.cpfCnpj}</TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className="text-xs">
+                      {deb.disparos.length}
+                    </Badge>
+                  </TableCell>
+                </TableRow>,
+                isOpen && deb.disparos.length > 0 ? (
+                  <TableRow key={`${deb.groupKey}-detail`} className="bg-slate-50/50">
+                    <TableCell colSpan={6} className="p-4">
+                      <div className="rounded-md border border-border overflow-hidden bg-white shadow-sm w-full">
+                        <Table className="w-full">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-[160px]">Data/Hora</TableHead>
+                              <TableHead className="w-[160px]">Destino</TableHead>
+                              <TableHead className="w-[140px]">Status</TableHead>
+                              <TableHead>Detalhes</TableHead>
+                              <TableHead className="w-[80px]"></TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {deb.disparos.map((d: any) => (
+                              <TableRow key={d.id}>
+                                <TableCell className="text-xs">
+                                  {format(new Date(d.created_at), 'dd/MM/yyyy HH:mm', {
+                                    locale: ptBR,
+                                  })}
+                                </TableCell>
+                                <TableCell className="text-xs font-mono">
+                                  {d.telefone_destino || '---'}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn('text-xs', statusBadgeClass(d.status))}
+                                  >
+                                    {d.status === 'Processando' ? (
+                                      <span className="flex items-center gap-1">
+                                        <Loader2 className="w-3 h-3 animate-spin" /> {d.status}
+                                      </span>
+                                    ) : (
+                                      d.status
+                                    )}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell
+                                  className="text-xs text-muted-foreground truncate max-w-[300px]"
+                                  title={d.mensagem_erro || ''}
+                                >
+                                  {d.mensagem_erro || 'Sucesso'}
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0"
+                                    onClick={() => setPayloadView(d)}
+                                    title="Ver Mensagem"
+                                  >
+                                    <Eye className="w-4 h-4 text-primary" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </TableCell>
                   </TableRow>
-                  {isOpen && deb.disparos.length > 0 && (
-                    <TableRow className="bg-slate-50/50">
-                      <TableCell colSpan={6} className="p-4">
-                        <div className="rounded-md border border-border overflow-hidden bg-white shadow-sm w-full">
-                          <Table className="w-full">
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead className="w-[160px]">Data/Hora</TableHead>
-                                <TableHead className="w-[160px]">Destino</TableHead>
-                                <TableHead className="w-[140px]">Status</TableHead>
-                                <TableHead>Detalhes</TableHead>
-                                <TableHead className="w-[80px]"></TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {deb.disparos.map((d: any) => (
-                                <TableRow key={d.id}>
-                                  <TableCell className="text-xs">
-                                    {format(new Date(d.created_at), 'dd/MM/yyyy HH:mm', {
-                                      locale: ptBR,
-                                    })}
-                                  </TableCell>
-                                  <TableCell className="text-xs font-mono">
-                                    {d.telefone_destino || '---'}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge
-                                      variant="outline"
-                                      className={cn('text-xs', statusBadgeClass(d.status))}
-                                    >
-                                      {d.status === 'Processando' ? (
-                                        <span className="flex items-center gap-1">
-                                          <Loader2 className="w-3 h-3 animate-spin" /> {d.status}
-                                        </span>
-                                      ) : (
-                                        d.status
-                                      )}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell
-                                    className="text-xs text-muted-foreground truncate max-w-[300px]"
-                                    title={d.mensagem_erro || ''}
-                                  >
-                                    {d.mensagem_erro || 'Sucesso'}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-8 w-8 p-0"
-                                      onClick={() => setPayloadView(d)}
-                                      title="Ver Mensagem"
-                                    >
-                                      <Eye className="w-4 h-4 text-primary" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </Fragment>
-              )
+                ) : null,
+              ]
             })}
           </TableBody>
         </Table>
