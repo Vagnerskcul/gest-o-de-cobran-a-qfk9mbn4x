@@ -86,8 +86,33 @@ export default function Wallets() {
       .order('created_at', { ascending: false })
 
     if (!error && data) {
+      const allGuiaIds = new Set<number>()
+      data.forEach((c) => {
+        c.carteira_debitos?.forEach((cd: any) => {
+          if (cd.guia_id) allGuiaIds.add(cd.guia_id)
+        })
+      })
+
+      const matViewData = new Map<number, any>()
+      const guiaIdsArray = Array.from(allGuiaIds)
+
+      const chunkSize = 500
+      for (let i = 0; i < guiaIdsArray.length; i += chunkSize) {
+        const chunk = guiaIdsArray.slice(i, i + chunkSize)
+        const { data: matChunk } = await supabase
+          .from('mat_view_debitos_agrupados')
+          .select('IdGuia, vlr_total')
+          .in('IdGuia', chunk)
+        if (matChunk) {
+          matChunk.forEach((m) => matViewData.set(m.IdGuia, m))
+        }
+      }
+
       const mapped = data.map((c) => {
-        const guias = c.carteira_debitos?.map((cd: any) => cd.Guias).filter(Boolean) || []
+        const guias =
+          c.carteira_debitos
+            ?.map((cd: any) => (cd.Guias ? { ...cd.Guias, _guia_id: cd.guia_id } : null))
+            .filter(Boolean) || []
 
         let total = 0
         let recoveredCount = 0
@@ -95,10 +120,22 @@ export default function Wallets() {
 
         guias.forEach((g: any) => {
           const debitos = g.Debitos || []
+          const mat = matViewData.get(g._guia_id)
 
-          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
-          const sumParcelas = debitos.reduce((sum: number, d: any) => sum + (d.VlrParcela || 0), 0)
-          const valGuia = maxTotalGuia > 0 ? maxTotalGuia : sumParcelas
+          let valGuia = mat?.vlr_total
+          if (valGuia == null) {
+            const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
+            let sumParcelas = 0
+            let hasParcelasValue = false
+            debitos.forEach((d: any) => {
+              if (d.VlrParcela != null && d.VlrParcela > 0) {
+                sumParcelas += d.VlrParcela
+                hasParcelasValue = true
+              }
+            })
+            valGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
+          }
+
           total += valGuia
 
           let guiaPaid = 0
