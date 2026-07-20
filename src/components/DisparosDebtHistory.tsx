@@ -91,7 +91,7 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
   }
 
   const debits = useMemo(() => {
-    const isContribuinte = tipoAgrupamento === 'contribuinte'
+    const isContribuinte = tipoAgrupamento === 'contribuinte' || tipoAgrupamento === 'cadastro'
     const grouped: Record<string, any> = {}
     disparos.forEach((d) => {
       const keyId = isContribuinte ? d.contribuinte_crc : d.Debitos?.IdGuia || d.debito_id
@@ -142,7 +142,10 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
       </div>
     )
 
-  const idColumnLabel = tipoAgrupamento === 'contribuinte' ? 'CRC (Contribuinte)' : 'ID Guia'
+  const idColumnLabel =
+    tipoAgrupamento === 'contribuinte' || tipoAgrupamento === 'cadastro'
+      ? 'CRC (Contribuinte)'
+      : 'ID Guia'
 
   return (
     <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0 w-full overflow-hidden">

@@ -44,11 +44,12 @@ export const EMPTY_STATS: DisparoStats = {
 
 export function deduplicateDisparos(disparos: any[], tipoAgrupamento: string): any[] {
   const groups = new Map<string, any>()
+  const isContribuinte = tipoAgrupamento === 'contribuinte' || tipoAgrupamento === 'cadastro'
   for (const d of disparos) {
     let key: string
     if (d.meta_message_id) {
       key = `meta-${d.meta_message_id}`
-    } else if (tipoAgrupamento === 'contribuinte') {
+    } else if (isContribuinte) {
       key = `crc-${d.contribuinte_crc}-${d.acao_id}-${d.telefone_destino || ''}`
     } else {
       const guiaId = d.Debitos?.IdGuia || d.debito_id

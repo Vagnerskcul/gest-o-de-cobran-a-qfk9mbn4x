@@ -92,15 +92,18 @@ export default function Disparos() {
   )
   const channelDisparos = useMemo(() => {
     const ids = new Set(filteredAcoes.map((a) => a.id))
-    return disparos.filter((d) => ids.has(d.acao_id))
-  }, [disparos, filteredAcoes])
+    const raw = disparos.filter((d) => ids.has(d.acao_id))
+    return deduplicateDisparos(raw, tipoAgrupamento)
+  }, [disparos, filteredAcoes, tipoAgrupamento])
+
   const stats = useMemo(
     () => calcStats(channelDisparos, tipoAgrupamento),
     [channelDisparos, tipoAgrupamento],
   )
+
   const batchDisparos = useMemo(
-    () => (selectedBatch ? disparos.filter((d) => d.acao_id === selectedBatch.id) : []),
-    [disparos, selectedBatch],
+    () => (selectedBatch ? channelDisparos.filter((d) => d.acao_id === selectedBatch.id) : []),
+    [channelDisparos, selectedBatch],
   )
 
   if (loading)
