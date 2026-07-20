@@ -20,6 +20,8 @@ export function makeGroupKey(item: any): string {
 }
 
 function applyFilters(query: any, searchTerm: string, filters: FiltersState) {
+  query = query.eq('has_active_wallet', false)
+
   if (searchTerm) {
     query = query.ilike('Inscricao', `%${searchTerm}%`)
   }
@@ -252,5 +254,34 @@ export async function refreshMatViewDebitos(): Promise<void> {
   const { error } = await supabase.rpc('refresh_mat_view_debitos')
   if (error) {
     console.error('Error refreshing materialized view:', error)
+  }
+}
+
+export async function bulkAssociateDebitos(
+  walletId: string,
+  guiaIds: number[],
+): Promise<{ inserted: number; alreadyLinked: number; total: number }> {
+  const CHUNK_SIZE = 5000
+  let totalInserted = 0
+  let totalAlreadyLinked = 0
+
+  for (let i = 0; i < guiaIds.length; i += CHUNK_SIZE) {
+    const chunk = guiaIds.slice(i, i + CHUNK_SIZE)
+    const { data, error } = await supabase.rpc('bulk_associate_debitos', {
+      p_carteira_id: walletId,
+      p_debito_ids: chunk,
+    })
+
+    if (error) throw error
+
+    const result = data as any
+    totalInserted += result?.inserted ?? 0
+    totalAlreadyLinked += result?.already_linked ?? 0
+  }
+
+  return {
+    inserted: totalInserted,
+    alreadyLinked: totalAlreadyLinked,
+    total: guiaIds.length,
   }
 }

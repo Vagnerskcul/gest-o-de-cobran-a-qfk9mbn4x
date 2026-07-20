@@ -24,7 +24,7 @@ import { useToast } from '@/hooks/use-toast'
 import {
   fetchGuiasByGroups,
   fetchGuiasByFilters,
-  refreshMatViewDebitos,
+  bulkAssociateDebitos,
 } from '@/services/debitos-agrupados'
 import { FiltersState } from '@/components/debitos/AdvancedFiltersSheet'
 
@@ -133,30 +133,27 @@ export function WalletDialog({
       walletId = existingWalletId
     }
 
-    const { data, error: rpcError } = await supabase.rpc('bulk_associate_debitos', {
-      p_carteira_id: walletId,
-      p_debito_ids: guiaIds,
-    })
-
-    if (rpcError) {
+    let result: { inserted: number; alreadyLinked: number; total: number }
+    try {
+      result = await bulkAssociateDebitos(walletId, guiaIds)
+    } catch (err: any) {
       toast({
         title: 'Erro ao Associar Guias',
-        description: rpcError.message || 'Erro desconhecido durante a associação.',
+        description: err?.message || 'Erro desconhecido durante a associação.',
         variant: 'destructive',
       })
       setLoading(false)
       return
     }
 
-    const result = data as any
     toast({
       title: 'Sucesso',
-      description: `${result?.inserted ?? guiaIds.length} guia(s) associada(s) à carteira!${
-        result?.already_linked > 0 ? ` (${result.already_linked} já estavam associadas)` : ''
+      description: `${result.inserted} guia(s) associada(s) à carteira!${
+        result.alreadyLinked > 0
+          ? ` (${result.alreadyLinked} já estavam associadas a outra carteira)`
+          : ''
       }`,
     })
-
-    refreshMatViewDebitos()
 
     onSuccess()
     setLoading(false)
