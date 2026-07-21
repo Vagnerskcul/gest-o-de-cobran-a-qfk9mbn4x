@@ -1012,10 +1012,25 @@ export type Database = {
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
           },
+          {
+            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
+            columns: ['CodTributo']
+            isOneToOne: false
+            referencedRelation: 'Tributos'
+            referencedColumns: ['IdTributo']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
+          },
         ]
       }
       view_debitos_agrupados: {
         Row: {
+          carteira_id: string | null
           CgcCpf: string | null
           CodTributo: number | null
           CRC: number | null
@@ -1049,16 +1064,31 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
             foreignKeyName: 'Debitos_IdGuia_fkey'
             columns: ['IdGuia']
             isOneToOne: false
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
           },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
+          },
         ]
       }
       view_debitos_consolidado_cadastro: {
         Row: {
+          carteira_id: string | null
           IdOrigem: number | null
           vlr_correcao: number | null
           vlr_honorarios: number | null
@@ -1067,7 +1097,22 @@ export type Database = {
           vlr_original: number | null
           vlr_total: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
+          },
+        ]
       }
       view_guias_detalhes: {
         Row: {
@@ -1093,6 +1138,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
+            columns: ['CodTributo']
+            isOneToOne: false
+            referencedRelation: 'Tributos'
+            referencedColumns: ['IdTributo']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
+            columns: ['IdOrigem']
+            isOneToOne: false
+            referencedRelation: 'Fisicos'
+            referencedColumns: ['IdFisico']
           },
         ]
       }
