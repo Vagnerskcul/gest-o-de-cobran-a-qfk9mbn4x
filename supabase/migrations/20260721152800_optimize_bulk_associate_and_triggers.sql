@@ -136,7 +136,7 @@ BEGIN
     'total', v_total
   );
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.bulk_associate_debitos(uuid, bigint[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.bulk_associate_debitos(uuid, bigint[]) TO authenticated;
