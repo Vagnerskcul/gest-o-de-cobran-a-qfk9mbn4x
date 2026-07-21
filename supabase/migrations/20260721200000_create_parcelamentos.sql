@@ -25,7 +25,6 @@ CREATE POLICY "authenticated_all_parcelamentos" ON public.parcelamentos
 CREATE OR REPLACE VIEW public.view_debitos_agrupados
 WITH (security_invoker = true) AS
 SELECT
-  cd.carteira_id,
   d."IdGuia", d."CodTributo", d."ExercicioLancto", d."IdOrigem", d."IdDevedor",
   MAX(f."Inscricao") AS "Inscricao",
   MAX(f."ImovelEndereco") AS "ImovelEndereco",
@@ -51,7 +50,8 @@ SELECT
   bool_or(COALESCE(d.in_active_wallet, false) = false) AS has_available,
   bool_or(d.in_active_wallet = true) AS has_active_wallet,
   bool_or(fo_agg.has_principal) AS has_principal,
-  bool_or(fo_agg.has_dt_saida_null) AS has_dt_saida_null
+  bool_or(fo_agg.has_dt_saida_null) AS has_dt_saida_null,
+  cd.carteira_id
 FROM public."Debitos" d
 LEFT JOIN public.carteira_debitos cd ON d."IdGuia" = cd.guia_id
 LEFT JOIN public."Fisicos" f ON d."IdOrigem" = f."IdFisico"
