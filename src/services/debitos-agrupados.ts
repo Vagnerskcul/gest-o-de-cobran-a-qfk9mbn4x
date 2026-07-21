@@ -260,10 +260,11 @@ export async function refreshMatViewDebitos(): Promise<void> {
 export async function bulkAssociateDebitos(
   walletId: string,
   guiaIds: number[],
-): Promise<{ inserted: number; alreadyLinked: number; total: number }> {
+): Promise<{ inserted: number; alreadyLinked: number; alreadyActive: number; total: number }> {
   const CHUNK_SIZE = 5000
   let totalInserted = 0
   let totalAlreadyLinked = 0
+  let totalAlreadyActive = 0
 
   for (let i = 0; i < guiaIds.length; i += CHUNK_SIZE) {
     const chunk = guiaIds.slice(i, i + CHUNK_SIZE)
@@ -277,11 +278,15 @@ export async function bulkAssociateDebitos(
     const result = data as any
     totalInserted += result?.inserted ?? 0
     totalAlreadyLinked += result?.already_linked ?? 0
+    totalAlreadyActive += result?.already_active ?? 0
   }
+
+  refreshMatViewDebitos().catch(() => {})
 
   return {
     inserted: totalInserted,
     alreadyLinked: totalAlreadyLinked,
+    alreadyActive: totalAlreadyActive,
     total: guiaIds.length,
   }
 }

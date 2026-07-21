@@ -133,7 +133,7 @@ export function WalletDialog({
       walletId = existingWalletId
     }
 
-    let result: { inserted: number; alreadyLinked: number; total: number }
+    let result: { inserted: number; alreadyLinked: number; alreadyActive: number; total: number }
     try {
       result = await bulkAssociateDebitos(walletId, guiaIds)
     } catch (err: any) {
@@ -146,13 +146,17 @@ export function WalletDialog({
       return
     }
 
+    const parts = [`${result.inserted} guia(s) associada(s) à carteira!`]
+    if (result.alreadyActive > 0) {
+      parts.push(`${result.alreadyActive} já estavam em outra carteira ativa`)
+    }
+    if (result.alreadyLinked > 0) {
+      parts.push(`${result.alreadyLinked} já estavam nesta carteira`)
+    }
+
     toast({
       title: 'Sucesso',
-      description: `${result.inserted} guia(s) associada(s) à carteira!${
-        result.alreadyLinked > 0
-          ? ` (${result.alreadyLinked} já estavam associadas a outra carteira)`
-          : ''
-      }`,
+      description: parts.join(' — '),
     })
 
     onSuccess()
