@@ -9,6 +9,7 @@ import {
   Menu,
   Paintbrush,
   WandSparkles,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,7 @@ const navItems = [
   { path: '/higienizacao', label: 'Higienização', icon: Paintbrush },
   { path: '/enriquecimento', label: 'Enriquecimento', icon: WandSparkles },
   { path: '/disparos', label: 'Disparos', icon: Send },
+  { path: '/parcelamentos', label: 'Parcelamentos', icon: FileSpreadsheet },
   { path: '/configuracoes', label: 'Configurações', icon: Settings },
 ]
 
