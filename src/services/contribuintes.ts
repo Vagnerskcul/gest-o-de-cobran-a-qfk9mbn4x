@@ -32,15 +32,10 @@ function applySearch(query: any, searchTerm: string) {
 }
 
 async function fetchCrcsByCarteira(carteiraId: string): Promise<number[]> {
-  const { data } = await supabase
-    .from('view_debitos_agrupados')
-    .select('CRC')
-    .eq('carteira_id', carteiraId)
-    .not('CRC', 'is', null)
-    .limit(10000)
+  const { data, error } = await supabase.rpc('get_crcs_by_carteira', { p_carteira_id: carteiraId })
 
-  if (!data) return []
-  return [...new Set(data.map((d: any) => d.CRC).filter(Boolean))]
+  if (error || !data) return []
+  return [...(new Set(data.map((d: any) => d.crc).filter(Boolean)) as number[])]
 }
 
 export async function fetchContribuintes(
