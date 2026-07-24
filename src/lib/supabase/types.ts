@@ -315,6 +315,7 @@ export type Database = {
           IdOrigem: number | null
           IdParcela: number
           in_active_wallet: boolean | null
+          parcelamento_id: string | null
           SetorDevedor: string | null
           SetorOrigem: string | null
           status: string | null
@@ -338,6 +339,7 @@ export type Database = {
           IdOrigem?: number | null
           IdParcela: number
           in_active_wallet?: boolean | null
+          parcelamento_id?: string | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           status?: string | null
@@ -361,6 +363,7 @@ export type Database = {
           IdOrigem?: number | null
           IdParcela?: number
           in_active_wallet?: boolean | null
+          parcelamento_id?: string | null
           SetorDevedor?: string | null
           SetorOrigem?: string | null
           status?: string | null
@@ -394,6 +397,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Fisicos'
             referencedColumns: ['IdFisico']
+          },
+          {
+            foreignKeyName: 'Debitos_parcelamento_id_fkey'
+            columns: ['parcelamento_id']
+            isOneToOne: false
+            referencedRelation: 'parcelamentos'
+            referencedColumns: ['id']
           },
         ]
       }
@@ -731,6 +741,60 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Debitos'
             referencedColumns: ['IdParcela']
+          },
+        ]
+      }
+      parcelamentos: {
+        Row: {
+          carteira_id: string | null
+          contribuinte_crc: number | null
+          contribuinte_nome: string | null
+          created_at: string
+          data_contrato: string
+          id: string
+          numero_parcelas: number
+          status: string
+          updated_at: string
+          valor_total: number
+        }
+        Insert: {
+          carteira_id?: string | null
+          contribuinte_crc?: number | null
+          contribuinte_nome?: string | null
+          created_at?: string
+          data_contrato?: string
+          id?: string
+          numero_parcelas?: number
+          status?: string
+          updated_at?: string
+          valor_total?: number
+        }
+        Update: {
+          carteira_id?: string | null
+          contribuinte_crc?: number | null
+          contribuinte_nome?: string | null
+          created_at?: string
+          data_contrato?: string
+          id?: string
+          numero_parcelas?: number
+          status?: string
+          updated_at?: string
+          valor_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'parcelamentos_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'parcelamentos_contribuinte_crc_fkey'
+            columns: ['contribuinte_crc']
+            isOneToOne: false
+            referencedRelation: 'Contribuintes'
+            referencedColumns: ['CRC']
           },
         ]
       }
@@ -1076,6 +1140,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
+          },
+          {
+            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
+            columns: ['CodTributo']
+            isOneToOne: false
+            referencedRelation: 'Tributos'
+            referencedColumns: ['IdTributo']
           },
           {
             foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
