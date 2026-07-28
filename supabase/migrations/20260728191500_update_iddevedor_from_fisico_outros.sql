@@ -61,9 +61,7 @@ BEGIN
     SELECT COALESCE(MAX("IdParcela"), last_seen)
     INTO last_seen
     FROM _iddevedor_backfill
-    WHERE "IdParcela" > last_seen
-    ORDER BY "IdParcela"
-    LIMIT batch_size;
+    WHERE "IdParcela" > last_seen;
   END LOOP;
 END $$;
 
