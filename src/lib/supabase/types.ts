@@ -917,6 +917,33 @@ export type Database = {
         }
         Relationships: []
       }
+      sync_config: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          sync_order: number
+          table_name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          sync_order?: number
+          table_name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          sync_order?: number
+          table_name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sync_progress: {
         Row: {
           batch_size: number | null
@@ -927,6 +954,7 @@ export type Database = {
           processed_records: number | null
           started_at: string
           status: string
+          target_table: string
           total_records: number | null
           updated_at: string
         }
@@ -939,6 +967,7 @@ export type Database = {
           processed_records?: number | null
           started_at?: string
           status?: string
+          target_table?: string
           total_records?: number | null
           updated_at?: string
         }
@@ -951,6 +980,7 @@ export type Database = {
           processed_records?: number | null
           started_at?: string
           status?: string
+          target_table?: string
           total_records?: number | null
           updated_at?: string
         }

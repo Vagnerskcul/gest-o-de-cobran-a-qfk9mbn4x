@@ -1,5 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
-import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2'
 import { TABLE_CONFIG, mapRecord, enrichDebitos, enrichFisicoOutros } from './mappers.ts'
 
 const corsHeaders = {
@@ -10,6 +10,8 @@ const corsHeaders = {
 }
 
 const BATCH_SIZE = 100
+const MAX_PAGES = 5
+const MAX_RUNTIME_MS = 120000
 const BRIDGE_API_URL =
   Deno.env.get('BRIDGE_API_URL') || 'https://api.v3rconsultoria.com.br/obter-dados'
 
@@ -27,23 +29,294 @@ async function updateProgress(sb: any, id: string, updates: Record<string, any>)
     .eq('id', id)
 }
 
-function selfInvoke(sb: any, body: Record<string, any>): Promise<void> {
-  const functionUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/sync-legacy-data`
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  return fetch(functionUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
-    },
-    body: JSON.stringify(body),
-  })
-    .then((res) => res.json())
-    .catch((err) => {
-      console.error('Self-invocation failed:', err)
-      throw err
+function parseBridgeResponse(responseText: string): { data: any; error: string | null } {
+  const lower = responseText.trim().toLowerCase()
+  if (lower.startsWith('<!doctype html') || lower.startsWith('<html')) {
+    return {
+      data: null,
+      error:
+        'O servidor de origem retornou HTML em vez de JSON. Possível indisponibilidade temporária.',
+    }
+  }
+  try {
+    return { data: JSON.parse(responseText), error: null }
+  } catch (parseErr: any) {
+    return {
+      data: null,
+      error: `Erro ao parsear JSON: ${parseErr.message}. Resposta (500 chars): ${responseText.slice(0, 500)}`,
+    }
+  }
+}
+
+async function upsertRecords(sb: any, config: any, mapped: Record<string, any>[]): Promise<number> {
+  const { error: upsertErr } = await sb
+    .from(config.target)
+    .upsert(mapped, { onConflict: config.conflictColumn })
+  if (!upsertErr) return mapped.length
+
+  console.error('[Batch upsert error]:', upsertErr.message)
+  let batchProcessed = 0
+  let lastErr = upsertErr.message
+  for (const rec of mapped) {
+    const { error: e } = await sb
+      .from(config.target)
+      .upsert(rec, { onConflict: config.conflictColumn })
+    if (!e) batchProcessed++
+    else lastErr = e.message
+  }
+  if (batchProcessed === 0) throw new Error(`Erro ao inserir no banco (Batch falhou): ${lastErr}`)
+  return batchProcessed
+}
+
+async function processPages(
+  sb: any,
+  syncId: string,
+  targetTableKey: string,
+  startOffset: number,
+  config: any,
+): Promise<Response> {
+  const bridgeKey = Deno.env.get('BRIDGE_API_KEY')
+  if (!bridgeKey) {
+    await updateProgress(sb, syncId, {
+      status: 'error',
+      error_message: 'BRIDGE_API_KEY não configurado',
+      completed_at: new Date().toISOString(),
     })
+    return json({ success: false, syncId, message: 'BRIDGE_API_KEY não configurado' }, 500)
+  }
+
+  const startTime = Date.now()
+  let currentOffset = startOffset
+  let processedThisInvocation = 0
+
+  const { data: syncData } = await sb.from('sync_progress').select('*').eq('id', syncId).single()
+  let cumulativeProcessed = Number(syncData?.processed_records ?? 0)
+  let totalCount = Number(syncData?.total_records ?? 0)
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    if (Date.now() - startTime >= MAX_RUNTIME_MS) break
+
+    const { data: cancelCheck } = await sb
+      .from('sync_progress')
+      .select('status')
+      .eq('id', syncId)
+      .single()
+    if (cancelCheck?.status === 'cancelled') {
+      return json({
+        success: true,
+        syncId,
+        processed: processedThisInvocation,
+        synced: cumulativeProcessed,
+        next_offset: null,
+        total: totalCount,
+        done: true,
+      })
+    }
+
+    let bridgeResp: Response
+    try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 30000)
+      bridgeResp = await fetch(BRIDGE_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
+        body: JSON.stringify({ tabela: targetTableKey, limit: BATCH_SIZE, offset: currentOffset }),
+        signal: controller.signal,
+      })
+      clearTimeout(timeoutId)
+    } catch (fetchErr: any) {
+      const isTimeout = fetchErr.name === 'AbortError'
+      const cleanError = isTimeout
+        ? 'Timeout: A API ponte demorou mais de 30 segundos.'
+        : `Erro na requisição Bridge: ${fetchErr.message}`
+      await updateProgress(sb, syncId, { status: 'error', error_message: cleanError })
+      return json(
+        {
+          success: false,
+          syncId,
+          message: cleanError,
+          error: cleanError,
+          processed: processedThisInvocation,
+          synced: cumulativeProcessed,
+          next_offset: currentOffset,
+          total: totalCount,
+          done: false,
+        },
+        502,
+      )
+    }
+
+    if (!bridgeResp.ok) {
+      const errBody = await bridgeResp.text().catch(() => '')
+      const isHtml =
+        errBody.trim().toLowerCase().startsWith('<!doctype html') ||
+        errBody.trim().toLowerCase().startsWith('<html')
+      const cleanError =
+        bridgeResp.status === 503 || isHtml
+          ? 'Bridge Temporariamente Indisponível (503).'
+          : `Bridge HTTP ${bridgeResp.status}`
+      await updateProgress(sb, syncId, { status: 'error', error_message: cleanError })
+      return json(
+        {
+          success: false,
+          syncId,
+          message: cleanError,
+          error: cleanError,
+          processed: processedThisInvocation,
+          synced: cumulativeProcessed,
+          next_offset: currentOffset,
+          total: totalCount,
+          done: false,
+        },
+        502,
+      )
+    }
+
+    const responseText = await bridgeResp.text()
+    const parsed = parseBridgeResponse(responseText)
+    if (parsed.error) {
+      await updateProgress(sb, syncId, { status: 'error', error_message: parsed.error })
+      return json(
+        {
+          success: false,
+          syncId,
+          message: parsed.error,
+          error: parsed.error,
+          processed: processedThisInvocation,
+          synced: cumulativeProcessed,
+          next_offset: currentOffset,
+          total: totalCount,
+          done: false,
+        },
+        502,
+      )
+    }
+
+    const bridgeData = parsed.data
+    const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
+    const apiTotalCount = bridgeData.total ?? 0
+
+    if (!Array.isArray(records) || records.length === 0) {
+      const finalTotal = totalCount || cumulativeProcessed
+      await updateProgress(sb, syncId, {
+        status: 'completed',
+        total_records: finalTotal,
+        processed_records: cumulativeProcessed,
+        last_offset: currentOffset,
+        completed_at: new Date().toISOString(),
+      })
+      await sb
+        .from('historico_importacoes')
+        .insert({
+          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
+          tipo_operacao: 'Sincronização',
+          quantidade_registros: cumulativeProcessed,
+          status_processamento: 'Concluído',
+        })
+      return json({
+        success: true,
+        syncId,
+        processed: processedThisInvocation,
+        synced: cumulativeProcessed,
+        next_offset: null,
+        total: finalTotal,
+        done: true,
+      })
+    }
+
+    let mapped = records.map((r: any) => mapRecord(r, config.fieldMap, config.target))
+
+    if (config.target === 'Fisico_outros') {
+      try {
+        mapped = await enrichFisicoOutros(sb, mapped)
+      } catch (e: any) {
+        console.error('enrichFisicoOutros:', e.message)
+      }
+    }
+    if (config.target === 'Debitos') {
+      mapped = await enrichDebitos(sb, mapped, records)
+      const guiaIds = new Set<number>()
+      mapped.forEach((r: any) => {
+        if (r.IdGuia != null) guiaIds.add(Number(r.IdGuia))
+      })
+      if (guiaIds.size > 0) {
+        await sb.from('Guias').upsert(
+          Array.from(guiaIds).map((id) => ({ IdGuia: id })),
+          { onConflict: 'IdGuia' },
+        )
+      }
+    }
+
+    let batchProcessed: number
+    try {
+      batchProcessed = await upsertRecords(sb, config, mapped)
+    } catch (upsertError: any) {
+      await updateProgress(sb, syncId, { status: 'failed', error_message: upsertError.message })
+      return json(
+        {
+          success: false,
+          syncId,
+          message: 'Erro ao inserir no banco',
+          error: upsertError.message,
+          processed: processedThisInvocation,
+          synced: cumulativeProcessed,
+          next_offset: currentOffset,
+          total: totalCount,
+          done: false,
+        },
+        500,
+      )
+    }
+
+    processedThisInvocation += batchProcessed
+    cumulativeProcessed += batchProcessed
+    currentOffset += BATCH_SIZE
+    if (apiTotalCount > 0) totalCount = apiTotalCount
+    if (totalCount === 0) totalCount = cumulativeProcessed
+
+    await updateProgress(sb, syncId, {
+      processed_records: cumulativeProcessed,
+      last_offset: currentOffset,
+      total_records: totalCount,
+    })
+
+    if (records.length < BATCH_SIZE) {
+      await updateProgress(sb, syncId, {
+        status: 'completed',
+        total_records: totalCount,
+        processed_records: cumulativeProcessed,
+        last_offset: currentOffset,
+        completed_at: new Date().toISOString(),
+      })
+      await sb
+        .from('historico_importacoes')
+        .insert({
+          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
+          tipo_operacao: 'Sincronização',
+          quantidade_registros: cumulativeProcessed,
+          status_processamento: 'Concluído',
+        })
+      return json({
+        success: true,
+        syncId,
+        processed: processedThisInvocation,
+        synced: cumulativeProcessed,
+        next_offset: null,
+        total: totalCount,
+        done: true,
+      })
+    }
+  }
+
+  return json({
+    success: true,
+    syncId,
+    processed: processedThisInvocation,
+    synced: cumulativeProcessed,
+    next_offset: currentOffset,
+    total: totalCount,
+    done: false,
+  })
 }
 
 Deno.serve(async (req: Request) => {
@@ -59,6 +332,9 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'start') {
       const targetTable = body.target_table || 'DEBITOSMESV'
+      const config = TABLE_CONFIG[targetTable]
+      if (!config)
+        return json({ success: false, message: `Tabela não suportada: ${targetTable}` }, 400)
 
       const { data: existing } = await sb
         .from('sync_progress')
@@ -69,448 +345,109 @@ Deno.serve(async (req: Request) => {
         .limit(1)
         .maybeSingle()
 
+      let syncId: string
       if (existing) {
-        return json({
-          success: true,
-          syncId: existing.id,
-          message: 'Sincronização já em andamento',
-          status: existing.status,
-          total_records: existing.total_records,
-          processed_records: existing.processed_records,
-        })
-      }
-
-      const { data: rec, error } = await sb
-        .from('sync_progress')
-        .insert({
+        syncId = existing.id
+        await updateProgress(sb, syncId, {
           status: 'processing',
-          total_records: 0,
-          processed_records: 0,
           last_offset: 0,
-          batch_size: BATCH_SIZE,
-          target_table: targetTable,
+          processed_records: 0,
+          total_records: 0,
+          error_message: null,
+          completed_at: null,
+          started_at: new Date().toISOString(),
         })
-        .select()
-        .single()
-
-      if (error || !rec)
-        return json(
-          { success: false, message: 'Erro ao criar registro de sync', error: error?.message },
-          500,
-        )
-
-      try {
-        await selfInvoke(sb, {
-          action: 'process',
-          syncId: rec.id,
-          offset: 0,
-          target_table: targetTable,
-        })
-      } catch (invokeErr: any) {
-        await updateProgress(sb, rec.id, {
-          status: 'error',
-          error_message: `Falha ao iniciar processamento: ${invokeErr.message}`,
-          completed_at: new Date().toISOString(),
-        })
-        return json(
-          { success: false, message: 'Falha ao iniciar processamento', error: invokeErr.message },
-          500,
-        )
-      }
-
-      return json({
-        success: true,
-        syncId: rec.id,
-        message: 'Sincronização iniciada em segundo plano',
-      })
-    }
-
-    if (action === 'resume') {
-      const targetTable = body.target_table || 'DEBITOSMESV'
-
-      const { data: active } = await sb
-        .from('sync_progress')
-        .select('*')
-        .eq('status', 'processing')
-        .eq('target_table', targetTable)
-        .order('started_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      if (active) {
-        return json({
-          success: true,
-          syncId: active.id,
-          message: 'Sincronização já em andamento',
-          status: active.status,
-          total_records: active.total_records,
-          processed_records: active.processed_records,
-        })
-      }
-
-      const syncId = body.syncId
-      let resumeRec: any = null
-
-      if (syncId) {
-        const { data: rec } = await sb.from('sync_progress').select('*').eq('id', syncId).single()
-        resumeRec = rec
       } else {
-        const { data: rec } = await sb
+        const { data: rec, error } = await sb
           .from('sync_progress')
-          .select('*')
-          .in('status', ['failed', 'error', 'cancelled'])
-          .eq('target_table', targetTable)
-          .order('started_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        resumeRec = rec
+          .insert({
+            status: 'processing',
+            total_records: 0,
+            processed_records: 0,
+            last_offset: 0,
+            batch_size: BATCH_SIZE,
+            target_table: targetTable,
+          })
+          .select()
+          .single()
+        if (error || !rec)
+          return json(
+            { success: false, message: 'Erro ao criar registro de sync', error: error?.message },
+            500,
+          )
+        syncId = rec.id
       }
 
-      if (!resumeRec) {
-        return json(
-          { success: false, message: 'Nenhuma sincronização anterior encontrada para retomar' },
-          404,
-        )
-      }
-
-      const resumeOffset = Number(resumeRec.last_offset ?? 0)
-      const resumeProcessed = Number(resumeRec.processed_records ?? 0)
-      const resumeTotal = Number(resumeRec.total_records ?? 0)
-
-      await updateProgress(sb, resumeRec.id, {
-        status: 'processing',
-        error_message: null,
-        completed_at: null,
-      })
-
-      try {
-        await selfInvoke(sb, {
-          action: 'process',
-          syncId: resumeRec.id,
-          offset: resumeOffset,
-          target_table: targetTable,
-        })
-      } catch (invokeErr: any) {
-        await updateProgress(sb, resumeRec.id, {
-          status: 'error',
-          error_message: `Falha ao retomar processamento: ${invokeErr.message}`,
-          completed_at: new Date().toISOString(),
-        })
-        return json(
-          { success: false, message: 'Falha ao retomar processamento', error: invokeErr.message },
-          500,
-        )
-      }
-
-      return json({
-        success: true,
-        syncId: resumeRec.id,
-        message: 'Sincronização retomada a partir do offset ' + resumeOffset,
-        processed_records: resumeProcessed,
-        total_records: resumeTotal,
-        last_offset: resumeOffset,
-      })
+      return await processPages(sb, syncId, targetTable, 0, config)
     }
 
-    if (action === 'process') {
-      const { syncId, offset: startOffset, target_table: targetTableParam } = body
+    if (action === 'process' || action === 'resume') {
+      const { syncId, offset, target_table: targetTableParam } = body
       const targetTableKey = targetTableParam || 'DEBITOSMESV'
       const config = TABLE_CONFIG[targetTableKey]
-
-      if (!config) {
-        await updateProgress(sb, syncId, {
-          status: 'error',
-          error_message: `Tabela não suportada: ${targetTableKey}`,
-          completed_at: new Date().toISOString(),
-        })
+      if (!config)
         return json({ success: false, message: `Tabela não suportada: ${targetTableKey}` }, 400)
+
+      let actualSyncId = syncId
+      let startOffset = Number(offset ?? 0)
+
+      if (action === 'resume' && (!actualSyncId || startOffset === 0)) {
+        if (actualSyncId) {
+          const { data: rec } = await sb
+            .from('sync_progress')
+            .select('*')
+            .eq('id', actualSyncId)
+            .single()
+          if (rec) startOffset = Number(rec.last_offset ?? 0)
+        } else {
+          const { data: rec } = await sb
+            .from('sync_progress')
+            .select('*')
+            .in('status', ['failed', 'error', 'cancelled', 'processing'])
+            .eq('target_table', targetTableKey)
+            .order('started_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          if (!rec)
+            return json(
+              { success: false, message: 'Nenhuma sincronização anterior encontrada para retomar' },
+              404,
+            )
+          actualSyncId = rec.id
+          startOffset = Number(rec.last_offset ?? 0)
+        }
       }
 
-      const bridgeKey = Deno.env.get('BRIDGE_API_KEY')
-      if (!bridgeKey) {
-        await updateProgress(sb, syncId, {
-          status: 'error',
-          error_message: 'BRIDGE_API_KEY não configurado',
-          completed_at: new Date().toISOString(),
-        })
-        return json({ success: false, message: 'BRIDGE_API_KEY não configurado' }, 500)
-      }
+      if (!actualSyncId)
+        return json({ success: false, message: 'syncId é obrigatório para action "process"' }, 400)
 
       const { data: syncData } = await sb
         .from('sync_progress')
         .select('*')
-        .eq('id', syncId)
+        .eq('id', actualSyncId)
         .single()
-      if (!syncData) return json({ success: false, message: 'Registro de sync não encontrado' })
+      if (!syncData)
+        return json({ success: false, message: 'Registro de sync não encontrado' }, 404)
       if (syncData.status === 'cancelled')
-        return json({ success: true, message: 'Sincronização cancelada' })
-      if (syncData.status !== 'processing')
-        return json({ success: false, message: 'Sync não está em andamento' })
-
-      const currentOffset = Number(startOffset ?? syncData.last_offset ?? 0)
-      const currentProcessed = Number(syncData.processed_records ?? 0)
-      const currentTotal = Number(syncData.total_records ?? 0)
-
-      const { data: cancelCheck } = await sb
-        .from('sync_progress')
-        .select('status')
-        .eq('id', syncId)
-        .single()
-      if (cancelCheck?.status === 'cancelled') {
-        return json({ success: true, message: 'Sincronização cancelada pelo usuário' })
-      }
-
-      let bridgeResp
-      try {
-        const controller = new AbortController()
-        const timeoutId = setTimeout(() => controller.abort(), 30000)
-
-        bridgeResp = await fetch(BRIDGE_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Auth-Token': bridgeKey },
-          body: JSON.stringify({
-            tabela: targetTableKey,
-            limit: BATCH_SIZE,
-            offset: currentOffset,
-          }),
-          signal: controller.signal,
-        })
-        clearTimeout(timeoutId)
-      } catch (fetchErr: any) {
-        const isTimeout =
-          fetchErr.name === 'AbortError' ||
-          (fetchErr.message && fetchErr.message.includes('Timeout'))
-        const cleanError = isTimeout
-          ? 'Timeout: A API ponte demorou mais de 30 segundos para responder.'
-          : `Erro na requisição Bridge: ${fetchErr.message}`
-        await updateProgress(sb, syncId, {
-          status: 'error',
-          error_message: cleanError,
-          completed_at: new Date().toISOString(),
-        })
-        return json(
-          { success: false, message: 'Erro na requisição Bridge', error: cleanError },
-          502,
-        )
-      }
-
-      if (!bridgeResp.ok) {
-        const errBody = await bridgeResp.text().catch(() => '')
-        const isHtml =
-          errBody.trim().toLowerCase().startsWith('<!doctype html') ||
-          errBody.trim().toLowerCase().startsWith('<html')
-
-        let cleanError = `Bridge HTTP ${bridgeResp.status}`
-        let dbErrorMsg = `Bridge HTTP ${bridgeResp.status}: ${errBody}`
-
-        if (bridgeResp.status === 503 || isHtml) {
-          cleanError =
-            'Bridge Temporariamente Indisponível (Erro 503). O servidor de origem está ocupado. Tente novamente mais tarde.'
-          dbErrorMsg = cleanError
-        }
-
-        await updateProgress(sb, syncId, {
-          status: 'error',
-          error_message: dbErrorMsg,
-          completed_at: new Date().toISOString(),
-        })
-        return json({ success: false, message: cleanError, error: dbErrorMsg }, 502)
-      }
-
-      let bridgeData: any
-      try {
-        const responseText = await bridgeResp.text()
-
-        const isHtml =
-          responseText.trim().toLowerCase().startsWith('<!doctype html') ||
-          responseText.trim().toLowerCase().startsWith('<html')
-
-        if (isHtml) {
-          const cleanError =
-            'O servidor de origem retornou uma página HTML em vez de JSON. Possível erro 503 ou indisponibilidade temporária.'
-          await updateProgress(sb, syncId, {
-            status: 'failed',
-            error_message: cleanError,
-            completed_at: new Date().toISOString(),
-          })
-          return json({ success: false, message: cleanError, error: cleanError }, 502)
-        }
-
-        try {
-          bridgeData = JSON.parse(responseText)
-        } catch (parseErr: any) {
-          const snippet = responseText.slice(0, 500)
-          const cleanError = `Erro ao parsear resposta JSON: ${parseErr.message}. Resposta recebida (primeiros 500 chars): ${snippet}`
-          await updateProgress(sb, syncId, {
-            status: 'failed',
-            error_message: cleanError,
-            completed_at: new Date().toISOString(),
-          })
-          return json(
-            {
-              success: false,
-              message: 'Resposta não-JSON do servidor de origem',
-              error: cleanError,
-            },
-            502,
-          )
-        }
-      } catch (readErr: any) {
-        const cleanError = `Erro ao ler resposta do servidor: ${readErr.message}`
-        await updateProgress(sb, syncId, {
-          status: 'failed',
-          error_message: cleanError,
-          completed_at: new Date().toISOString(),
-        })
-        return json({ success: false, message: cleanError, error: cleanError }, 502)
-      }
-
-      const records: any[] = bridgeData.data ?? bridgeData.rows ?? []
-      const apiTotalCount = bridgeData.total ?? 0
-
-      if (!Array.isArray(records) || records.length === 0) {
-        const finalTotal = currentTotal || currentProcessed
-        await updateProgress(sb, syncId, {
-          status: 'completed',
-          total_records: finalTotal,
-          processed_records: currentProcessed,
-          last_offset: currentOffset,
-          completed_at: new Date().toISOString(),
-        })
-
-        await sb.from('historico_importacoes').insert({
-          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
-          tipo_operacao: 'Sincronização',
-          quantidade_registros: currentProcessed,
-          status_processamento: 'Concluído',
-        })
-
         return json({
           success: true,
-          syncId,
-          processed: currentProcessed,
-          total: finalTotal,
-          hasMore: false,
+          syncId: actualSyncId,
+          processed: 0,
+          synced: syncData.processed_records,
+          next_offset: null,
+          total: syncData.total_records,
+          done: true,
+        })
+
+      if (syncData.status !== 'processing') {
+        await updateProgress(sb, actualSyncId, {
+          status: 'processing',
+          error_message: null,
+          completed_at: null,
         })
       }
 
-      let mapped = records.map((r: any) => mapRecord(r, config.fieldMap, config.target))
-
-      if (config.target === 'Fisico_outros') {
-        try {
-          mapped = await enrichFisicoOutros(sb, mapped)
-        } catch (enrichErr: any) {
-          console.error('enrichFisicoOutros error:', enrichErr.message)
-        }
-      }
-
-      if (config.target === 'Debitos') {
-        mapped = await enrichDebitos(sb, mapped, records)
-        const guiaIds = new Set<number>()
-        mapped.forEach((r: any) => {
-          if (r.IdGuia != null) guiaIds.add(Number(r.IdGuia))
-        })
-        if (guiaIds.size > 0) {
-          await sb.from('Guias').upsert(
-            Array.from(guiaIds).map((id) => ({ IdGuia: id })),
-            { onConflict: 'IdGuia' },
-          )
-        }
-      }
-
-      const { error: upsertErr } = await sb
-        .from(config.target)
-        .upsert(mapped, { onConflict: config.conflictColumn })
-      let batchProcessed = upsertErr ? 0 : mapped.length
-      if (upsertErr) {
-        console.error('[Batch upsert error]:', upsertErr.message)
-        let lastErr = upsertErr.message
-        for (const rec of mapped) {
-          const { error: e } = await sb
-            .from(config.target)
-            .upsert(rec, { onConflict: config.conflictColumn })
-          if (!e) batchProcessed++
-          else lastErr = e.message
-        }
-        if (batchProcessed === 0) {
-          await updateProgress(sb, syncId, {
-            status: 'failed',
-            error_message: `Erro ao inserir no banco (Batch falhou totalmente): ${lastErr}`,
-            completed_at: new Date().toISOString(),
-          })
-          return json({ success: false, message: 'Erro ao inserir no banco', error: lastErr }, 500)
-        }
-      }
-
-      const newProcessedCount = currentProcessed + batchProcessed
-      const newOffset = currentOffset + BATCH_SIZE
-      const newTotal =
-        currentTotal > 0 ? currentTotal : apiTotalCount > 0 ? apiTotalCount : newProcessedCount
-
-      await updateProgress(sb, syncId, {
-        processed_records: newProcessedCount,
-        last_offset: newOffset,
-        total_records: newTotal,
-      })
-
-      const hasMore = records.length === BATCH_SIZE
-
-      if (hasMore) {
-        try {
-          await selfInvoke(sb, {
-            action: 'process',
-            syncId,
-            offset: newOffset,
-            target_table: targetTableKey,
-          })
-        } catch (invokeErr: any) {
-          await updateProgress(sb, syncId, {
-            status: 'failed',
-            error_message: `Falha ao processar próximo lote: ${invokeErr.message}`,
-            completed_at: new Date().toISOString(),
-          })
-          return json(
-            {
-              success: false,
-              message: 'Falha ao processar próximo lote',
-              error: invokeErr.message,
-            },
-            500,
-          )
-        }
-
-        return json({
-          success: true,
-          syncId,
-          processed: newProcessedCount,
-          total: newTotal,
-          hasMore: true,
-          batchProcessed,
-        })
-      } else {
-        await updateProgress(sb, syncId, {
-          status: 'completed',
-          total_records: newTotal,
-          processed_records: newProcessedCount,
-          last_offset: newOffset,
-          completed_at: new Date().toISOString(),
-        })
-
-        await sb.from('historico_importacoes').insert({
-          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
-          tipo_operacao: 'Sincronização',
-          quantidade_registros: newProcessedCount,
-          status_processamento: 'Concluído',
-        })
-
-        return json({
-          success: true,
-          syncId,
-          processed: newProcessedCount,
-          total: newTotal,
-          hasMore: false,
-        })
-      }
+      return await processPages(sb, actualSyncId, targetTableKey, startOffset, config)
     }
 
     return json({ success: false, message: 'Invalid action' }, 400)
