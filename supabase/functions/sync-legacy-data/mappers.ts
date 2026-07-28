@@ -5,6 +5,8 @@ export const TABLE_WHITELIST = [
   'IMOVEIS',
   'CONTRIBUINTES',
   'FISICOOUTROS',
+  'CCM',
+  'CCMSOCIOS',
 ]
 
 export interface TableConfig {
@@ -50,6 +52,15 @@ function convertDate(value: any): string | null {
   const d = new Date(str)
   if (!isNaN(d.getTime())) return d.toISOString().split('T')[0]
   return str
+}
+
+function normalizeEncoding(value: string): string {
+  let result = value
+    .replace(/Propriet\+?\?rio/gi, 'Proprietario')
+    .replace(/Compromiss\+?\?rio/gi, 'Compromissario')
+  result = result.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  result = result.replace(/[^\x00-\x7F]/g, '')
+  return result.trim()
 }
 
 export const TABLE_CONFIG: Record<string, TableConfig> = {
@@ -171,6 +182,10 @@ export function mapRecord(
       record[legacyKey.replace(/_/g, '')]
 
     if (value !== undefined && value !== null && value !== '') {
+      if (typeof value === 'string' && value.trim().toUpperCase() === 'NULL') {
+        continue
+      }
+
       if (numericFields.has(targetKey)) {
         let numStr = String(value).trim()
         if (numStr.includes(',') && numStr.includes('.')) {
@@ -185,7 +200,11 @@ export function mapRecord(
         const date = convertDate(value)
         if (date) mapped[targetKey] = date
       } else {
-        mapped[targetKey] = value
+        if (targetKey === 'Identificacao' && typeof value === 'string') {
+          mapped[targetKey] = normalizeEncoding(value)
+        } else {
+          mapped[targetKey] = value
+        }
       }
     }
   }
@@ -260,6 +279,54 @@ export async function enrichDebitos(
       if (contribuinteMap.has(Number(origem)) && !record.IdDevedor) {
         record.IdDevedor = Number(contribuinteMap.get(Number(origem)))
       }
+    }
+    return record
+  })
+}
+
+export async function enrichFisicoOutros(
+  supabase: any,
+  mappedRecords: Record<string, any>[],
+): Promise<Record<string, any>[]> {
+  const fisicoIds = new Set<number>()
+  const crcValues = new Set<number>()
+
+  mappedRecords.forEach((r) => {
+    if (r.IdFisico != null) fisicoIds.add(Number(r.IdFisico))
+    if (r.Crc != null) crcValues.add(Number(r.Crc))
+  })
+
+  const validFisicos = new Set<number>()
+  if (fisicoIds.size > 0) {
+    const { data: fisicos } = await supabase
+      .from('Fisicos')
+      .select('IdFisico')
+      .in('IdFisico', Array.from(fisicoIds))
+    fisicos?.forEach((f: any) => validFisicos.add(Number(f.IdFisico)))
+  }
+
+  const validCrcs = new Set<number>()
+  if (crcValues.size > 0) {
+    const { data: contribuintes } = await supabase
+      .from('Contribuintes')
+      .select('CRC')
+      .in('CRC', Array.from(crcValues))
+    contribuintes?.forEach((c: any) => validCrcs.add(Number(c.CRC)))
+  }
+
+  return mappedRecords.map((record) => {
+    if (record.IdFisico != null && !validFisicos.has(Number(record.IdFisico))) {
+      console.warn(
+        `[FISICOOUTROS] IdFisico ${record.IdFisico} not found in Fisicos, setting to NULL`,
+      )
+      record.IdFisico = null
+    }
+    if (record.Crc != null && !validCrcs.has(Number(record.Crc))) {
+      console.warn(`[FISICOOUTROS] CRC ${record.Crc} not found in Contribuintes, setting to NULL`)
+      record.Crc = null
+    }
+    if (!record.Identificacao) {
+      record.Identificacao = 'Nao Informado'
     }
     return record
   })

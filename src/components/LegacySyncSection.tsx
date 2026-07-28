@@ -1,87 +1,63 @@
-import { useState, useEffect, useCallback } from 'react'
-import {
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  Database,
-  History,
-  ShieldAlert,
-  Zap,
-  Loader2,
-  Activity,
-  XCircle,
-  PlayCircle,
-} from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Database, Zap, ShieldAlert, RefreshCw } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Progress } from '@/components/ui/progress'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { supabase } from '@/lib/supabase/client'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { useSyncStore } from '@/stores/use-sync-store'
+import { TableSyncCard } from '@/components/TableSyncCard'
+import { SyncHistoryCard } from '@/components/SyncHistoryCard'
 
-interface ImportRecord {
-  id: string
-  nome_arquivo: string
-  tipo_operacao: string
-  data_importacao: string
-  quantidade_registros: number
-  status_processamento: string
-}
+const TABLE_OPTIONS: { value: string; label: string; available: boolean }[] = [
+  { value: 'DEBITOSMESV', label: 'Débitos (DEBITOSMESV)', available: true },
+  { value: 'FISICO3', label: 'Fisico (FISICO3)', available: true },
+  { value: 'GUIAS', label: 'Guias', available: true },
+  { value: 'IMOVEIS', label: 'Imóveis', available: true },
+  { value: 'CONTRIBUINTES', label: 'Contribuintes', available: true },
+  { value: 'FISICOOUTROS', label: 'Fisico Outros', available: true },
+  { value: 'CCM', label: 'CCM (em breve)', available: false },
+  { value: 'CCMSOCIOS', label: 'CCM Sócios (em breve)', available: false },
+]
 
 export function LegacySyncSection() {
-  const {
-    isSyncing,
-    status,
-    processedCount,
-    totalCount,
-    lastOffset,
-    error,
-    statusMessage,
-    canResume,
-    triggerSync,
-    resumeSync,
-    cancelActiveSync,
-  } = useSyncStore()
-
-  const [history, setHistory] = useState<ImportRecord[]>([])
-  const [loadingHistory, setLoadingHistory] = useState(true)
-
-  const fetchHistory = useCallback(async () => {
-    setLoadingHistory(true)
-    const { data, error } = await supabase
-      .from('historico_importacoes')
-      .select('*')
-      .order('data_importacao', { ascending: false })
-      .limit(10)
-    if (!error && data) setHistory(data as ImportRecord[])
-    setLoadingHistory(false)
-  }, [])
+  const { syncStates, triggerSync, resumeSync, cancelSync } = useSyncStore()
+  const [selectedTables, setSelectedTables] = useState<string[]>(['DEBITOSMESV'])
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0)
+  const prevStatusesRef = useRef<Record<string, string>>({})
 
   useEffect(() => {
-    fetchHistory()
-  }, [fetchHistory])
+    let shouldRefresh = false
+    for (const [table, state] of Object.entries(syncStates)) {
+      const prevStatus = prevStatusesRef.current[table]
+      if (
+        prevStatus !== state.status &&
+        ['completed', 'failed', 'error', 'cancelled'].includes(state.status)
+      ) {
+        shouldRefresh = true
+      }
+      prevStatusesRef.current[table] = state.status
+    }
+    if (shouldRefresh) {
+      setHistoryRefreshKey((k) => k + 1)
+    }
+  }, [syncStates])
 
-  useEffect(() => {
-    if (
-      status === 'completed' ||
-      status === 'failed' ||
-      status === 'error' ||
-      status === 'cancelled'
+  const handleToggleTable = (table: string) => {
+    setSelectedTables((prev) =>
+      prev.includes(table) ? prev.filter((t) => t !== table) : [...prev, table],
     )
-      fetchHistory()
-  }, [status, fetchHistory])
+  }
 
-  const progressPct = totalCount > 0 ? Math.round((processedCount / totalCount) * 100) : 0
+  const handleSyncSelected = async () => {
+    const tablesToSync = selectedTables.filter((t) => {
+      const opt = TABLE_OPTIONS.find((o) => o.value === t)
+      return opt?.available && !syncStates[t]?.isSyncing
+    })
+    await Promise.all(tablesToSync.map((t) => triggerSync(t)))
+  }
+
+  const allSyncing = selectedTables.every((t) => syncStates[t]?.isSyncing)
 
   return (
     <div className="space-y-6">
@@ -92,98 +68,55 @@ export function LegacySyncSection() {
             Sincronização de Dados
           </CardTitle>
           <CardDescription>
-            Sincronize os débitos do sistema legado (tabela DEBITOSMESV) com processamento em
-            segundo plano no servidor. Os dados são processados em lotes de 100 registros até
-            concluir a importação total.
+            Selecione uma ou mais tabelas para sincronizar com o sistema legado. Cada tabela é
+            processada independentemente em segundo plano.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between bg-slate-50 border rounded-lg p-4 gap-4">
-            <div className="flex items-center gap-3">
-              <Activity
-                className={`w-5 h-5 text-muted-foreground ${isSyncing ? 'animate-pulse' : ''}`}
-              />
-              <div>
-                <p className="text-sm font-medium">
-                  Endpoint: <code className="text-xs">api.v3rconsultoria.com.br/obter-dados</code>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Tabela origem: DEBITOSMESV • Upsert (ON CONFLICT DO UPDATE) • Lotes de 100
-                  registros por processamento
-                </p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 bg-slate-50 border rounded-lg">
+            {TABLE_OPTIONS.map((opt) => (
+              <div key={opt.value} className="flex items-center space-x-2">
+                <Checkbox
+                  id={`table-${opt.value}`}
+                  checked={selectedTables.includes(opt.value)}
+                  onCheckedChange={() => opt.available && handleToggleTable(opt.value)}
+                  disabled={!opt.available}
+                />
+                <Label
+                  htmlFor={`table-${opt.value}`}
+                  className={`text-sm cursor-pointer ${!opt.available ? 'text-muted-foreground' : ''}`}
+                >
+                  {opt.label}
+                </Label>
               </div>
-            </div>
-            <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto">
-              {isSyncing && (
-                <Button
-                  variant="destructive"
-                  onClick={cancelActiveSync}
-                  size="lg"
-                  className="w-full md:w-auto animate-fade-in"
-                >
-                  <XCircle className="w-4 h-4 mr-2" />
-                  Parar Sincronização
-                </Button>
-              )}
-              {canResume && !isSyncing && (
-                <Button
-                  onClick={resumeSync}
-                  size="lg"
-                  variant="default"
-                  className="w-full md:w-auto animate-fade-in"
-                >
-                  <PlayCircle className="w-4 h-4 mr-2" />
-                  Retomar Sincronização
-                </Button>
-              )}
-              <Button
-                onClick={() => triggerSync()}
-                disabled={isSyncing}
-                size="lg"
-                variant={canResume ? 'outline' : 'default'}
-                className="w-full md:w-auto"
-              >
-                {isSyncing ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                )}
-                {isSyncing ? 'Sincronizando...' : 'Nova Sincronização'}
-              </Button>
-            </div>
+            ))}
           </div>
 
-          {isSyncing && (
-            <div className="space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">{statusMessage}</span>
-                <span className="text-muted-foreground">
-                  {totalCount > 0 ? `${progressPct}%` : 'Calculando total...'}
-                </span>
-              </div>
-              <Progress value={progressPct} className="h-2" />
-              <p className="text-sm text-muted-foreground">
-                Registros processados: {processedCount}{' '}
-                {totalCount > 0 ? `de ${totalCount}` : '...'}
-              </p>
-            </div>
-          )}
+          <Button
+            onClick={handleSyncSelected}
+            disabled={allSyncing || selectedTables.length === 0}
+            size="lg"
+          >
+            <RefreshCw className="w-4 h-4 mr-2" />
+            Sincronizar Selecionadas
+          </Button>
 
-          {canResume && !isSyncing && (
-            <div className="space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-amber-700">
-                  Sincronização interrompida — pronto para retomar
-                </span>
-                <span className="text-muted-foreground">
-                  {totalCount > 0 ? `${progressPct}%` : '—'}
-                </span>
-              </div>
-              <Progress value={progressPct} className="h-2" />
-              <p className="text-sm text-muted-foreground">
-                Registros processados: {processedCount} {totalCount > 0 ? `de ${totalCount}` : ''}
-                {lastOffset > 0 && ` • Último offset: ${lastOffset}`}
-              </p>
+          {Object.keys(syncStates).length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {Object.entries(syncStates).map(([table, state]) => {
+                const opt = TABLE_OPTIONS.find((o) => o.value === table)
+                return (
+                  <TableSyncCard
+                    key={table}
+                    table={table}
+                    label={opt?.label ?? table}
+                    state={state}
+                    onTrigger={() => triggerSync(table)}
+                    onResume={() => resumeSync(table)}
+                    onCancel={() => cancelSync(table)}
+                  />
+                )
+              })}
             </div>
           )}
 
@@ -191,8 +124,8 @@ export function LegacySyncSection() {
             <Zap className="h-4 w-4 text-blue-600" />
             <AlertTitle className="text-blue-800">Processamento em Segundo Plano</AlertTitle>
             <AlertDescription className="text-blue-700">
-              A sincronização é executada no servidor via Edge Function. Você pode fechar o
-              navegador ou navegar pelo sistema que a sincronização continuará em execução.
+              Cada sincronização é executada no servidor via Edge Function. Você pode fechar o
+              navegador que as sincronizações continuarão em execução independentemente.
             </AlertDescription>
           </Alert>
 
@@ -204,108 +137,10 @@ export function LegacySyncSection() {
               parceiro.
             </AlertDescription>
           </Alert>
-
-          {status === 'cancelled' && (
-            <Alert className="bg-orange-50 text-orange-900 border-orange-200">
-              <AlertCircle className="h-4 w-4 text-orange-600" />
-              <AlertTitle className="text-orange-800">Sincronização Cancelada</AlertTitle>
-              <AlertDescription className="text-orange-700">
-                O processo foi interrompido pelo usuário. {processedCount} registros foram
-                processados. Você pode retomar a sincronização a partir do ponto de parada.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {(status === 'failed' || status === 'error') && error && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Erro na Sincronização</AlertTitle>
-              <AlertDescription>
-                <div className="break-all whitespace-pre-wrap">{error}</div>
-                {processedCount > 0 && (
-                  <div className="mt-2 pt-2 border-t border-destructive/20 text-sm font-medium">
-                    Parou em {processedCount.toLocaleString('pt-BR')} registros
-                    {lastOffset > 0 && ` (offset: ${lastOffset})`}. Clique em "Retomar
-                    Sincronização" para continuar a partir deste ponto.
-                  </div>
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {status === 'completed' && !error && (
-            <Alert className="bg-emerald-50 text-emerald-900 border-emerald-200">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <AlertTitle className="text-emerald-800">Sincronização Concluída</AlertTitle>
-              <AlertDescription className="text-emerald-700">
-                {processedCount} registros processados com sucesso.
-              </AlertDescription>
-            </Alert>
-          )}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <History className="w-5 h-5 text-muted-foreground" />
-            Histórico de Importações
-          </CardTitle>
-          <CardDescription>Últimas 10 sincronizações realizadas.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ScrollArea className="h-[300px] border rounded-md">
-            <Table>
-              <TableHeader className="sticky top-0 bg-slate-50 z-10">
-                <TableRow>
-                  <TableHead>Arquivo</TableHead>
-                  <TableHead>Operação</TableHead>
-                  <TableHead>Registros</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Data</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loadingHistory ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                      Carregando...
-                    </TableCell>
-                  </TableRow>
-                ) : history.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                      Nenhuma importação registrada.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  history.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.nome_arquivo}</TableCell>
-                      <TableCell>{item.tipo_operacao}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{item.quantidade_registros}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.status_processamento === 'Concluído' ? 'default' : 'destructive'
-                          }
-                        >
-                          {item.status_processamento}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {new Date(item.data_importacao).toLocaleString('pt-BR')}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </ScrollArea>
-        </CardContent>
-      </Card>
+      <SyncHistoryCard refreshKey={historyRefreshKey} />
     </div>
   )
 }

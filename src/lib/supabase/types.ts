@@ -1264,6 +1264,12 @@ export type Database = {
             }
             Returns: Json
           }
+      get_crcs_by_carteira: {
+        Args: { p_carteira_id: string }
+        Returns: {
+          crc: number
+        }[]
+      }
       get_parcelas_by_groups: {
         Args: { p_groups: Json }
         Returns: {

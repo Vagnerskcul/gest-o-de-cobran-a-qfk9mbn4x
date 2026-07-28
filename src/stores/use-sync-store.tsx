@@ -10,16 +10,16 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import {
-  triggerSync,
-  resumeSync,
+  triggerSync as triggerSyncService,
+  resumeSync as resumeSyncService,
   getSyncProgress,
-  getActiveSync,
-  getResumableSync,
-  cancelSync,
+  getActiveSyncs,
+  getResumableSyncs,
+  cancelSync as cancelSyncService,
   SyncProgress,
 } from '@/services/sync-legacy'
 
-interface SyncStoreState {
+export interface TableSyncState {
   isSyncing: boolean
   status: 'idle' | 'processing' | 'completed' | 'failed' | 'error' | 'cancelled'
   processedCount: number
@@ -31,14 +31,14 @@ interface SyncStoreState {
   canResume: boolean
 }
 
-interface SyncStoreContextValue extends SyncStoreState {
-  triggerSync: (targetTable?: string) => Promise<void>
-  resumeSync: () => Promise<void>
-  cancelActiveSync: () => Promise<void>
-  resetState: () => void
+interface SyncStoreContextValue {
+  syncStates: Record<string, TableSyncState>
+  triggerSync: (table: string) => Promise<void>
+  resumeSync: (table: string) => Promise<void>
+  cancelSync: (table: string) => Promise<void>
 }
 
-const initialState: SyncStoreState = {
+const initialTableState: TableSyncState = {
   isSyncing: false,
   status: 'idle',
   processedCount: 0,
@@ -50,19 +50,11 @@ const initialState: SyncStoreState = {
   canResume: false,
 }
 
-const SyncStoreContext = createContext<SyncStoreContextValue | undefined>(undefined)
-
-export const useSyncStore = () => {
-  const context = useContext(SyncStoreContext)
-  if (!context) throw new Error('useSyncStore must be used within a SyncStoreProvider')
-  return context
-}
-
-function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
+function mapProgressToState(progress: SyncProgress): TableSyncState {
   const isResumable = ['failed', 'error', 'cancelled'].includes(progress.status)
   return {
     isSyncing: progress.status === 'processing',
-    status: progress.status as SyncStoreState['status'],
+    status: progress.status as TableSyncState['status'],
     processedCount: progress.processed_records || 0,
     totalCount: progress.total_records || 0,
     lastOffset: progress.last_offset || 0,
@@ -80,40 +72,53 @@ function mapProgressToState(progress: SyncProgress): Partial<SyncStoreState> {
   }
 }
 
+const SyncStoreContext = createContext<SyncStoreContextValue | undefined>(undefined)
+
+export const useSyncStore = () => {
+  const context = useContext(SyncStoreContext)
+  if (!context) throw new Error('useSyncStore must be used within a SyncStoreProvider')
+  return context
+}
+
 export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth()
-  const [state, setState] = useState<SyncStoreState>(initialState)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [syncStates, setSyncStates] = useState<Record<string, TableSyncState>>({})
+  const pollRefs = useRef<Record<string, ReturnType<typeof setInterval>>>({})
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
+  const stopPolling = useCallback((table: string) => {
+    if (pollRefs.current[table]) {
+      clearInterval(pollRefs.current[table])
+      delete pollRefs.current[table]
     }
   }, [])
 
+  const stopAllPolling = useCallback(() => {
+    Object.keys(pollRefs.current).forEach((table) => stopPolling(table))
+  }, [stopPolling])
+
   const startPolling = useCallback(
-    (syncId: string) => {
-      stopPolling()
-      pollRef.current = setInterval(async () => {
+    (table: string, syncId: string) => {
+      stopPolling(table)
+      pollRefs.current[table] = setInterval(async () => {
         const progress = await getSyncProgress(syncId)
         if (!progress) return
 
-        setState((prev) => ({ ...prev, ...mapProgressToState(progress) }))
+        setSyncStates((prev) => ({
+          ...prev,
+          [table]: mapProgressToState(progress),
+        }))
 
         if (['completed', 'failed', 'error', 'cancelled'].includes(progress.status)) {
-          stopPolling()
+          stopPolling(table)
           if (progress.status === 'completed') {
             toast.success(
-              `Sincronização concluída: ${progress.processed_records} registros processados.`,
+              `Sincronização de ${table} concluída: ${progress.processed_records} registros.`,
             )
           } else if (progress.status === 'cancelled') {
-            toast.info('Sincronização cancelada', {
-              description: 'O processamento foi interrompido.',
-            })
+            toast.info(`Sincronização de ${table} cancelada`)
           } else {
-            toast.error('Falha na sincronização', {
-              description: `Parou em ${progress.processed_records || 0} registros. Você pode retomar.`,
+            toast.error(`Falha na sincronização de ${table}`, {
+              description: `Parou em ${progress.processed_records || 0} registros.`,
             })
           }
         }
@@ -123,146 +128,173 @@ export const SyncStoreProvider = ({ children }: { children: ReactNode }) => {
   )
 
   const handleTriggerSync = useCallback(
-    async (targetTable?: string) => {
-      const table = typeof targetTable === 'string' ? targetTable : undefined
-
-      setState({
-        ...initialState,
-        isSyncing: true,
-        status: 'processing',
-        statusMessage: 'Iniciando sincronização...',
-      })
+    async (table: string) => {
+      setSyncStates((prev) => ({
+        ...prev,
+        [table]: {
+          ...initialTableState,
+          isSyncing: true,
+          status: 'processing',
+          statusMessage: 'Iniciando sincronização...',
+        },
+      }))
 
       try {
-        const result = await triggerSync(table)
-
+        const result = await triggerSyncService(table)
         if (result.success && result.syncId) {
           const isExisting = result.message?.includes('já em andamento')
-          setState((prev) => ({
+          setSyncStates((prev) => ({
             ...prev,
-            syncId: result.syncId!,
-            isSyncing: true,
-            status: 'processing',
-            processedCount: result.processed_records || 0,
-            totalCount: result.total_records || 0,
-            canResume: false,
-            statusMessage: isExisting
-              ? 'Sincronização já está em andamento'
-              : 'Sincronização em andamento no servidor...',
+            [table]: {
+              ...initialTableState,
+              syncId: result.syncId!,
+              isSyncing: true,
+              status: 'processing',
+              processedCount: result.processed_records || 0,
+              totalCount: result.total_records || 0,
+              statusMessage: isExisting
+                ? 'Sincronização já está em andamento'
+                : 'Sincronização em andamento no servidor...',
+            },
           }))
-          startPolling(result.syncId)
-          if (isExisting) toast.info('Sincronização já está em andamento')
+          startPolling(table, result.syncId)
+          if (isExisting) toast.info(`Sincronização de ${table} já está em andamento`)
         } else {
           throw new Error(result.message || 'Erro ao iniciar sincronização')
         }
       } catch (err: any) {
-        setState({
-          ...initialState,
-          status: 'failed',
-          error: err.message,
-          statusMessage: `Erro: ${err.message}`,
-        })
-        toast.error('Falha ao iniciar sincronização', { description: err.message })
+        setSyncStates((prev) => ({
+          ...prev,
+          [table]: {
+            ...initialTableState,
+            status: 'failed',
+            error: err.message,
+            statusMessage: `Erro: ${err.message}`,
+          },
+        }))
+        toast.error(`Falha ao iniciar sincronização de ${table}`, { description: err.message })
       }
     },
     [startPolling],
   )
 
-  const handleResumeSync = useCallback(async () => {
-    setState((prev) => ({
-      ...prev,
-      isSyncing: true,
-      status: 'processing',
-      error: null,
-      canResume: false,
-      statusMessage: `Retomando a partir de ${prev.processedCount} registros (offset: ${prev.lastOffset})...`,
-    }))
-
-    try {
-      const result = await resumeSync(state.syncId || undefined)
-
-      if (result.success && result.syncId) {
-        setState((prev) => ({
-          ...prev,
-          syncId: result.syncId,
+  const handleResumeSync = useCallback(
+    async (table: string) => {
+      const currentState = syncStates[table]
+      setSyncStates((prev) => ({
+        ...prev,
+        [table]: {
+          ...(prev[table] || initialTableState),
           isSyncing: true,
           status: 'processing',
-          processedCount: result.processed_records || prev.processedCount,
-          totalCount: result.total_records || prev.totalCount,
-          lastOffset: (result as any).last_offset || prev.lastOffset,
+          error: null,
           canResume: false,
-          statusMessage: 'Sincronização retomada em segundo plano...',
+          statusMessage: 'Retomando sincronização...',
+        },
+      }))
+
+      try {
+        const result = await resumeSyncService(table, currentState?.syncId || undefined)
+        if (result.success && result.syncId) {
+          setSyncStates((prev) => ({
+            ...prev,
+            [table]: {
+              ...initialTableState,
+              syncId: result.syncId,
+              isSyncing: true,
+              status: 'processing',
+              processedCount: result.processed_records || prev[table]?.processedCount || 0,
+              totalCount: result.total_records || prev[table]?.totalCount || 0,
+              lastOffset: result.last_offset || prev[table]?.lastOffset || 0,
+              statusMessage: 'Sincronização retomada em segundo plano...',
+            },
+          }))
+          startPolling(table, result.syncId)
+          toast.success(`Sincronização de ${table} retomada`)
+        } else {
+          throw new Error(result.message || 'Erro ao retomar sincronização')
+        }
+      } catch (err: any) {
+        setSyncStates((prev) => ({
+          ...prev,
+          [table]: {
+            ...(prev[table] || initialTableState),
+            isSyncing: false,
+            status: 'failed',
+            error: err.message,
+            canResume: true,
+            statusMessage: `Erro ao retomar: ${err.message}`,
+          },
         }))
-        startPolling(result.syncId)
-        toast.success('Sincronização retomada', {
-          description: `Continuando a partir de ${result.processed_records || state.processedCount} registros processados.`,
-        })
-      } else {
-        throw new Error(result.message || 'Erro ao retomar sincronização')
+        toast.error(`Falha ao retomar sincronização de ${table}`, { description: err.message })
       }
-    } catch (err: any) {
-      setState((prev) => ({
-        ...prev,
-        isSyncing: false,
-        status: 'failed',
-        error: err.message,
-        canResume: true,
-        statusMessage: `Erro ao retomar: ${err.message}`,
-      }))
-      toast.error('Falha ao retomar sincronização', { description: err.message })
-    }
-  }, [state.syncId, state.processedCount, state.lastOffset, startPolling])
+    },
+    [syncStates, startPolling],
+  )
 
-  const cancelActiveSync = useCallback(async () => {
-    if (!state.syncId || !state.isSyncing) return
-    try {
-      await cancelSync(state.syncId)
-      setState((prev) => ({
-        ...prev,
-        isSyncing: false,
-        status: 'cancelled',
-        canResume: true,
-        statusMessage: 'Sincronização cancelada pelo usuário',
-      }))
-      stopPolling()
-      toast.success('Sincronização cancelada com sucesso')
-    } catch (err: any) {
-      toast.error('Erro ao cancelar sincronização', { description: err.message })
-    }
-  }, [state.syncId, state.isSyncing, stopPolling])
-
-  const resetState = useCallback(() => {
-    stopPolling()
-    setState(initialState)
-  }, [stopPolling])
+  const handleCancelSync = useCallback(
+    async (table: string) => {
+      const currentState = syncStates[table]
+      if (!currentState?.syncId || !currentState.isSyncing) return
+      try {
+        await cancelSyncService(currentState.syncId)
+        setSyncStates((prev) => ({
+          ...prev,
+          [table]: {
+            ...(prev[table] || initialTableState),
+            isSyncing: false,
+            status: 'cancelled',
+            canResume: true,
+            statusMessage: 'Sincronização cancelada pelo usuário',
+          },
+        }))
+        stopPolling(table)
+        toast.success(`Sincronização de ${table} cancelada`)
+      } catch (err: any) {
+        toast.error(`Erro ao cancelar sincronização de ${table}`, { description: err.message })
+      }
+    },
+    [syncStates, stopPolling],
+  )
 
   useEffect(() => {
     if (!user) return
-    const checkSyncState = async () => {
-      const active = await getActiveSync()
-      if (active) {
-        setState((prev) => ({ ...prev, ...mapProgressToState(active) }))
-        startPolling(active.id)
-        return
-      }
+    const checkSyncStates = async () => {
+      const [activeSyncs, resumableSyncs] = await Promise.all([
+        getActiveSyncs(),
+        getResumableSyncs(),
+      ])
 
-      const resumable = await getResumableSync()
-      if (resumable) {
-        setState((prev) => ({ ...prev, ...mapProgressToState(resumable) }))
+      const newStates: Record<string, TableSyncState> = {}
+
+      activeSyncs.forEach((sync) => {
+        const table = sync.target_table || 'DEBITOSMESV'
+        newStates[table] = mapProgressToState(sync)
+        startPolling(table, sync.id)
+      })
+
+      resumableSyncs.forEach((sync) => {
+        const table = sync.target_table || 'DEBITOSMESV'
+        if (!newStates[table]) {
+          newStates[table] = mapProgressToState(sync)
+        }
+      })
+
+      if (Object.keys(newStates).length > 0) {
+        setSyncStates((prev) => ({ ...prev, ...newStates }))
       }
     }
-    checkSyncState()
-    return () => stopPolling()
-  }, [user, startPolling, stopPolling])
+    checkSyncStates()
+    return () => stopAllPolling()
+  }, [user, startPolling, stopAllPolling])
 
   return (
     <SyncStoreContext.Provider
       value={{
-        ...state,
+        syncStates,
         triggerSync: handleTriggerSync,
         resumeSync: handleResumeSync,
-        cancelActiveSync,
-        resetState,
+        cancelSync: handleCancelSync,
       }}
     >
       {children}
