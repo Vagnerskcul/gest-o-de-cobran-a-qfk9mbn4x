@@ -92,6 +92,8 @@ export default function Enriquecimento() {
     const t = setTimeout(() => {
       setFilters((prev) => ({ ...prev, search: searchInput }))
       setPage(1)
+      setSelectedCrcs(new Set())
+      setAllSelected(false)
     }, 400)
     return () => clearTimeout(t)
   }, [searchInput])
@@ -154,9 +156,16 @@ export default function Enriquecimento() {
   }
 
   const selectAll = async () => {
-    const crcs = await fetchAllContribuinteCrcs(filters)
-    setSelectedCrcs(new Set(crcs))
-    setAllSelected(true)
+    setLoading(true)
+    try {
+      const crcs = await fetchAllContribuinteCrcs(filters)
+      setSelectedCrcs(new Set(crcs))
+      setAllSelected(true)
+    } catch (err) {
+      toast.error('Erro ao selecionar todos os registros.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const deselectPage = () => {
@@ -203,7 +212,7 @@ export default function Enriquecimento() {
         </Button>
         {selectedCount > 0 && (
           <>
-            <Badge variant="secondary" className="h-9 px-3 flex items-center gap-1">
+            <Badge variant="secondary" className="h-9 px-3 flex items-center gap-1 font-semibold">
               {selectedCount} selecionado(s)
             </Badge>
             <Button
@@ -231,11 +240,14 @@ export default function Enriquecimento() {
           </button>
           <span className="text-muted-foreground">|</span>
           {!allSelected ? (
-            <button onClick={selectAll} className="text-primary hover:underline">
+            <button onClick={selectAll} className="text-primary hover:underline font-medium">
               Selecionar todos ({totalCount})
             </button>
           ) : (
-            <button onClick={() => setAllSelected(false)} className="text-primary hover:underline">
+            <button
+              onClick={() => setAllSelected(false)}
+              className="text-primary hover:underline font-medium"
+            >
               Desmarcar seleção total
             </button>
           )}
@@ -425,6 +437,7 @@ export default function Enriquecimento() {
               onLogAdded={loadData}
               selectedCrcs={Array.from(selectedCrcs)}
               allSelected={allSelected}
+              totalCount={totalCount}
             />
           </div>
         </SheetContent>

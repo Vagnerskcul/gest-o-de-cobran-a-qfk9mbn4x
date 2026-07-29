@@ -11,20 +11,23 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Download, Upload, XCircle, Plus } from 'lucide-react'
+import { Download, Upload, XCircle, Plus, Loader2 } from 'lucide-react'
 import { ImportDialog } from './ImportDialog'
 import {
   fetchContribuintesForExport,
   fetchContribuintesByCrcs,
+  fetchAllContribuinteCrcs,
   type ContribuinteWithContatos,
   type EnriquecimentoFilterState,
 } from '@/services/contribuintes'
+import { toast } from 'sonner'
 
 interface Props {
   filters: EnriquecimentoFilterState
   contribuintes: ContribuinteWithContatos[]
   selectedCrcs: number[]
   allSelected: boolean
+  totalCount?: number
   onLogAdded: () => void
 }
 
@@ -33,6 +36,7 @@ export function EnriquecimentoManager({
   contribuintes,
   selectedCrcs,
   allSelected,
+  totalCount = 0,
   onLogAdded,
 }: Props) {
   const [processos, setProcessos] = useState<any[]>([])
@@ -51,25 +55,9 @@ export function EnriquecimentoManager({
     loadProcessos()
   }, [])
 
-  const hasExplicitSelection = selectedCrcs.length > 0 && !allSelected
-
-  const buildCsv = async (
-    explicitCrcs?: number[] | null,
-  ): Promise<{ csv: string; count: number }> => {
-    let exportData: { crc: number; cgccpf: string | null }[]
-
-    if (explicitCrcs && explicitCrcs.length > 0) {
-      exportData = await fetchContribuintesByCrcs(explicitCrcs)
-    } else {
-      exportData = await fetchContribuintesForExport(filters)
-    }
-
-    let csv = 'CRC;CPF_CNPJ\n'
-    exportData.forEach((c) => {
-      csv += `${c.crc};"${c.cgccpf || ''}"\n`
-    })
-    return { csv, count: exportData.length }
-  }
+  const effectiveSelectedCount = allSelected
+    ? totalCount || selectedCrcs.length
+    : selectedCrcs.length
 
   const downloadCsv = (csv: string, filename: string) => {
     const a = document.createElement('a')
@@ -79,36 +67,90 @@ export function EnriquecimentoManager({
   }
 
   const handleExportNew = async () => {
+    if (effectiveSelectedCount === 0) {
+      toast.warning('Selecione ao menos um contribuinte para gerar o enriquecimento.')
+      return
+    }
+
     setLoading(true)
-    const { data: user } = await supabase.auth.getUser()
+    try {
+      const { data: userRes } = await supabase.auth.getUser()
 
-    const crcsToUse = hasExplicitSelection ? selectedCrcs : null
-    const { csv, count } = await buildCsv(crcsToUse)
+      let crcsToUse: number[] = []
 
-    const { data: proc } = await supabase
-      .from('processos_enriquecimento')
-      .insert({
-        carteira_id: filters.carteiraIds.length === 1 ? filters.carteiraIds[0] : null,
-        user_id: user?.user?.id,
-        quantidade_registros: count,
-        crcs: crcsToUse,
-      } as any)
-      .select()
-      .single()
+      if (allSelected) {
+        crcsToUse = await fetchAllContribuinteCrcs(filters)
+      } else if (selectedCrcs.length > 0) {
+        crcsToUse = selectedCrcs
+      }
 
-    downloadCsv(csv, `enriquecimento_${proc?.id || 'export'}.csv`)
-    await loadProcessos()
-    onLogAdded()
-    setLoading(false)
+      if (!crcsToUse || crcsToUse.length === 0) {
+        toast.error('Nenhum contribuinte selecionado ou encontrado.')
+        setLoading(false)
+        return
+      }
+
+      const exportData = await fetchContribuintesByCrcs(crcsToUse)
+      let csv = 'CRC;CPF_CNPJ\n'
+      exportData.forEach((c) => {
+        csv += `${c.crc};"${c.cgccpf || ''}"\n`
+      })
+
+      const { data: proc, error: insertErr } = await supabase
+        .from('processos_enriquecimento')
+        .insert({
+          carteira_id: filters.carteiraIds.length === 1 ? filters.carteiraIds[0] : null,
+          user_id: userRes?.user?.id,
+          quantidade_registros: crcsToUse.length,
+          crcs: crcsToUse,
+          status: 'Aguardando Importação',
+        } as any)
+        .select()
+        .single()
+
+      if (insertErr) {
+        console.error('Erro ao criar processo:', insertErr)
+        toast.error('Erro ao salvar o processo de enriquecimento.')
+        setLoading(false)
+        return
+      }
+
+      downloadCsv(csv, `enriquecimento_${proc?.id || 'export'}.csv`)
+      toast.success(`Processo criado com sucesso (${crcsToUse.length} registros).`)
+      await loadProcessos()
+      onLogAdded()
+    } catch (err) {
+      console.error('Erro no enriquecimento:', err)
+      toast.error('Ocorreu um erro ao gerar o enriquecimento.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleExportExisting = async (processId: string) => {
     setLoading(true)
-    const process = processos.find((p) => p.id === processId)
-    const explicitCrcs = (process as any)?.crcs as number[] | null
-    const { csv } = await buildCsv(explicitCrcs)
-    downloadCsv(csv, `enriquecimento_${processId}.csv`)
-    setLoading(false)
+    try {
+      const process = processos.find((p) => p.id === processId)
+      const explicitCrcs = (process as any)?.crcs as number[] | null
+      let exportData: { crc: number; cgccpf: string | null }[] = []
+
+      if (explicitCrcs && Array.isArray(explicitCrcs) && explicitCrcs.length > 0) {
+        exportData = await fetchContribuintesByCrcs(explicitCrcs)
+      } else {
+        exportData = await fetchContribuintesForExport(filters)
+      }
+
+      let csv = 'CRC;CPF_CNPJ\n'
+      exportData.forEach((c) => {
+        csv += `${c.crc};"${c.cgccpf || ''}"\n`
+      })
+      downloadCsv(csv, `enriquecimento_${processId}.csv`)
+    } catch (err) {
+      console.error('Erro ao exportar processo:', err)
+      toast.error('Erro ao exportar dados do processo.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, process: any) => {
@@ -154,13 +196,33 @@ export function EnriquecimentoManager({
             Gerencie exportação e importação de dados enriquecidos.
           </p>
         </div>
-        {hasExplicitSelection && (
+
+        {effectiveSelectedCount > 0 ? (
           <p className="text-sm text-primary font-medium">
-            {selectedCrcs.length} contribuinte(s) selecionado(s) serão incluídos no novo processo.
+            {effectiveSelectedCount} contribuinte(s) selecionado(s) serão incluídos no novo
+            processo.
+          </p>
+        ) : (
+          <p className="text-sm text-amber-600 font-medium">
+            Nenhum contribuinte selecionado. Selecione registros na tabela para gerar o
+            enriquecimento.
           </p>
         )}
-        <Button onClick={handleExportNew} disabled={loading}>
-          <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
+
+        <Button
+          onClick={handleExportNew}
+          disabled={loading || effectiveSelectedCount === 0}
+          className="w-full sm:w-auto"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Gerando enriquecimento...
+            </>
+          ) : (
+            <>
+              <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
+            </>
+          )}
         </Button>
       </div>
 
@@ -207,11 +269,12 @@ export function EnriquecimentoManager({
                           variant="outline"
                           size="sm"
                           onClick={() => handleExportExisting(p.id)}
+                          disabled={loading}
                         >
                           <Download className="w-4 h-4 mr-1" /> Exportar
                         </Button>
                         <div className="relative">
-                          <Button size="sm" variant="default" className="w-full">
+                          <Button size="sm" variant="default" className="w-full" disabled={loading}>
                             <Upload className="w-4 h-4 mr-1" /> Importar
                           </Button>
                           <input
@@ -225,6 +288,7 @@ export function EnriquecimentoManager({
                           variant="ghost"
                           size="sm"
                           className="text-destructive"
+                          disabled={loading}
                           onClick={async () => {
                             await supabase
                               .from('processos_enriquecimento')

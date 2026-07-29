@@ -828,6 +828,7 @@ export type Database = {
       processos_enriquecimento: {
         Row: {
           carteira_id: string | null
+          crcs: Json | null
           created_at: string
           id: string
           quantidade_registros: number | null
@@ -837,6 +838,7 @@ export type Database = {
         }
         Insert: {
           carteira_id?: string | null
+          crcs?: Json | null
           created_at?: string
           id?: string
           quantidade_registros?: number | null
@@ -846,6 +848,7 @@ export type Database = {
         }
         Update: {
           carteira_id?: string | null
+          crcs?: Json | null
           created_at?: string
           id?: string
           quantidade_registros?: number | null
