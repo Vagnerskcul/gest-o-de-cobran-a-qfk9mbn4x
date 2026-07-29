@@ -15,6 +15,7 @@ import { Download, Upload, XCircle, Plus } from 'lucide-react'
 import { ImportDialog } from './ImportDialog'
 import {
   fetchContribuintesForExport,
+  fetchContribuintesByCrcs,
   type ContribuinteWithContatos,
   type EnriquecimentoFilterState,
 } from '@/services/contribuintes'
@@ -22,10 +23,18 @@ import {
 interface Props {
   filters: EnriquecimentoFilterState
   contribuintes: ContribuinteWithContatos[]
+  selectedCrcs: number[]
+  allSelected: boolean
   onLogAdded: () => void
 }
 
-export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Props) {
+export function EnriquecimentoManager({
+  filters,
+  contribuintes,
+  selectedCrcs,
+  allSelected,
+  onLogAdded,
+}: Props) {
   const [processos, setProcessos] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [importDialog, setImportDialog] = useState<any>(null)
@@ -42,8 +51,19 @@ export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Pr
     loadProcessos()
   }, [])
 
-  const buildCsv = async (): Promise<{ csv: string; count: number }> => {
-    const exportData = await fetchContribuintesForExport(filters)
+  const hasExplicitSelection = selectedCrcs.length > 0 && !allSelected
+
+  const buildCsv = async (
+    explicitCrcs?: number[] | null,
+  ): Promise<{ csv: string; count: number }> => {
+    let exportData: { crc: number; cgccpf: string | null }[]
+
+    if (explicitCrcs && explicitCrcs.length > 0) {
+      exportData = await fetchContribuintesByCrcs(explicitCrcs)
+    } else {
+      exportData = await fetchContribuintesForExport(filters)
+    }
+
     let csv = 'CRC;CPF_CNPJ\n'
     exportData.forEach((c) => {
       csv += `${c.crc};"${c.cgccpf || ''}"\n`
@@ -61,16 +81,21 @@ export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Pr
   const handleExportNew = async () => {
     setLoading(true)
     const { data: user } = await supabase.auth.getUser()
-    const { csv, count } = await buildCsv()
+
+    const crcsToUse = hasExplicitSelection ? selectedCrcs : null
+    const { csv, count } = await buildCsv(crcsToUse)
+
     const { data: proc } = await supabase
       .from('processos_enriquecimento')
       .insert({
         carteira_id: filters.carteiraIds.length === 1 ? filters.carteiraIds[0] : null,
         user_id: user?.user?.id,
         quantidade_registros: count,
-      })
+        crcs: crcsToUse,
+      } as any)
       .select()
       .single()
+
     downloadCsv(csv, `enriquecimento_${proc?.id || 'export'}.csv`)
     await loadProcessos()
     onLogAdded()
@@ -79,7 +104,9 @@ export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Pr
 
   const handleExportExisting = async (processId: string) => {
     setLoading(true)
-    const { csv } = await buildCsv()
+    const process = processos.find((p) => p.id === processId)
+    const explicitCrcs = (process as any)?.crcs as number[] | null
+    const { csv } = await buildCsv(explicitCrcs)
     downloadCsv(csv, `enriquecimento_${processId}.csv`)
     setLoading(false)
   }
@@ -127,6 +154,11 @@ export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Pr
             Gerencie exportação e importação de dados enriquecidos.
           </p>
         </div>
+        {hasExplicitSelection && (
+          <p className="text-sm text-primary font-medium">
+            {selectedCrcs.length} contribuinte(s) selecionado(s) serão incluídos no novo processo.
+          </p>
+        )}
         <Button onClick={handleExportNew} disabled={loading}>
           <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
         </Button>

@@ -93,6 +93,22 @@ export async function fetchContribuintesForExport(
   return data
 }
 
+export async function fetchContribuintesByCrcs(
+  crcs: number[],
+): Promise<{ crc: number; cgccpf: string | null }[]> {
+  const results: { crc: number; cgccpf: string | null }[] = []
+  for (let i = 0; i < crcs.length; i += 500) {
+    const chunk = crcs.slice(i, i + 500)
+    const { data, error } = await supabase
+      .from('Contribuintes')
+      .select('CRC, CgcCpf')
+      .in('CRC', chunk)
+    if (error || !data) continue
+    results.push(...(data as any[]).map((d) => ({ crc: d.CRC, cgccpf: d.CgcCpf })))
+  }
+  return results
+}
+
 const SELECT_COLUMNS =
   'CRC, Nome, CgcCpf, Email, Telefones, TpPessoa, contatos(id, tipo, valor, principal)'
 

@@ -419,7 +419,13 @@ export default function Enriquecimento() {
             <SheetDescription>Exportação e importação de dados enriquecidos.</SheetDescription>
           </SheetHeader>
           <div className="flex-1 p-6 overflow-auto min-h-0">
-            <EnriquecimentoManager filters={filters} contribuintes={data} onLogAdded={loadData} />
+            <EnriquecimentoManager
+              filters={filters}
+              contribuintes={data}
+              onLogAdded={loadData}
+              selectedCrcs={Array.from(selectedCrcs)}
+              allSelected={allSelected}
+            />
           </div>
         </SheetContent>
       </Sheet>
