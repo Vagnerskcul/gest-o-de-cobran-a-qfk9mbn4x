@@ -13,6 +13,8 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowDown,
+  Eye,
+  GitCommitHorizontal,
 } from 'lucide-react'
 import {
   Table,
@@ -61,7 +63,6 @@ import { DisparoLoteModal } from '@/components/DisparoLoteModal'
 import { WalletDisparosTabs } from '@/components/WalletDisparosTabs'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { TimelineModal } from '@/components/TimelineModal'
-import { Eye, GitCommitHorizontal } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -170,9 +171,74 @@ export default function WalletDetails() {
 
         const { data: debChunk } = await supabase
           .from('Debitos')
-          .select('IdGuia, VlrTotalGuia, VlrParcela, status, baixas_debitos(valor_pago)')
+          .select(
+            'IdGuia, VlrTotalGuia, VlrParcela, status, IdDevedor, IdOrigem, baixas_debitos(valor_pago)',
+          )
           .in('IdGuia', chunk)
         if (debChunk) debitosData.push(...debChunk)
+      }
+
+      // Fallback: Collect any missing CRCs or missing IdOrigem to guarantee taxpayer resolution
+      const crcsToFetch = new Set<number>()
+      const origemsToFetch = new Set<number>()
+
+      matViewData.forEach((m: any) => {
+        if (m.CRC) crcsToFetch.add(m.CRC)
+        if (m.IdDevedor) crcsToFetch.add(m.IdDevedor)
+        if ((!m.Nome || m.Nome === 'Contribuinte Não Identificado') && m.IdOrigem) {
+          origemsToFetch.add(m.IdOrigem)
+        }
+      })
+
+      debitosData.forEach((d: any) => {
+        if (d.IdDevedor) crcsToFetch.add(d.IdDevedor)
+        if (d.IdOrigem && !d.IdDevedor) origemsToFetch.add(d.IdOrigem)
+      })
+
+      // Query Fisico_outros for any unresolved IdOrigem entries
+      const origemToCrcMap = new Map<number, number>()
+      if (origemsToFetch.size > 0) {
+        const origemsArray = Array.from(origemsToFetch)
+        for (let i = 0; i < origemsArray.length; i += chunkSize) {
+          const chunk = origemsArray.slice(i, i + chunkSize)
+          const { data: foChunk } = await supabase
+            .from('Fisico_outros')
+            .select('IdFisico, Crc, EhPrincipal, DtSaida')
+            .in('IdFisico', chunk)
+
+          if (foChunk) {
+            foChunk.forEach((fo: any) => {
+              if (fo.Crc && !fo.DtSaida && fo.IdFisico) {
+                const isPrincipal = ['S', 'SIM', '1', 'TRUE', 'P', 'PRINCIPAL'].includes(
+                  String(fo.EhPrincipal || '')
+                    .trim()
+                    .toUpperCase(),
+                )
+                if (isPrincipal || !origemToCrcMap.has(fo.IdFisico)) {
+                  origemToCrcMap.set(fo.IdFisico, fo.Crc)
+                  crcsToFetch.add(fo.Crc)
+                }
+              }
+            })
+          }
+        }
+      }
+
+      // Query Contribuintes for all collected CRCs
+      const contribMap = new Map<number, { Nome: string; CgcCpf: string }>()
+      if (crcsToFetch.size > 0) {
+        const crcsArray = Array.from(crcsToFetch)
+        for (let i = 0; i < crcsArray.length; i += chunkSize) {
+          const chunk = crcsArray.slice(i, i + chunkSize)
+          const { data: contribChunk } = await supabase
+            .from('Contribuintes')
+            .select('CRC, Nome, CgcCpf')
+            .in('CRC', chunk)
+
+          if (contribChunk) {
+            contribChunk.forEach((c: any) => contribMap.set(c.CRC, c))
+          }
+        }
       }
 
       const mapped = guiaIds.map((guiaId: number) => {
@@ -220,6 +286,20 @@ export default function WalletDetails() {
           valorGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
         }
 
+        const idFisico = mat?.IdOrigem || debitos.find((d: any) => d.IdOrigem)?.IdOrigem || null
+        const resolvedCrc =
+          mat?.CRC ||
+          mat?.IdDevedor ||
+          debitos.find((d: any) => d.IdDevedor)?.IdDevedor ||
+          (idFisico ? origemToCrcMap.get(idFisico) : null)
+        const contrib = resolvedCrc ? contribMap.get(resolvedCrc) : null
+
+        const nome =
+          (mat?.Nome && mat.Nome !== 'Contribuinte Não Identificado' ? mat.Nome : null) ||
+          contrib?.Nome ||
+          'Contribuinte Não Identificado'
+        const cpfCnpj = mat?.CgcCpf || contrib?.CgcCpf || '---'
+
         return {
           debito_id: guiaId,
           apenasTitularAtivoUnico,
@@ -229,11 +309,11 @@ export default function WalletDetails() {
           rawStatus,
           labelStatus,
           inscricao: mat?.Inscricao || 'N/I',
-          crc: mat?.CRC,
-          nome: mat?.Nome || 'Contribuinte Não Identificado',
-          cpfCnpj: mat?.CgcCpf || '---',
+          crc: resolvedCrc,
+          nome,
+          cpfCnpj,
           exercicio: mat?.ExercicioLancto || 'N/I',
-          idFisico: mat?.IdOrigem || 'N/I',
+          idFisico: idFisico || 'N/I',
           tributo: mat?.tributo_abreviacao || mat?.tributo_descricao || 'N/I',
         }
       })

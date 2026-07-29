@@ -277,6 +277,37 @@ Deno.serve(async (req: Request) => {
       if (debitosError) throw new Error('Erro ao buscar débitos: ' + debitosError.message)
 
       if (debitosChunk && debitosChunk.length > 0) {
+        // Dynamic fallback: resolve missing IdDevedor from Fisico_outros
+        const missingDevedorFisicos = debitosChunk
+          .filter((d) => d.IdDevedor == null && d.IdOrigem != null)
+          .map((d) => d.IdOrigem)
+        if (missingDevedorFisicos.length > 0) {
+          const { data: fos } = await supabase
+            .from('Fisico_outros')
+            .select('IdFisico, Crc, EhPrincipal, DtSaida')
+            .in('IdFisico', missingDevedorFisicos)
+          if (fos && fos.length > 0) {
+            const foMap = new Map<number, number>()
+            for (const fo of fos) {
+              if (fo.Crc && !fo.DtSaida && fo.IdFisico) {
+                const isPrincipal = ['S', 'SIM', '1', 'TRUE', 'P', 'PRINCIPAL'].includes(
+                  String(fo.EhPrincipal || '')
+                    .trim()
+                    .toUpperCase(),
+                )
+                if (isPrincipal || !foMap.has(fo.IdFisico)) {
+                  foMap.set(fo.IdFisico, fo.Crc)
+                }
+              }
+            }
+            for (const d of debitosChunk) {
+              if (d.IdDevedor == null && d.IdOrigem != null && foMap.has(d.IdOrigem)) {
+                d.IdDevedor = foMap.get(d.IdOrigem)
+              }
+            }
+          }
+        }
+
         allDebitos.push(...debitosChunk)
         const crcSet = new Set<number>()
         const fisicoSet = new Set<number>()
@@ -343,7 +374,6 @@ Deno.serve(async (req: Request) => {
     const groupViewData = new Map<string, any>()
 
     // Always fetch by IdGuia to ensure we only aggregate SELECTED debitos
-    // (not all debts for a taxpayer) — critical for accurate consolidated totals
     const guiaSet = new Set<number>()
     for (const g of groups) {
       if (g.idGuia != null) guiaSet.add(g.idGuia)
@@ -360,7 +390,6 @@ Deno.serve(async (req: Request) => {
       if (!viewData) continue
 
       if (groupMode === 'cadastro') {
-        // Group view rows by CRC to consolidate all selected guias for the same taxpayer
         const byCrc = new Map<number, any[]>()
         for (const v of viewData) {
           if (v.CRC != null) {
@@ -372,7 +401,6 @@ Deno.serve(async (req: Request) => {
           groupViewData.set(`crc_${crc}`, consolidateViewRows(rows))
         }
       } else if (groupMode === 'inscricao') {
-        // Group view rows by IdOrigem (Inscrição)
         const byOrigem = new Map<number, any[]>()
         for (const v of viewData) {
           if (v.IdOrigem != null) {
@@ -384,7 +412,6 @@ Deno.serve(async (req: Request) => {
           groupViewData.set(`insc_${origem}`, consolidateViewRows(rows))
         }
       } else {
-        // Group view rows by IdGuia for per-guia consolidation
         const byGuia = new Map<number, any[]>()
         for (const v of viewData) {
           if (v.IdGuia != null) {
@@ -398,8 +425,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Fallback: for groups without view data (e.g., all debitos in active wallets),
-    // compute consolidated values directly from the debito records
     for (const group of groups) {
       if (!groupViewData.has(group.key)) {
         const fallback = consolidateDebitos(group.debitos)
@@ -407,9 +432,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // === TAXPAYER/REGISTRATION-LEVEL AGGREGATION: For "cadastro" or "inscricao" mode, fetch ALL debts ===
-    // for each taxpayer/registration (not just selected guias) and sum vlr_total to produce
-    // the true total outstanding debt for the message.
     if (groupMode === 'cadastro' || groupMode === 'inscricao') {
       const fieldId = groupMode === 'cadastro' ? 'IdDevedor' : 'IdOrigem'
       const idSet = new Set<number>()
@@ -481,9 +503,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // === REGISTRATION-LEVEL (IdOrigem) AGGREGATION ===
-    // Compute total debt per registration (IdOrigem/IdFisico) across ALL guias
-    // Provides the {{valor_total_cadastro}} variable for WhatsApp/Typebot templates
     const origemSet = new Set<number>()
     for (const g of groups) {
       const origemVal = g.debitos[0]?.IdOrigem
@@ -666,18 +685,22 @@ Deno.serve(async (req: Request) => {
         const debitoFallback = group.debitos[0]
         const crc = debitoFallback.IdDevedor
 
-        const { data: contatos } = await supabase
-          .from('contatos')
-          .select('*')
-          .eq('contribuinte_crc', crc)
-
         let destinos: string[] = []
-        if (contatos && contatos.length > 0) {
-          destinos = contatos
-            .filter((c: any) => (channel === 'Email' ? c.tipo === 'email' : c.tipo !== 'email'))
-            .map((c: any) => (channel === 'Email' ? c.valor.trim() : formatPhone(c.valor)))
-            .filter(Boolean)
-        } else {
+        if (crc) {
+          const { data: contatos } = await supabase
+            .from('contatos')
+            .select('*')
+            .eq('contribuinte_crc', crc)
+
+          if (contatos && contatos.length > 0) {
+            destinos = contatos
+              .filter((c: any) => (channel === 'Email' ? c.tipo === 'email' : c.tipo !== 'email'))
+              .map((c: any) => (channel === 'Email' ? c.valor.trim() : formatPhone(c.valor)))
+              .filter(Boolean)
+          }
+        }
+
+        if (destinos.length === 0) {
           if (channel === 'Email' && debitoFallback.Contribuintes?.Email) {
             destinos = debitoFallback.Contribuintes.Email.split(/[,;/]/)
               .map((e: string) => e.trim())
