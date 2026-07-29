@@ -1240,20 +1240,6 @@ export type Database = {
             referencedRelation: 'Guias'
             referencedColumns: ['IdGuia']
           },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
         ]
       }
     }

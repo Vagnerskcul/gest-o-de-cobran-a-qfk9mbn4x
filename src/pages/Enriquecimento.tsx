@@ -1,6 +1,18 @@
-import { useEffect, useState, useMemo, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { Database, Loader2, Search, ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import {
+  Database,
+  Loader2,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  SlidersHorizontal,
+  WandSparkles,
+  Zap,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react'
 import {
   Select,
   SelectContent,
@@ -19,27 +31,64 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from '@/components/ui/sheet'
 import { ContatoEditor } from '@/components/ContatoEditor'
-import { fetchContribuintes, type ContribuinteWithContatos } from '@/services/contribuintes'
+import { EnriquecimentoManager } from '@/components/EnriquecimentoManager'
+import { EnriquecimentoFilters } from '@/components/EnriquecimentoFilters'
+import {
+  fetchContribuintesEnriquecimento,
+  fetchAllContribuinteCrcs,
+  type ContribuinteWithContatos,
+  type EnriquecimentoFilterState,
+} from '@/services/contribuintes'
+import { toast } from 'sonner'
 
-const PAGE_SIZE = 50
+const PAGE_SIZES = [10, 20, 50, 100]
+
+function getPhones(c: ContribuinteWithContatos): string {
+  const fromContatos = (c.contatos || [])
+    .filter((ct) => ct.tipo.includes('telefone') || ct.tipo.includes('celular'))
+    .map((ct) => ct.valor)
+  return fromContatos.length > 0 ? fromContatos.join(', ') : c.Telefones || '-'
+}
+
+function getEmails(c: ContribuinteWithContatos): string {
+  const fromContatos = (c.contatos || []).filter((ct) => ct.tipo === 'email').map((ct) => ct.valor)
+  return fromContatos.length > 0 ? fromContatos.join(', ') : c.Email || '-'
+}
+
+const DEFAULT_FILTERS: EnriquecimentoFilterState = {
+  search: '',
+  cpf: '',
+  carteiraIds: [],
+  contactFilter: 'todos',
+}
 
 export default function Enriquecimento() {
-  const [contribuintes, setContribuintes] = useState<ContribuinteWithContatos[]>([])
+  const [data, setData] = useState<ContribuinteWithContatos[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [totalCount, setTotalCount] = useState(0)
-  const [searchInput, setSearchInput] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
-  const [carteirasOpts, setCarteirasOpts] = useState<any[]>([])
-  const [selectedCarteira, setSelectedCarteira] = useState('todas')
-  const [filterTipo, setFilterTipo] = useState('todos')
+  const [selectedCrcs, setSelectedCrcs] = useState<Set<number>>(new Set())
+  const [allSelected, setAllSelected] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [managerOpen, setManagerOpen] = useState(false)
   const [editing, setEditing] = useState<ContribuinteWithContatos | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [carteirasOpts, setCarteirasOpts] = useState<{ id: string; nome: string }[]>([])
+  const [filters, setFilters] = useState<EnriquecimentoFilterState>(DEFAULT_FILTERS)
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setSearchTerm(searchInput)
+      setFilters((prev) => ({ ...prev, search: searchInput }))
       setPage(1)
     }, 400)
     return () => clearTimeout(t)
@@ -55,201 +104,313 @@ export default function Enriquecimento() {
 
   const loadData = useCallback(async () => {
     setLoading(true)
-    const result = await fetchContribuintes(page, PAGE_SIZE, searchTerm, selectedCarteira)
-    setContribuintes(result.data || [])
+    const result = await fetchContribuintesEnriquecimento(filters, page, pageSize)
+    setData(result.data || [])
     setTotalCount(result.count)
     setLoading(false)
-  }, [page, searchTerm, selectedCarteira])
+  }, [filters, page, pageSize])
 
   useEffect(() => {
     loadData()
   }, [loadData])
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const pageCrcs = data.map((d) => d.CRC)
+  const allPageSelected =
+    pageCrcs.length > 0 && pageCrcs.every((crc) => selectedCrcs.has(crc) || allSelected)
+  const selectedCount = allSelected ? totalCount : selectedCrcs.size
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
 
-  const filtered = useMemo(() => {
-    if (filterTipo === 'todos') return contribuintes
-    return contribuintes.filter((c) => {
-      const contatos = c.contatos || []
-      const hasPhone = contatos.some(
-        (ct) => ct.tipo.includes('telefone') || ct.tipo.includes('celular'),
-      )
-      const hasEmail = contatos.some((ct) => ct.tipo === 'email')
-      if (filterTipo === 'telefone') return !hasPhone
-      if (filterTipo === 'email') return !hasEmail
-      return true
+  const toggleRow = (crc: number) => {
+    setSelectedCrcs((prev) => {
+      const n = new Set(prev)
+      n.has(crc) ? n.delete(crc) : n.add(crc)
+      return n
     })
-  }, [contribuintes, filterTipo])
+    setAllSelected(false)
+  }
+
+  const togglePage = () => {
+    if (allPageSelected) {
+      setSelectedCrcs((prev) => {
+        const n = new Set(prev)
+        pageCrcs.forEach((c) => n.delete(c))
+        return n
+      })
+      setAllSelected(false)
+    } else {
+      setSelectedCrcs((prev) => {
+        const n = new Set(prev)
+        pageCrcs.forEach((c) => n.add(c))
+        return n
+      })
+    }
+  }
+
+  const selectAll = async () => {
+    const crcs = await fetchAllContribuinteCrcs(filters)
+    setSelectedCrcs(new Set(crcs))
+    setAllSelected(true)
+  }
+
+  const deselectPage = () => {
+    setSelectedCrcs((prev) => {
+      const n = new Set(prev)
+      pageCrcs.forEach((c) => n.delete(c))
+      return n
+    })
+    setAllSelected(false)
+  }
+
+  const deselectAll = () => {
+    setSelectedCrcs(new Set())
+    setAllSelected(false)
+  }
+
+  const applyFilters = (fv: EnriquecimentoFilterState) => {
+    setFilters(fv)
+    setSearchInput(fv.search)
+    setFiltersOpen(false)
+    setPage(1)
+    setSelectedCrcs(new Set())
+    setAllSelected(false)
+  }
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
-      <div className="bg-white border-b border-border p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-3">
-            <Database className="w-6 h-6 text-primary" /> Enriquecimento
-          </h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Gerencie dados complementares (Telefones e E-mails) para os contribuintes.
-          </p>
+      <div className="bg-white border-b border-border px-4 py-3 flex flex-wrap items-center gap-3 shadow-sm shrink-0">
+        <div className="flex items-center gap-2">
+          <Database className="w-5 h-5 text-primary" />
+          <h2 className="text-lg font-bold tracking-tight">Enriquecimento</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Buscar por nome, CPF..."
-              className="pl-8 w-[220px] bg-white"
-            />
-          </div>
+        <div className="relative flex-1 min-w-[180px] max-w-[280px]">
+          <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Buscar por nome..."
+            className="pl-8 bg-white h-9"
+          />
+        </div>
+        <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
+          <SlidersHorizontal className="w-4 h-4 mr-1" /> Filtros
+        </Button>
+        {selectedCount > 0 && (
+          <>
+            <Badge variant="secondary" className="h-9 px-3 flex items-center gap-1">
+              {selectedCount} selecionado(s)
+            </Badge>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() =>
+                toast.info('Funcionalidade será implementada com integração de API externa')
+              }
+            >
+              <Zap className="w-4 h-4 mr-1" /> Enriquecer selecionados
+            </Button>
+          </>
+        )}
+        <div className="ml-auto">
+          <Button variant="outline" size="sm" onClick={() => setManagerOpen(true)}>
+            <WandSparkles className="w-4 h-4 mr-1" /> Gerenciar
+          </Button>
+        </div>
+      </div>
+
+      {selectedCount > 0 && (
+        <div className="bg-primary/5 border-b border-primary/10 px-4 py-1.5 flex items-center gap-3 text-xs shrink-0">
+          <button onClick={togglePage} className="text-primary hover:underline">
+            {allPageSelected ? 'Desmarcar página' : 'Selecionar página'}
+          </button>
+          <span className="text-muted-foreground">|</span>
+          {!allSelected ? (
+            <button onClick={selectAll} className="text-primary hover:underline">
+              Selecionar todos ({totalCount})
+            </button>
+          ) : (
+            <button onClick={() => setAllSelected(false)} className="text-primary hover:underline">
+              Desmarcar seleção total
+            </button>
+          )}
+          <span className="text-muted-foreground">|</span>
+          <button onClick={deselectPage} className="text-destructive hover:underline">
+            Desmarcar página
+          </button>
+          <button onClick={deselectAll} className="text-destructive hover:underline">
+            Desmarcar todos
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-auto bg-white min-h-0">
+        <Table>
+          <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+            <TableRow className="h-9">
+              <TableHead className="w-10">
+                <Checkbox checked={allPageSelected} onCheckedChange={togglePage} />
+              </TableHead>
+              <TableHead className="h-9">Nome</TableHead>
+              <TableHead className="h-9">CPF/CNPJ</TableHead>
+              <TableHead className="h-9">Telefone(s)</TableHead>
+              <TableHead className="h-9">Email(s)</TableHead>
+              <TableHead className="h-9">Carteiras</TableHead>
+              <TableHead className="w-10 h-9"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={7} className="h-32 text-center">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
+                </TableCell>
+              </TableRow>
+            ) : data.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
+                  Nenhum contribuinte encontrado.
+                </TableCell>
+              </TableRow>
+            ) : (
+              data.map((c) => {
+                const isSelected = selectedCrcs.has(c.CRC) || allSelected
+                return (
+                  <TableRow
+                    key={c.CRC}
+                    className="h-9 hover:bg-slate-50"
+                    data-state={isSelected ? 'selected' : undefined}
+                  >
+                    <TableCell className="py-1">
+                      <Checkbox checked={isSelected} onCheckedChange={() => toggleRow(c.CRC)} />
+                    </TableCell>
+                    <TableCell className="font-medium text-xs py-1 truncate max-w-[200px]">
+                      {c.Nome || 'Sem nome'}
+                    </TableCell>
+                    <TableCell className="text-xs py-1">{c.CgcCpf || 'N/I'}</TableCell>
+                    <TableCell className="text-xs py-1 truncate max-w-[180px]">
+                      {getPhones(c)}
+                    </TableCell>
+                    <TableCell className="text-xs py-1 truncate max-w-[180px]">
+                      {getEmails(c)}
+                    </TableCell>
+                    <TableCell className="py-1">
+                      <div className="flex gap-1 flex-wrap">
+                        {(c.carteiras || []).slice(0, 2).map((cart) => (
+                          <Badge key={cart.id} variant="outline" className="text-[10px]">
+                            {cart.nome}
+                          </Badge>
+                        ))}
+                        {(c.carteiras || []).length > 2 && (
+                          <span className="text-[10px] text-muted-foreground">
+                            +{c.carteiras!.length - 2}
+                          </span>
+                        )}
+                        {(!c.carteiras || c.carteiras.length === 0) && (
+                          <span className="text-[10px] text-muted-foreground">-</span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0"
+                        onClick={() => setEditing(c)}
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="bg-white border-t border-border px-4 py-2 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>{totalCount} registro(s)</span>
           <Select
-            value={selectedCarteira}
+            value={String(pageSize)}
             onValueChange={(v) => {
-              setSelectedCarteira(v)
+              setPageSize(Number(v))
               setPage(1)
             }}
           >
-            <SelectTrigger className="w-[180px] bg-white">
-              <SelectValue placeholder="Carteira" />
+            <SelectTrigger className="w-[80px] h-8">
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="todas">Todas as Carteiras</SelectItem>
-              {carteirasOpts.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.nome}
+              {PAGE_SIZES.map((s) => (
+                <SelectItem key={s} value={String(s)}>
+                  {s}/pág
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Select value={filterTipo} onValueChange={setFilterTipo}>
-            <SelectTrigger className="w-[150px] bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos</SelectItem>
-              <SelectItem value="telefone">Sem Telefone</SelectItem>
-              <SelectItem value="email">Sem E-mail</SelectItem>
-            </SelectContent>
-          </Select>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 w-8 p-0"
+            disabled={page <= 1}
+            onClick={() => setPage(1)}
+          >
+            <ChevronsLeft className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 w-8 p-0"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <span className="text-xs px-2">
+            {page} / {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 w-8 p-0"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 w-8 p-0"
+            disabled={page >= totalPages}
+            onClick={() => setPage(totalPages)}
+          >
+            <ChevronsRight className="w-4 h-4" />
+          </Button>
         </div>
       </div>
 
-      <div className="p-4 md:p-6 flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
-        <div className="w-full lg:w-2/3 bg-white border border-border rounded-lg shadow-sm flex flex-col min-h-0">
-          <div className="p-4 border-b bg-slate-50">
-            <h3 className="font-medium text-sm">
-              Contribuintes ({totalCount} total
-              {filtered.length !== contribuintes.length ? `, ${filtered.length} filtrados` : ''})
-            </h3>
-          </div>
-          <div className="flex-1 overflow-auto">
-            <Table>
-              <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
-                <TableRow>
-                  <TableHead>Contribuinte</TableHead>
-                  <TableHead>CPF/CNPJ</TableHead>
-                  <TableHead>Contatos</TableHead>
-                  <TableHead className="w-12"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="h-32 text-center">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                    </TableCell>
-                  </TableRow>
-                ) : filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
-                      Nenhum contribuinte encontrado.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filtered.map((c) => {
-                    const contatos = c.contatos || []
-                    const hasPhone = contatos.some(
-                      (ct) => ct.tipo.includes('telefone') || ct.tipo.includes('celular'),
-                    )
-                    const hasEmail = contatos.some((ct) => ct.tipo === 'email')
-                    return (
-                      <TableRow key={c.CRC}>
-                        <TableCell className="font-medium text-xs">
-                          {c.Nome || 'Sem nome'}
-                        </TableCell>
-                        <TableCell className="text-xs">{c.CgcCpf || 'N/I'}</TableCell>
-                        <TableCell>
-                          <div className="flex gap-1 flex-wrap items-center">
-                            {!hasPhone && (
-                              <Badge variant="destructive" className="text-[10px]">
-                                Sem Telefone
-                              </Badge>
-                            )}
-                            {!hasEmail && (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] text-amber-600 border-amber-600"
-                              >
-                                Sem E-mail
-                              </Badge>
-                            )}
-                            {hasPhone && hasEmail && (
-                              <Badge variant="default" className="text-[10px]">
-                                Completo
-                              </Badge>
-                            )}
-                            {contatos.length > 0 && (
-                              <span className="text-[10px] text-muted-foreground ml-1">
-                                {contatos.length} contato(s)
-                              </span>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Button variant="ghost" size="sm" onClick={() => setEditing(c)}>
-                            <Pencil className="w-4 h-4 text-slate-500" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="p-3 border-t flex items-center justify-between bg-slate-50">
-            <span className="text-xs text-muted-foreground">
-              Página {page} de {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
+      <EnriquecimentoFilters
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        onApply={applyFilters}
+        currentFilters={filters}
+        carteiras={carteirasOpts}
+      />
 
-        <div className="w-full lg:w-1/3 bg-white p-4 md:p-6 rounded-lg border shadow-sm flex flex-col min-h-0">
-          <EnriquecimentoManager
-            carteiraId={selectedCarteira}
-            contribuintes={filtered}
-            onLogAdded={loadData}
-          />
-        </div>
-      </div>
+      <Sheet open={managerOpen} onOpenChange={setManagerOpen}>
+        <SheetContent side="right" className="w-[500px] sm:w-[600px] flex flex-col p-0">
+          <SheetHeader className="p-6 pb-2 border-b">
+            <SheetTitle>Gerenciar Enriquecimento</SheetTitle>
+            <SheetDescription>Exportação e importação de dados enriquecidos.</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 p-6 overflow-auto min-h-0">
+            <EnriquecimentoManager filters={filters} contribuintes={data} onLogAdded={loadData} />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <ContatoEditor contribuinte={editing} onClose={() => setEditing(null)} onSaved={loadData} />
     </div>

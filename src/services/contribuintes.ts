@@ -7,6 +7,11 @@ export interface ContatoRow {
   principal: boolean | null
 }
 
+export interface CarteiraInfo {
+  id: string
+  nome: string
+}
+
 export interface ContribuinteWithContatos {
   CRC: number
   Nome: string | null
@@ -15,12 +20,64 @@ export interface ContribuinteWithContatos {
   Telefones: string | null
   TpPessoa: string | null
   contatos: ContatoRow[]
+  carteiras?: CarteiraInfo[]
 }
 
 export interface FetchResult {
   data: ContribuinteWithContatos[] | null
   count: number
   error: string | null
+}
+
+export interface EnriquecimentoFilterState {
+  search: string
+  cpf: string
+  carteiraIds: string[]
+  contactFilter: string
+}
+
+export async function fetchContribuintesEnriquecimento(
+  filters: EnriquecimentoFilterState,
+  page: number,
+  pageSize: number,
+): Promise<FetchResult> {
+  const { data, error } = await supabase.rpc('get_contribuintes_enriquecimento', {
+    p_search: filters.search || '',
+    p_cpf: filters.cpf || '',
+    p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,
+    p_contact_filter: filters.contactFilter || 'todos',
+    p_limit: pageSize,
+    p_offset: (page - 1) * pageSize,
+  })
+  if (error) return { data: null, count: 0, error: error.message }
+  const result = data as { data: ContribuinteWithContatos[]; total: number }
+  return { data: result.data || [], count: result.total || 0, error: null }
+}
+
+export async function fetchAllContribuinteCrcs(
+  filters: EnriquecimentoFilterState,
+): Promise<number[]> {
+  const { data, error } = await supabase.rpc('get_enriquecimento_all_crcs', {
+    p_search: filters.search || '',
+    p_cpf: filters.cpf || '',
+    p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,
+    p_contact_filter: filters.contactFilter || 'todos',
+  })
+  if (error || !data) return []
+  return data.map((d: any) => d.crc)
+}
+
+export async function fetchContribuintesForExport(
+  filters: EnriquecimentoFilterState,
+): Promise<{ crc: number; cgccpf: string | null }[]> {
+  const { data, error } = await supabase.rpc('get_enriquecimento_export', {
+    p_search: filters.search || '',
+    p_cpf: filters.cpf || '',
+    p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,
+    p_contact_filter: filters.contactFilter || 'todos',
+  })
+  if (error || !data) return []
+  return data
 }
 
 const SELECT_COLUMNS =
@@ -33,7 +90,6 @@ function applySearch(query: any, searchTerm: string) {
 
 async function fetchCrcsByCarteira(carteiraId: string): Promise<number[]> {
   const { data, error } = await supabase.rpc('get_crcs_by_carteira', { p_carteira_id: carteiraId })
-
   if (error || !data) return []
   return [...(new Set(data.map((d: any) => d.crc).filter(Boolean)) as number[])]
 }
@@ -51,7 +107,6 @@ export async function fetchContribuintes(
   if (carteiraId !== 'todas') {
     const crcs = await fetchCrcsByCarteira(carteiraId)
     if (crcs.length === 0) return { data: [], count: 0, error: null }
-
     if (crcs.length <= 500) {
       let q = supabase
         .from('Contribuintes')
@@ -62,7 +117,6 @@ export async function fetchContribuintes(
       if (error) return { data: null, count: 0, error: error.message }
       return { data: (data as ContribuinteWithContatos[]) || [], count: count || 0, error: null }
     }
-
     const all: ContribuinteWithContatos[] = []
     for (let i = 0; i < crcs.length; i += 500) {
       const chunk = crcs.slice(i, i + 500)

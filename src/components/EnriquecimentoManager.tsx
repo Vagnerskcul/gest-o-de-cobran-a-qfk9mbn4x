@@ -10,51 +10,77 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Download, Upload, XCircle, Plus } from 'lucide-react'
 import { ImportDialog } from './ImportDialog'
+import {
+  fetchContribuintesForExport,
+  type ContribuinteWithContatos,
+  type EnriquecimentoFilterState,
+} from '@/services/contribuintes'
 
-export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }: any) {
+interface Props {
+  filters: EnriquecimentoFilterState
+  contribuintes: ContribuinteWithContatos[]
+  onLogAdded: () => void
+}
+
+export function EnriquecimentoManager({ filters, contribuintes, onLogAdded }: Props) {
   const [processos, setProcessos] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [importDialog, setImportDialog] = useState<any>(null)
 
   const loadProcessos = async () => {
-    let q = supabase
+    const { data } = await supabase
       .from('processos_enriquecimento')
       .select('*')
       .order('created_at', { ascending: false })
-    if (carteiraId && carteiraId !== 'todas') {
-      q = q.eq('carteira_id', carteiraId)
-    } else {
-      q = q.is('carteira_id', null)
-    }
-    const { data } = await q
     setProcessos(data || [])
   }
 
   useEffect(() => {
     loadProcessos()
-  }, [carteiraId])
+  }, [])
 
-  const exportCsv = () => {
+  const buildCsv = async (): Promise<{ csv: string; count: number }> => {
+    const exportData = await fetchContribuintesForExport(filters)
     let csv = 'CRC;CPF_CNPJ\n'
-    contribuintes.forEach((c) => (csv += `${c.CRC};"${c.CgcCpf || ''}"\n`))
+    exportData.forEach((c) => {
+      csv += `${c.crc};"${c.cgccpf || ''}"\n`
+    })
+    return { csv, count: exportData.length }
+  }
+
+  const downloadCsv = (csv: string, filename: string) => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
-    a.download = `exportacao_${carteiraId === 'todas' ? 'global' : carteiraId}.csv`
+    a.download = filename
     a.click()
   }
 
   const handleExportNew = async () => {
     setLoading(true)
     const { data: user } = await supabase.auth.getUser()
-    await supabase.from('processos_enriquecimento').insert({
-      carteira_id: carteiraId === 'todas' ? null : carteiraId,
-      user_id: user?.user?.id,
-    })
-    exportCsv()
+    const { csv, count } = await buildCsv()
+    const { data: proc } = await supabase
+      .from('processos_enriquecimento')
+      .insert({
+        carteira_id: filters.carteiraIds.length === 1 ? filters.carteiraIds[0] : null,
+        user_id: user?.user?.id,
+        quantidade_registros: count,
+      })
+      .select()
+      .single()
+    downloadCsv(csv, `enriquecimento_${proc?.id || 'export'}.csv`)
     await loadProcessos()
     onLogAdded()
+    setLoading(false)
+  }
+
+  const handleExportExisting = async (processId: string) => {
+    setLoading(true)
+    const { csv } = await buildCsv()
+    downloadCsv(csv, `enriquecimento_${processId}.csv`)
     setLoading(false)
   }
 
@@ -79,108 +105,120 @@ export function EnriquecimentoManager({ carteiraId, contribuintes, onLogAdded }:
     e.target.value = ''
   }
 
+  const handleImportSuccess = async () => {
+    const processId = importDialog?.process?.id
+    if (processId) {
+      await supabase
+        .from('processos_enriquecimento')
+        .update({ status: 'Concluído' })
+        .eq('id', processId)
+    }
+    loadProcessos()
+    onLogAdded()
+    setImportDialog(null)
+  }
+
   return (
     <div className="flex flex-col h-full gap-4 w-full">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col gap-2">
         <div>
           <h3 className="text-lg font-medium">Processos de Enriquecimento</h3>
           <p className="text-sm text-muted-foreground">
-            Gerencie a exportação e importação de dados enriquecidos.
+            Gerencie exportação e importação de dados enriquecidos.
           </p>
         </div>
         <Button onClick={handleExportNew} disabled={loading}>
-          <Plus className="w-4 h-4 mr-2" /> Novo Enriquecimento
+          <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
         </Button>
       </div>
 
-      <div className="border rounded-md bg-white flex-1 flex flex-col min-h-0">
-        <div className="flex-1 overflow-auto">
-          <Table>
-            <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+      <ScrollArea className="flex-1 border rounded-md bg-white">
+        <Table>
+          <TableHeader className="bg-slate-50 sticky top-0 z-10">
+            <TableRow>
+              <TableHead className="w-[28%]">Data</TableHead>
+              <TableHead className="w-[18%]">Status</TableHead>
+              <TableHead className="w-[14%]">Registros</TableHead>
+              <TableHead className="text-right w-[40%]">Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {processos.length === 0 && (
               <TableRow>
-                <TableHead className="w-[25%]">Data</TableHead>
-                <TableHead className="w-[25%]">Status</TableHead>
-                <TableHead className="text-right w-[50%]">Ações</TableHead>
+                <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
+                  Nenhum processo.
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {processos.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                    Nenhum processo.
-                  </TableCell>
-                </TableRow>
-              )}
-              {processos.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="text-sm">
-                    {new Date(p.created_at).toLocaleString()}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        p.status === 'Concluído'
-                          ? 'default'
-                          : p.status === 'Cancelado'
-                            ? 'destructive'
-                            : 'secondary'
-                      }
-                    >
-                      {p.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      {p.status === 'Aguardando Importação' && (
-                        <>
-                          <Button variant="outline" size="sm" onClick={exportCsv}>
-                            <Download className="w-4 h-4 mr-1" /> Exportar
+            )}
+            {processos.map((p) => (
+              <TableRow key={p.id}>
+                <TableCell className="text-sm">{new Date(p.created_at).toLocaleString()}</TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      p.status === 'Concluído'
+                        ? 'default'
+                        : p.status === 'Cancelado'
+                          ? 'destructive'
+                          : 'secondary'
+                    }
+                  >
+                    {p.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-sm">{p.quantidade_registros || '-'}</TableCell>
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-2">
+                    {p.status === 'Aguardando Importação' && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleExportExisting(p.id)}
+                        >
+                          <Download className="w-4 h-4 mr-1" /> Exportar
+                        </Button>
+                        <div className="relative">
+                          <Button size="sm" variant="default" className="w-full">
+                            <Upload className="w-4 h-4 mr-1" /> Importar
                           </Button>
-                          <div className="relative">
-                            <Button size="sm" variant="default" className="w-full">
-                              <Upload className="w-4 h-4 mr-1" /> Importar
-                            </Button>
-                            <input
-                              type="file"
-                              accept=".csv"
-                              className="absolute inset-0 opacity-0 cursor-pointer"
-                              onChange={(e) => handleFileSelect(e, p)}
-                            />
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={async () => {
-                              await supabase
-                                .from('processos_enriquecimento')
-                                .update({ status: 'Cancelado' })
-                                .eq('id', p.id)
-                              loadProcessos()
-                            }}
-                            className="text-destructive"
-                          >
-                            <XCircle className="w-4 h-4 mr-1" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+                          <input
+                            type="file"
+                            accept=".csv"
+                            className="absolute inset-0 opacity-0 cursor-pointer"
+                            onChange={(e) => handleFileSelect(e, p)}
+                          />
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive"
+                          onClick={async () => {
+                            await supabase
+                              .from('processos_enriquecimento')
+                              .update({ status: 'Cancelado' })
+                              .eq('id', p.id)
+                            loadProcessos()
+                          }}
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </ScrollArea>
 
       {importDialog && (
         <ImportDialog
           dialog={importDialog}
           contribuintes={contribuintes}
           onClose={() => setImportDialog(null)}
-          onSuccess={() => {
-            loadProcessos()
-            onLogAdded()
-          }}
+          onSuccess={handleImportSuccess}
         />
       )}
     </div>
