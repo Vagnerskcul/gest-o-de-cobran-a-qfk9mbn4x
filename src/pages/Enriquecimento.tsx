@@ -263,13 +263,13 @@ export default function Enriquecimento() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
+              <TableRow key="loading">
                 <TableCell colSpan={7} className="h-32 text-center">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                 </TableCell>
               </TableRow>
             ) : data.length === 0 ? (
-              <TableRow>
+              <TableRow key="empty">
                 <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
                   Nenhum contribuinte encontrado.
                 </TableCell>
