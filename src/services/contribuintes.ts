@@ -50,8 +50,21 @@ export async function fetchContribuintesEnriquecimento(
     p_offset: (page - 1) * pageSize,
   })
   if (error) return { data: null, count: 0, error: error.message }
-  const result = data as { data: ContribuinteWithContatos[]; total: number }
-  return { data: result.data || [], count: result.total || 0, error: null }
+  const result = data as { data: any[]; total: number }
+  const rawList = result.data || []
+
+  const normalizedData: ContribuinteWithContatos[] = rawList.map((item: any) => ({
+    CRC: Number(item.CRC ?? item.crc),
+    Nome: item.Nome ?? item.nome ?? null,
+    CgcCpf: item.CgcCpf ?? item.cgccpf ?? null,
+    Email: item.Email ?? item.email ?? null,
+    Telefones: item.Telefones ?? item.telefones ?? null,
+    TpPessoa: item.TpPessoa ?? item.tppessoa ?? null,
+    contatos: item.contatos || [],
+    carteiras: item.carteiras || [],
+  }))
+
+  return { data: normalizedData, count: result.total || 0, error: null }
 }
 
 export async function fetchAllContribuinteCrcs(

@@ -54,14 +54,16 @@ const PAGE_SIZES = [10, 20, 50, 100]
 
 function getPhones(c: ContribuinteWithContatos): string {
   const fromContatos = (c.contatos || [])
-    .filter((ct) => ct.tipo.includes('telefone') || ct.tipo.includes('celular'))
+    .filter((ct) => ct.tipo && (ct.tipo.includes('telefone') || ct.tipo.includes('celular')))
     .map((ct) => ct.valor)
-  return fromContatos.length > 0 ? fromContatos.join(', ') : c.Telefones || '-'
+  if (fromContatos.length > 0) return fromContatos.join(', ')
+  return c.Telefones && c.Telefones.trim() !== '' ? c.Telefones : '-'
 }
 
 function getEmails(c: ContribuinteWithContatos): string {
   const fromContatos = (c.contatos || []).filter((ct) => ct.tipo === 'email').map((ct) => ct.valor)
-  return fromContatos.length > 0 ? fromContatos.join(', ') : c.Email || '-'
+  if (fromContatos.length > 0) return fromContatos.join(', ')
+  return c.Email && c.Email.trim() !== '' ? c.Email : '-'
 }
 
 const DEFAULT_FILTERS: EnriquecimentoFilterState = {
@@ -98,7 +100,8 @@ export default function Enriquecimento() {
     supabase
       .from('carteiras')
       .select('id, nome')
-      .order('created_at', { ascending: false })
+      .neq('status', 'Excluida')
+      .order('nome', { ascending: true })
       .then(({ data }) => setCarteirasOpts(data || []))
   }, [])
 
@@ -286,10 +289,15 @@ export default function Enriquecimento() {
                     <TableCell className="py-1">
                       <Checkbox checked={isSelected} onCheckedChange={() => toggleRow(c.CRC)} />
                     </TableCell>
-                    <TableCell className="font-medium text-xs py-1 truncate max-w-[200px]">
-                      {c.Nome || 'Sem nome'}
+                    <TableCell
+                      className="font-medium text-xs py-1 truncate max-w-[200px]"
+                      title={c.Nome || undefined}
+                    >
+                      {c.Nome && c.Nome.trim() !== '' ? c.Nome : 'Sem nome'}
                     </TableCell>
-                    <TableCell className="text-xs py-1">{c.CgcCpf || 'N/I'}</TableCell>
+                    <TableCell className="text-xs py-1">
+                      {c.CgcCpf && c.CgcCpf.trim() !== '' ? c.CgcCpf : 'N/I'}
+                    </TableCell>
                     <TableCell className="text-xs py-1 truncate max-w-[180px]">
                       {getPhones(c)}
                     </TableCell>
