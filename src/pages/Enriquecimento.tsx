@@ -123,7 +123,11 @@ export default function Enriquecimento() {
   const toggleRow = (crc: number) => {
     setSelectedCrcs((prev) => {
       const n = new Set(prev)
-      n.has(crc) ? n.delete(crc) : n.add(crc)
+      if (n.has(crc)) {
+        n.delete(crc)
+      } else {
+        n.add(crc)
+      }
       return n
     })
     setAllSelected(false)
