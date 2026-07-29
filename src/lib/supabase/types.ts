@@ -830,6 +830,7 @@ export type Database = {
           carteira_id: string | null
           created_at: string
           id: string
+          quantidade_registros: number | null
           status: string
           updated_at: string
           user_id: string | null
@@ -838,6 +839,7 @@ export type Database = {
           carteira_id?: string | null
           created_at?: string
           id?: string
+          quantidade_registros?: number | null
           status?: string
           updated_at?: string
           user_id?: string | null
@@ -846,6 +848,7 @@ export type Database = {
           carteira_id?: string | null
           created_at?: string
           id?: string
+          quantidade_registros?: number | null
           status?: string
           updated_at?: string
           user_id?: string | null
@@ -1280,9 +1283,43 @@ export type Database = {
             }
             Returns: Json
           }
+      get_contribuintes_enriquecimento: {
+        Args: {
+          p_carteira_ids?: string[]
+          p_contact_filter?: string
+          p_cpf?: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+        }
+        Returns: Json
+      }
       get_crcs_by_carteira: {
         Args: { p_carteira_id: string }
         Returns: {
+          crc: number
+        }[]
+      }
+      get_enriquecimento_all_crcs: {
+        Args: {
+          p_carteira_ids?: string[]
+          p_contact_filter?: string
+          p_cpf?: string
+          p_search?: string
+        }
+        Returns: {
+          crc: number
+        }[]
+      }
+      get_enriquecimento_export: {
+        Args: {
+          p_carteira_ids?: string[]
+          p_contact_filter?: string
+          p_cpf?: string
+          p_search?: string
+        }
+        Returns: {
+          cgccpf: string
           crc: number
         }[]
       }
