@@ -91,9 +91,10 @@ export function EnriquecimentoManager({
       }
 
       const exportData = await fetchContribuintesByCrcs(crcsToUse)
-      let csv = 'CRC;CPF_CNPJ\n'
+      let csv = 'CRC;CPF_CNPJ;NOME\n'
       exportData.forEach((c) => {
-        csv += `${c.crc};"${c.cgccpf || ''}"\n`
+        const cleanVal = (val: string | null | undefined) => `"${(val || '').replace(/"/g, '""')}"`
+        csv += `${c.crc};${cleanVal(c.cgccpf)};${cleanVal(c.nome)}\n`
       })
 
       const { data: proc, error: insertErr } = await supabase
@@ -127,24 +128,30 @@ export function EnriquecimentoManager({
     }
   }
 
-  const handleExportExisting = async (processId: string) => {
+  const handleExportExisting = async (processItem: any) => {
     setLoading(true)
     try {
-      const process = processos.find((p) => p.id === processId)
-      const explicitCrcs = (process as any)?.crcs as number[] | null
-      let exportData: { crc: number; cgccpf: string | null }[] = []
+      const explicitCrcs = processItem?.crcs as number[] | null
+      let exportData: { crc: number; cgccpf: string | null; nome?: string | null }[] = []
 
       if (explicitCrcs && Array.isArray(explicitCrcs) && explicitCrcs.length > 0) {
         exportData = await fetchContribuintesByCrcs(explicitCrcs)
-      } else {
+      } else if (filters) {
         exportData = await fetchContribuintesForExport(filters)
       }
 
-      let csv = 'CRC;CPF_CNPJ\n'
+      if (exportData.length === 0) {
+        toast.warning('Nenhum registro encontrado para exportar.')
+        return
+      }
+
+      let csv = 'CRC;CPF_CNPJ;NOME\n'
       exportData.forEach((c) => {
-        csv += `${c.crc};"${c.cgccpf || ''}"\n`
+        const cleanVal = (val: string | null | undefined) => `"${(val || '').replace(/"/g, '""')}"`
+        csv += `${c.crc};${cleanVal(c.cgccpf)};${cleanVal(c.nome)}\n`
       })
-      downloadCsv(csv, `enriquecimento_${processId}.csv`)
+      downloadCsv(csv, `enriquecimento_${processItem.id}.csv`)
+      toast.success('Arquivo exportado com sucesso.')
     } catch (err) {
       console.error('Erro ao exportar processo:', err)
       toast.error('Erro ao exportar dados do processo.')
@@ -153,7 +160,7 @@ export function EnriquecimentoManager({
     }
   }
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, process: any) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, processItem: any) => {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
@@ -167,7 +174,7 @@ export function EnriquecimentoManager({
         const rows = lines
           .slice(1)
           .map((l) => l.split(delimiter).map((c) => c.replace(/^"|"$/g, '').trim()))
-        setImportDialog({ process, headers, rows, file })
+        setImportDialog({ process: processItem, headers, rows, file })
       }
     }
     reader.readAsText(file)
@@ -226,7 +233,7 @@ export function EnriquecimentoManager({
         </Button>
       </div>
 
-      <ScrollArea className="flex-1 border rounded-md bg-white">
+      <ScrollArea className="flex-1 border rounded-md bg-white min-h-[300px]">
         <Table>
           <TableHeader className="bg-slate-50 sticky top-0 z-10">
             <TableRow>
@@ -240,71 +247,93 @@ export function EnriquecimentoManager({
             {processos.length === 0 && (
               <TableRow>
                 <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
-                  Nenhum processo.
+                  Nenhum processo cadastrado.
                 </TableCell>
               </TableRow>
             )}
-            {processos.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell className="text-sm">{new Date(p.created_at).toLocaleString()}</TableCell>
-                <TableCell>
-                  <Badge
-                    variant={
-                      p.status === 'Concluído'
-                        ? 'default'
-                        : p.status === 'Cancelado'
-                          ? 'destructive'
-                          : 'secondary'
-                    }
-                  >
-                    {p.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-sm">{p.quantidade_registros || '-'}</TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    {p.status === 'Aguardando Importação' && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleExportExisting(p.id)}
-                          disabled={loading}
-                        >
-                          <Download className="w-4 h-4 mr-1" /> Exportar
-                        </Button>
-                        <div className="relative">
-                          <Button size="sm" variant="default" className="w-full" disabled={loading}>
-                            <Upload className="w-4 h-4 mr-1" /> Importar
+            {processos.map((p) => {
+              const explicitCrcs = p.crcs as number[] | null
+              const crcCount = Array.isArray(explicitCrcs) ? explicitCrcs.length : 0
+              const totalRegs = p.quantidade_registros || crcCount || 0
+              const hasRegisters = totalRegs > 0
+
+              return (
+                <TableRow key={p.id}>
+                  <TableCell className="text-xs sm:text-sm whitespace-nowrap">
+                    {new Date(p.created_at).toLocaleString('pt-BR', {
+                      dateStyle: 'short',
+                      timeStyle: 'medium',
+                    })}
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={
+                        p.status === 'Concluído'
+                          ? 'default'
+                          : p.status === 'Cancelado'
+                            ? 'destructive'
+                            : 'secondary'
+                      }
+                    >
+                      {p.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-sm font-medium">
+                    {totalRegs > 0 ? totalRegs : '-'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleExportExisting(p)}
+                        disabled={loading || !hasRegisters}
+                        title={
+                          !hasRegisters ? 'Nenhum registro para exportar' : 'Exportar arquivo CSV'
+                        }
+                      >
+                        <Download className="w-3.5 h-3.5 mr-1" />
+                        <span className="hidden sm:inline">Exportar</span>
+                      </Button>
+
+                      {p.status === 'Aguardando Importação' && (
+                        <>
+                          <div className="relative">
+                            <Button size="sm" variant="default" disabled={loading}>
+                              <Upload className="w-3.5 h-3.5 mr-1" />
+                              <span className="hidden sm:inline">Importar</span>
+                            </Button>
+                            <input
+                              type="file"
+                              accept=".csv"
+                              className="absolute inset-0 opacity-0 cursor-pointer"
+                              onChange={(e) => handleFileSelect(e, p)}
+                              disabled={loading}
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10 px-2"
+                            disabled={loading}
+                            title="Cancelar processo"
+                            onClick={async () => {
+                              await supabase
+                                .from('processos_enriquecimento')
+                                .update({ status: 'Cancelado' })
+                                .eq('id', p.id)
+                              loadProcessos()
+                            }}
+                          >
+                            <XCircle className="w-4 h-4" />
                           </Button>
-                          <input
-                            type="file"
-                            accept=".csv"
-                            className="absolute inset-0 opacity-0 cursor-pointer"
-                            onChange={(e) => handleFileSelect(e, p)}
-                          />
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive"
-                          disabled={loading}
-                          onClick={async () => {
-                            await supabase
-                              .from('processos_enriquecimento')
-                              .update({ status: 'Cancelado' })
-                              .eq('id', p.id)
-                            loadProcessos()
-                          }}
-                        >
-                          <XCircle className="w-4 h-4" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                        </>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </ScrollArea>

@@ -95,16 +95,16 @@ export async function fetchContribuintesForExport(
 
 export async function fetchContribuintesByCrcs(
   crcs: number[],
-): Promise<{ crc: number; cgccpf: string | null }[]> {
-  const results: { crc: number; cgccpf: string | null }[] = []
+): Promise<{ crc: number; cgccpf: string | null; nome: string | null }[]> {
+  const results: { crc: number; cgccpf: string | null; nome: string | null }[] = []
   for (let i = 0; i < crcs.length; i += 500) {
     const chunk = crcs.slice(i, i + 500)
     const { data, error } = await supabase
       .from('Contribuintes')
-      .select('CRC, CgcCpf')
+      .select('CRC, CgcCpf, Nome')
       .in('CRC', chunk)
     if (error || !data) continue
-    results.push(...(data as any[]).map((d) => ({ crc: d.CRC, cgccpf: d.CgcCpf })))
+    results.push(...(data as any[]).map((d) => ({ crc: d.CRC, cgccpf: d.CgcCpf, nome: d.Nome })))
   }
   return results
 }

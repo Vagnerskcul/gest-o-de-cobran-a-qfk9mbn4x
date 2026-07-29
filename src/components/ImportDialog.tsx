@@ -61,61 +61,132 @@ export function ImportDialog({ dialog, contribuintes, onClose, onSuccess }: any)
     if (!hasId)
       return toast({
         title: 'Erro',
-        description: 'Selecione a coluna Identificador.',
+        description: 'Selecione a coluna Identificador (CRC ou CPF/CNPJ).',
         variant: 'destructive',
       })
 
     setImporting(true)
-    const { data: user } = await supabase.auth.getUser()
-    let count = 0
-    const cleanStr = (s: string) => s.replace(/\D/g, '')
+    try {
+      const { data: user } = await supabase.auth.getUser()
+      let count = 0
+      const cleanStr = (s: string) => s.replace(/\D/g, '')
 
-    for (const row of dialog.rows) {
-      let idVal = '',
-        idType = ''
-      const contatos: any[] = []
+      const rowLookups: { idVal: string; idType: string; contatos: any[] }[] = []
 
-      dialog.headers.forEach((h: string, i: number) => {
-        const m = mapping[h],
-          val = row[i]
-        if (!val || m === 'ignorar') return
-        if (m.startsWith('identificador_')) {
-          idVal = val
-          idType = m
-        } else contatos.push({ tipo: m, valor: val })
-      })
+      for (const row of dialog.rows) {
+        let idVal = '',
+          idType = ''
+        const contatos: any[] = []
 
-      if (idVal && contatos.length > 0) {
-        const c = contribuintes.find((x: any) =>
+        dialog.headers.forEach((h: string, i: number) => {
+          const m = mapping[h],
+            val = row[i]
+          if (!val || m === 'ignorar') return
+          if (m.startsWith('identificador_')) {
+            idVal = val
+            idType = m
+          } else contatos.push({ tipo: m, valor: val })
+        })
+
+        if (idVal && contatos.length > 0) {
+          rowLookups.push({ idVal, idType, contatos })
+        }
+      }
+
+      const crcsToFetch = rowLookups
+        .filter((r) => r.idType === 'identificador_crc' && !isNaN(Number(r.idVal)))
+        .map((r) => Number(r.idVal))
+      const cpfsToFetch = rowLookups
+        .filter((r) => r.idType === 'identificador_cpf_cnpj')
+        .map((r) => cleanStr(r.idVal))
+        .filter(Boolean)
+
+      let dbContribuintes: { CRC: number; CgcCpf: string | null }[] = []
+
+      if (crcsToFetch.length > 0) {
+        for (let i = 0; i < crcsToFetch.length; i += 500) {
+          const chunk = crcsToFetch.slice(i, i + 500)
+          const { data: cData } = await supabase
+            .from('Contribuintes')
+            .select('CRC, CgcCpf')
+            .in('CRC', chunk)
+          if (cData) dbContribuintes.push(...cData)
+        }
+      }
+
+      if (cpfsToFetch.length > 0) {
+        for (let i = 0; i < cpfsToFetch.length; i += 500) {
+          const chunk = cpfsToFetch.slice(i, i + 500)
+          const { data: cpfData } = await supabase
+            .from('Contribuintes')
+            .select('CRC, CgcCpf')
+            .in('CgcCpf', chunk)
+          if (cpfData) dbContribuintes.push(...cpfData)
+        }
+      }
+
+      const allContribs = [...(contribuintes || []), ...dbContribuintes]
+
+      const contatosToInsert: any[] = []
+      const logsToInsert: any[] = []
+
+      for (const { idVal, idType, contatos } of rowLookups) {
+        const c = allContribs.find((x: any) =>
           idType === 'identificador_crc'
-            ? x.CRC.toString() === idVal
+            ? x.CRC?.toString() === idVal || Number(x.CRC) === Number(idVal)
             : cleanStr(x.CgcCpf || '') === cleanStr(idVal),
         )
+
         if (c) {
           for (const ct of contatos) {
-            await supabase
-              .from('contatos')
-              .insert({ contribuinte_crc: c.CRC, tipo: ct.tipo, valor: ct.valor })
+            contatosToInsert.push({
+              contribuinte_crc: c.CRC,
+              tipo: ct.tipo,
+              valor: ct.valor,
+            })
           }
-          await supabase.from('logs_higienizacao').insert({
+
+          logsToInsert.push({
             contribuinte_crc: c.CRC,
             acao: 'importacao_enriquecimento',
             detalhes: { adicionados: contatos, processo_id: dialog.process.id },
             user_id: user?.user?.id,
           })
+
           count++
         }
       }
-    }
 
-    await supabase
-      .from('processos_enriquecimento')
-      .update({ status: 'Concluído' })
-      .eq('id', dialog.process.id)
-    toast({ title: 'Sucesso', description: `${count} registros enriquecidos.` })
-    setImporting(false)
-    onSuccess()
-    onClose()
+      if (contatosToInsert.length > 0) {
+        for (let i = 0; i < contatosToInsert.length; i += 500) {
+          await supabase.from('contatos').insert(contatosToInsert.slice(i, i + 500))
+        }
+      }
+
+      if (logsToInsert.length > 0) {
+        for (let i = 0; i < logsToInsert.length; i += 500) {
+          await supabase.from('logs_higienizacao').insert(logsToInsert.slice(i, i + 500))
+        }
+      }
+
+      await supabase
+        .from('processos_enriquecimento')
+        .update({ status: 'Concluído' })
+        .eq('id', dialog.process.id)
+
+      toast({ title: 'Sucesso', description: `${count} registros enriquecidos.` })
+      onSuccess()
+      onClose()
+    } catch (err) {
+      console.error('Erro ao importar enriquecimento:', err)
+      toast({
+        title: 'Erro',
+        description: 'Falha ao processar a importação de dados.',
+        variant: 'destructive',
+      })
+    } finally {
+      setImporting(false)
+    }
   }
 
   return (
