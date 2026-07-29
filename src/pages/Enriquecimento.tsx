@@ -425,8 +425,8 @@ export default function Enriquecimento() {
       />
 
       <Sheet open={managerOpen} onOpenChange={setManagerOpen}>
-        <SheetContent side="right" className="w-[500px] sm:w-[600px] flex flex-col p-0">
-          <SheetHeader className="p-6 pb-2 border-b">
+        <SheetContent side="right" className="w-full sm:max-w-2xl lg:max-w-3xl flex flex-col p-0">
+          <SheetHeader className="p-6 pb-4 border-b">
             <SheetTitle>Gerenciar Enriquecimento</SheetTitle>
             <SheetDescription>Exportação e importação de dados enriquecidos.</SheetDescription>
           </SheetHeader>

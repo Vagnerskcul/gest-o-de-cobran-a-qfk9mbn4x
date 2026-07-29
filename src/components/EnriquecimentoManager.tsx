@@ -196,14 +196,7 @@ export function EnriquecimentoManager({
 
   return (
     <div className="flex flex-col h-full gap-4 w-full">
-      <div className="flex flex-col gap-2">
-        <div>
-          <h3 className="text-lg font-medium">Processos de Enriquecimento</h3>
-          <p className="text-sm text-muted-foreground">
-            Gerencie exportação e importação de dados enriquecidos.
-          </p>
-        </div>
-
+      <div className="flex flex-col gap-3">
         {effectiveSelectedCount > 0 ? (
           <p className="text-sm text-primary font-medium">
             {effectiveSelectedCount} contribuinte(s) selecionado(s) serão incluídos no novo
@@ -216,31 +209,33 @@ export function EnriquecimentoManager({
           </p>
         )}
 
-        <Button
-          onClick={handleExportNew}
-          disabled={loading || effectiveSelectedCount === 0}
-          className="w-full sm:w-auto"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Gerando enriquecimento...
-            </>
-          ) : (
-            <>
-              <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
-            </>
-          )}
-        </Button>
+        <div>
+          <Button
+            onClick={handleExportNew}
+            disabled={loading || effectiveSelectedCount === 0}
+            className="w-full sm:w-auto"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Gerando enriquecimento...
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       <ScrollArea className="flex-1 border rounded-md bg-white min-h-[300px]">
-        <Table>
+        <Table className="w-full">
           <TableHeader className="bg-slate-50 sticky top-0 z-10">
             <TableRow>
-              <TableHead className="w-[28%]">Data</TableHead>
-              <TableHead className="w-[18%]">Status</TableHead>
-              <TableHead className="w-[14%]">Registros</TableHead>
-              <TableHead className="text-right w-[40%]">Ações</TableHead>
+              <TableHead className="w-[170px] whitespace-nowrap">Data</TableHead>
+              <TableHead className="w-[150px] whitespace-nowrap">Status</TableHead>
+              <TableHead className="w-[100px] text-center whitespace-nowrap">Registros</TableHead>
+              <TableHead className="text-right whitespace-nowrap">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -259,13 +254,13 @@ export function EnriquecimentoManager({
 
               return (
                 <TableRow key={p.id}>
-                  <TableCell className="text-xs sm:text-sm whitespace-nowrap">
+                  <TableCell className="text-xs sm:text-sm whitespace-nowrap font-medium">
                     {new Date(p.created_at).toLocaleString('pt-BR', {
                       dateStyle: 'short',
                       timeStyle: 'medium',
                     })}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     <Badge
                       variant={
                         p.status === 'Concluído'
@@ -274,15 +269,16 @@ export function EnriquecimentoManager({
                             ? 'destructive'
                             : 'secondary'
                       }
+                      className="whitespace-nowrap"
                     >
                       {p.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-sm font-medium">
+                  <TableCell className="text-sm font-semibold text-center whitespace-nowrap">
                     {totalRegs > 0 ? totalRegs : '-'}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                  <TableCell className="text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -292,16 +288,16 @@ export function EnriquecimentoManager({
                           !hasRegisters ? 'Nenhum registro para exportar' : 'Exportar arquivo CSV'
                         }
                       >
-                        <Download className="w-3.5 h-3.5 mr-1" />
-                        <span className="hidden sm:inline">Exportar</span>
+                        <Download className="w-3.5 h-3.5 mr-1.5" />
+                        <span>Exportar</span>
                       </Button>
 
                       {p.status === 'Aguardando Importação' && (
                         <>
-                          <div className="relative">
+                          <div className="relative inline-block">
                             <Button size="sm" variant="default" disabled={loading}>
-                              <Upload className="w-3.5 h-3.5 mr-1" />
-                              <span className="hidden sm:inline">Importar</span>
+                              <Upload className="w-3.5 h-3.5 mr-1.5" />
+                              <span>Importar</span>
                             </Button>
                             <input
                               type="file"
