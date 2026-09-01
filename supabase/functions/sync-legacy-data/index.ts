@@ -205,14 +205,12 @@ async function processPages(
         last_offset: currentOffset,
         completed_at: new Date().toISOString(),
       })
-      await sb
-        .from('historico_importacoes')
-        .insert({
-          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
-          tipo_operacao: 'Sincronização',
-          quantidade_registros: cumulativeProcessed,
-          status_processamento: 'Concluído',
-        })
+      await sb.from('historico_importacoes').insert({
+        nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
+        tipo_operacao: 'Sincronização',
+        quantidade_registros: cumulativeProcessed,
+        status_processamento: 'Concluído',
+      })
       return json({
         success: true,
         syncId,
@@ -288,14 +286,12 @@ async function processPages(
         last_offset: currentOffset,
         completed_at: new Date().toISOString(),
       })
-      await sb
-        .from('historico_importacoes')
-        .insert({
-          nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
-          tipo_operacao: 'Sincronização',
-          quantidade_registros: cumulativeProcessed,
-          status_processamento: 'Concluído',
-        })
+      await sb.from('historico_importacoes').insert({
+        nome_arquivo: `Sincronização Legado - ${targetTableKey}`,
+        tipo_operacao: 'Sincronização',
+        quantidade_registros: cumulativeProcessed,
+        status_processamento: 'Concluído',
+      })
       return json({
         success: true,
         syncId,
