@@ -44,6 +44,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { extractAllVariables } from '@/lib/parse-variables'
 import { VariableMappingEditor } from '@/components/VariableMappingEditor'
+import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
 import type { VariableMapping } from '@/lib/template-schema'
 
 export default function WhatsAppTemplates() {
@@ -474,16 +475,23 @@ export default function WhatsAppTemplates() {
                 </Label>
                 <p className="text-[11px] text-muted-foreground">
                   Se o template cadastrado no WhatsApp Manager foi aprovado com imagem ou cabeçalho,
-                  configure aqui.
+                  configure aqui. As imagens enviadas são armazenadas diretamente no Supabase
+                  Storage.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+              <div className="space-y-3">
+                <div className="space-y-1.5 max-w-xs">
                   <Label className="text-xs">Tipo de Cabeçalho</Label>
                   <Select
                     value={formTemplate.header_type}
-                    onValueChange={(v) => setFormTemplate({ ...formTemplate, header_type: v })}
+                    onValueChange={(v) =>
+                      setFormTemplate({
+                        ...formTemplate,
+                        header_type: v,
+                        header_media_url: v === 'NONE' ? '' : formTemplate.header_media_url,
+                      })
+                    }
                   >
                     <SelectTrigger className="bg-white">
                       <SelectValue placeholder="Selecione o tipo..." />
@@ -496,34 +504,17 @@ export default function WhatsAppTemplates() {
                 </div>
 
                 {formTemplate.header_type === 'IMAGE' && (
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label className="text-xs">URL Padrão da Imagem</Label>
-                    <Input
-                      className="bg-white text-xs"
-                      placeholder="https://exemplo.com/imagem-cabecalho.png"
+                  <div className="space-y-2 pt-1 border-t border-slate-200">
+                    <Label className="text-xs font-medium text-slate-800">
+                      Upload da Imagem do Cabeçalho
+                    </Label>
+                    <TemplateHeaderImageUploader
                       value={formTemplate.header_media_url}
-                      onChange={(e) =>
-                        setFormTemplate({ ...formTemplate, header_media_url: e.target.value })
+                      onChange={(url) =>
+                        setFormTemplate({ ...formTemplate, header_media_url: url })
                       }
+                      disabled={saving}
                     />
-                    <p className="text-[10px] text-muted-foreground">
-                      URL pública HTTPS da imagem compatível com a Meta (PNG ou JPG).
-                    </p>
-                    {formTemplate.header_media_url && (
-                      <div className="mt-2 p-2 bg-white rounded border flex items-center gap-3">
-                        <img
-                          src={formTemplate.header_media_url}
-                          alt="Pré-visualização do cabeçalho"
-                          className="h-16 w-24 object-cover rounded border"
-                          onError={(e) => {
-                            ;(e.currentTarget as HTMLElement).style.display = 'none'
-                          }}
-                        />
-                        <span className="text-xs text-muted-foreground truncate">
-                          Pré-visualização do cabeçalho
-                        </span>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -683,13 +674,12 @@ export default function WhatsAppTemplates() {
               <div className="space-y-2 p-3 bg-blue-50/50 border border-blue-100 rounded-lg">
                 <Label className="text-xs font-semibold flex items-center gap-1.5 text-blue-900">
                   <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                  URL da Imagem do Cabeçalho (Header)
+                  Imagem do Cabeçalho para Teste
                 </Label>
-                <Input
-                  className="bg-white text-xs"
-                  placeholder="https://exemplo.com/imagem.png"
+                <TemplateHeaderImageUploader
                   value={testForm.headerMediaUrl}
-                  onChange={(e) => setTestForm({ ...testForm, headerMediaUrl: e.target.value })}
+                  onChange={(url) => setTestForm({ ...testForm, headerMediaUrl: url })}
+                  disabled={testLoading}
                 />
               </div>
             )}

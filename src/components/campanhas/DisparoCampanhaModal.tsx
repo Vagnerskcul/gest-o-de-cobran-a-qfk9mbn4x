@@ -41,6 +41,7 @@ import {
   type EmailTemplate,
   type CampanhaFilterState,
 } from '@/services/campanhas'
+import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
 import { useAuth } from '@/hooks/use-auth'
 
 interface DisparoCampanhaModalProps {
@@ -394,18 +395,15 @@ export function DisparoCampanhaModal({
                 </Label>
               </div>
               <p className="text-xs text-blue-800">
-                Este modelo exige uma imagem de cabeçalho na Meta. Você pode usar a URL padrão ou
-                alterá-la para esta campanha:
+                Este modelo exige uma imagem de cabeçalho na Meta. Você pode usar a imagem padrão
+                cadastrada no template ou fazer upload de uma nova imagem armazenada no Supabase
+                Storage:
               </p>
               <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-slate-700">
-                  URL da Imagem (HTTPS)
-                </Label>
-                <Input
-                  className="bg-white text-xs"
-                  placeholder="https://exemplo.com/imagem.png"
+                <TemplateHeaderImageUploader
                   value={customHeaderMediaUrl}
-                  onChange={(e) => setCustomHeaderMediaUrl(e.target.value)}
+                  onChange={(url) => setCustomHeaderMediaUrl(url)}
+                  disabled={submitting}
                 />
               </div>
             </div>

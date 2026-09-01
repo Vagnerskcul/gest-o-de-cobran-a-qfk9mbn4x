@@ -1151,6 +1151,8 @@ export type Database = {
       whatsapp_templates: {
         Row: {
           created_at: string
+          header_media_url: string | null
+          header_type: string | null
           id: string
           mapeamento_variaveis: Json | null
           nome_meta: string
@@ -1160,6 +1162,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          header_media_url?: string | null
+          header_type?: string | null
           id?: string
           mapeamento_variaveis?: Json | null
           nome_meta: string
@@ -1169,6 +1173,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          header_media_url?: string | null
+          header_type?: string | null
           id?: string
           mapeamento_variaveis?: Json | null
           nome_meta?: string
