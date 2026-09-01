@@ -85,6 +85,24 @@ Deno.serve(async (req: Request) => {
         text: sanitizeMetaParameter(String(testVars[v] || '')),
       }))
 
+      const components: any[] = []
+      const headerType = String(template.header_type || '').toUpperCase()
+      const headerMediaUrl = body.headerMediaUrl || template.header_media_url
+
+      if (headerType === 'IMAGE' && headerMediaUrl) {
+        components.push({
+          type: 'header',
+          parameters: [
+            {
+              type: 'image',
+              image: { link: String(headerMediaUrl).trim() },
+            },
+          ],
+        })
+      }
+
+      components.push({ type: 'body', parameters: testParameters })
+
       const payload = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
@@ -93,7 +111,7 @@ Deno.serve(async (req: Request) => {
         template: {
           name: template.nome_meta,
           language: { code: 'pt_BR' },
-          components: [{ type: 'body', parameters: testParameters }],
+          components,
         },
       }
 
@@ -574,6 +592,33 @@ Deno.serve(async (req: Request) => {
       }
 
       if (channel === 'WhatsApp' && isValid) {
+        const components: any[] = []
+        const headerType = String(template.header_type || '').toUpperCase()
+        const headerMediaUrl = template.header_media_url
+
+        if (headerType === 'IMAGE' && headerMediaUrl) {
+          components.push({
+            type: 'header',
+            parameters: [
+              {
+                type: 'image',
+                image: { link: String(headerMediaUrl).trim() },
+              },
+            ],
+          })
+        }
+
+        components.push({
+          type: 'body',
+          parameters: variables.map((v: string) => ({
+            type: 'text',
+            parameter_name: v,
+            text: sanitizeMetaParameter(
+              String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
+            ),
+          })),
+        })
+
         payload = {
           messaging_product: 'whatsapp',
           recipient_type: 'individual',
@@ -582,18 +627,7 @@ Deno.serve(async (req: Request) => {
           template: {
             name: template.nome_meta,
             language: { code: 'pt_BR' },
-            components: [
-              {
-                type: 'body',
-                parameters: variables.map((v: string) => ({
-                  type: 'text',
-                  parameter_name: v,
-                  text: sanitizeMetaParameter(
-                    String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
-                  ),
-                })),
-              },
-            ],
+            components,
           },
         }
         dispatchTasks.push(async () => {

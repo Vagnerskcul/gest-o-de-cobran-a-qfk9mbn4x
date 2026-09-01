@@ -66,6 +66,8 @@ export interface WhatsAppTemplate {
   nome_meta: string
   variaveis: string[]
   texto_completo: string | null
+  header_type?: string | null
+  header_media_url?: string | null
   mapeamento_variaveis?: Record<string, string>
 }
 
@@ -214,11 +216,13 @@ export async function fetchAllCampanhaCrcs(filters: CampanhaFilterState): Promis
 
 export async function fetchTemplates(canal: 'WhatsApp' | 'Email') {
   if (canal === 'WhatsApp') {
-    const { data, error } = await supabase
+    const { data, error } = await (supabase as any)
       .from('whatsapp_templates')
-      .select('id, nome_meta, variaveis, texto_completo, mapeamento_variaveis')
+      .select(
+        'id, nome_meta, variaveis, texto_completo, header_type, header_media_url, mapeamento_variaveis',
+      )
       .order('created_at', { ascending: false })
-    return { data: (data as WhatsAppTemplate[]) || [], error }
+    return { data: (data || []) as WhatsAppTemplate[], error }
   } else {
     const { data, error } = await supabase
       .from('email_templates')
@@ -346,6 +350,7 @@ export async function sendTestMessage(params: {
   templateId: string
   testDestination: string
   testName: string
+  headerMediaUrl?: string
 }) {
   return supabase.functions.invoke('process-campanha', {
     body: {
@@ -354,6 +359,7 @@ export async function sendTestMessage(params: {
       templateId: params.templateId,
       testDestination: params.testDestination,
       testName: params.testName,
+      headerMediaUrl: params.headerMediaUrl,
     },
   })
 }

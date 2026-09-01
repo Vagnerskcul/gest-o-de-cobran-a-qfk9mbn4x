@@ -30,6 +30,7 @@ import {
   Play,
   Sparkles,
   Loader2,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -69,6 +70,7 @@ export function DisparoCampanhaModal({
   const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>([])
   const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([])
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('')
+  const [customHeaderMediaUrl, setCustomHeaderMediaUrl] = useState<string>('')
   const [loadingTemplates, setLoadingTemplates] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -88,7 +90,10 @@ export function DisparoCampanhaModal({
           setWhatsappTemplates(list)
           // Default to refis_2026_geral if exists
           const defaultTpl = list.find((t) => t.nome_meta === 'refis_2026_geral') || list[0]
-          if (defaultTpl) setSelectedTemplateId(defaultTpl.id)
+          if (defaultTpl) {
+            setSelectedTemplateId(defaultTpl.id)
+            setCustomHeaderMediaUrl(defaultTpl.header_media_url || '')
+          }
         } else {
           const list = data as EmailTemplate[]
           setEmailTemplates(list)
@@ -112,6 +117,19 @@ export function DisparoCampanhaModal({
 
   const currentWhatsAppTemplate = whatsappTemplates.find((t) => t.id === selectedTemplateId)
   const currentEmailTemplate = emailTemplates.find((t) => t.id === selectedTemplateId)
+
+  const handleSelectTemplate = (tplId: string) => {
+    setSelectedTemplateId(tplId)
+    if (canal === 'WhatsApp') {
+      const t = whatsappTemplates.find((w) => w.id === tplId)
+      setCustomHeaderMediaUrl(t?.header_media_url || '')
+    }
+  }
+
+  const isImageHeader = canal === 'WhatsApp' && currentWhatsAppTemplate?.header_type === 'IMAGE'
+
+  const activeImageHeaderUrl =
+    customHeaderMediaUrl || currentWhatsAppTemplate?.header_media_url || ''
 
   const previewText =
     canal === 'WhatsApp'
@@ -141,6 +159,7 @@ export function DisparoCampanhaModal({
         templateId: selectedTemplateId,
         testDestination,
         testName: testName || 'Contribuinte Teste',
+        headerMediaUrl: isImageHeader ? activeImageHeaderUrl : undefined,
       })
 
       if (error) {
@@ -198,7 +217,10 @@ export function DisparoCampanhaModal({
         templateNome,
         mensagemPreview: previewText,
         selectedCrcs: targetCrcs,
-        filtrosAplicados: filters,
+        filtrosAplicados: {
+          ...filters,
+          header_media_url: isImageHeader ? activeImageHeaderUrl : undefined,
+        },
         userId: user?.id,
       })
 
@@ -334,7 +356,7 @@ export function DisparoCampanhaModal({
               )}
             </div>
 
-            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
+            <Select value={selectedTemplateId} onValueChange={handleSelectTemplate}>
               <SelectTrigger>
                 <SelectValue placeholder="Selecione um modelo..." />
               </SelectTrigger>
@@ -342,8 +364,15 @@ export function DisparoCampanhaModal({
                 {canal === 'WhatsApp'
                   ? whatsappTemplates.map((tpl) => (
                       <SelectItem key={tpl.id} value={tpl.id}>
-                        {tpl.nome_meta}{' '}
-                        {tpl.nome_meta === 'refis_2026_geral' ? '★ (Padrão REFIS 2026)' : ''}
+                        <div className="flex items-center gap-2">
+                          <span>{tpl.nome_meta}</span>
+                          {tpl.header_type === 'IMAGE' && (
+                            <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">
+                              + Imagem
+                            </span>
+                          )}
+                          {tpl.nome_meta === 'refis_2026_geral' ? '★ (Padrão REFIS 2026)' : ''}
+                        </div>
                       </SelectItem>
                     ))
                   : emailTemplates.map((tpl) => (
@@ -355,6 +384,33 @@ export function DisparoCampanhaModal({
             </Select>
           </div>
 
+          {/* Configuração de Imagem do Cabeçalho se o template exigir */}
+          {isImageHeader && (
+            <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-lg space-y-3">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-blue-700" />
+                <Label className="text-xs font-bold uppercase text-blue-900">
+                  Cabeçalho com Imagem (IMAGE Header)
+                </Label>
+              </div>
+              <p className="text-xs text-blue-800">
+                Este modelo exige uma imagem de cabeçalho na Meta. Você pode usar a URL padrão ou
+                alterá-la para esta campanha:
+              </p>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-700">
+                  URL da Imagem (HTTPS)
+                </Label>
+                <Input
+                  className="bg-white text-xs"
+                  placeholder="https://exemplo.com/imagem.png"
+                  value={customHeaderMediaUrl}
+                  onChange={(e) => setCustomHeaderMediaUrl(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Visualização da Mensagem */}
           <div className="space-y-2">
             <Label className="text-xs font-bold uppercase text-slate-600">Preview do Modelo</Label>
@@ -365,7 +421,23 @@ export function DisparoCampanhaModal({
               </div>
             )}
 
-            <div className="bg-slate-900 text-slate-100 p-4 rounded-lg text-xs leading-relaxed font-mono whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-700">
+            {/* Imagem do cabeçalho no preview se houver */}
+            {isImageHeader && activeImageHeaderUrl && (
+              <div className="border rounded-t-lg bg-slate-950 p-2 flex items-center justify-center border-b-0">
+                <img
+                  src={activeImageHeaderUrl}
+                  alt="Cabeçalho da mensagem"
+                  className="max-h-40 rounded object-contain"
+                  onError={(e) => {
+                    ;(e.currentTarget as HTMLElement).style.display = 'none'
+                  }}
+                />
+              </div>
+            )}
+
+            <div
+              className={`bg-slate-900 text-slate-100 p-4 ${isImageHeader && activeImageHeaderUrl ? 'rounded-b-lg' : 'rounded-lg'} text-xs leading-relaxed font-mono whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-700`}
+            >
               {previewText || 'Nenhum modelo selecionado.'}
             </div>
 

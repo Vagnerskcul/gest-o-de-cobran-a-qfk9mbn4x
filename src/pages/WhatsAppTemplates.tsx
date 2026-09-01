@@ -38,6 +38,7 @@ import {
   Tags,
   Pencil,
   Play,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -60,6 +61,8 @@ export default function WhatsAppTemplates() {
     variaveis_str: '',
     tipo_id: '',
     texto_completo: '',
+    header_type: 'NONE',
+    header_media_url: '',
   })
   const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
 
@@ -67,6 +70,7 @@ export default function WhatsAppTemplates() {
   const [testForm, setTestForm] = useState({
     templateId: '',
     destination: '',
+    headerMediaUrl: '',
     variables: {} as Record<string, string>,
   })
   const [testLoading, setTestLoading] = useState(false)
@@ -117,7 +121,14 @@ export default function WhatsAppTemplates() {
 
   const handleNewTemplate = () => {
     setEditingId(null)
-    setFormTemplate({ nome_meta: '', variaveis_str: '', tipo_id: '', texto_completo: '' })
+    setFormTemplate({
+      nome_meta: '',
+      variaveis_str: '',
+      tipo_id: '',
+      texto_completo: '',
+      header_type: 'NONE',
+      header_media_url: '',
+    })
     setMapeamentoVariaveis({})
     setOpenTemplate(true)
   }
@@ -129,6 +140,8 @@ export default function WhatsAppTemplates() {
       variaveis_str: (t.variaveis || []).join(', '),
       tipo_id: t.tipo_id || '',
       texto_completo: t.texto_completo || '',
+      header_type: t.header_type || 'NONE',
+      header_media_url: t.header_media_url || '',
     })
     setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpenTemplate(true)
@@ -150,6 +163,8 @@ export default function WhatsAppTemplates() {
       tipo_id: formTemplate.tipo_id,
       variaveis,
       texto_completo: formTemplate.texto_completo,
+      header_type: formTemplate.header_type || 'NONE',
+      header_media_url: formTemplate.header_type === 'IMAGE' ? formTemplate.header_media_url : null,
       mapeamento_variaveis: mapeamentoVariaveis,
     }
 
@@ -191,6 +206,8 @@ export default function WhatsAppTemplates() {
       ...formTemplate,
       nome_meta: 'cobranca_iptu_2025',
       variaveis_str: 'contribuinte, cadastro, endereco, valor_a_pagar',
+      header_type: 'NONE',
+      header_media_url: '',
       texto_completo:
         'Olá {{contribuinte}}, identificamos um débito de {{valor_a_pagar}} para o imóvel {{cadastro}} localizado em {{endereco}}.',
     })
@@ -206,7 +223,12 @@ export default function WhatsAppTemplates() {
     vars.forEach((v: string) => {
       initialVars[v] = testForm.variables[v] || ''
     })
-    setTestForm({ ...testForm, templateId, variables: initialVars })
+    setTestForm({
+      ...testForm,
+      templateId,
+      headerMediaUrl: t?.header_media_url || '',
+      variables: initialVars,
+    })
   }
 
   const handleOpenTest = (templateId?: string) => {
@@ -218,9 +240,14 @@ export default function WhatsAppTemplates() {
       vars.forEach((v: string) => {
         initialVars[v] = ''
       })
-      setTestForm({ templateId, destination: '', variables: initialVars })
+      setTestForm({
+        templateId,
+        destination: '',
+        headerMediaUrl: t?.header_media_url || '',
+        variables: initialVars,
+      })
     } else {
-      setTestForm({ templateId: '', destination: '', variables: {} })
+      setTestForm({ templateId: '', destination: '', headerMediaUrl: '', variables: {} })
     }
     setOpenTest(true)
   }
@@ -239,6 +266,7 @@ export default function WhatsAppTemplates() {
           isTest: true,
           templateId: testForm.templateId,
           testDestination: testForm.destination,
+          headerMediaUrl: testForm.headerMediaUrl,
           testVariables: testForm.variables,
         },
       })
@@ -319,6 +347,7 @@ export default function WhatsAppTemplates() {
                   <TableRow>
                     <TableHead>Nome do Template (Meta)</TableHead>
                     <TableHead>Tipo / Finalidade</TableHead>
+                    <TableHead>Cabeçalho (Header)</TableHead>
                     <TableHead>Texto Completo (Exemplo)</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
@@ -326,20 +355,41 @@ export default function WhatsAppTemplates() {
                 <TableBody>
                   {templates.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
+                      <TableCell colSpan={5} className="text-center p-8 text-muted-foreground">
                         Nenhum template do WhatsApp cadastrado.
                       </TableCell>
                     </TableRow>
                   ) : (
                     templates.map((t) => (
                       <TableRow key={t.id}>
-                        <TableCell className="font-medium flex items-center gap-2 font-mono text-sm">
-                          <MessageCircle className="w-4 h-4 text-emerald-600" /> {t.nome_meta}
+                        <TableCell className="font-medium font-mono text-sm">
+                          <div className="flex items-center gap-2">
+                            <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>{t.nome_meta}</span>
+                          </div>
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline" className="bg-slate-50">
                             {t.tipos_mensagem?.nome || 'Sem Categoria'}
                           </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {t.header_type === 'IMAGE' ? (
+                            <div className="flex items-center gap-1.5 text-xs text-blue-700 bg-blue-50 px-2 py-1 rounded border border-blue-100 max-w-[180px]">
+                              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span className="font-medium">Imagem</span>
+                              {t.header_media_url && (
+                                <span
+                                  className="text-[10px] text-muted-foreground truncate"
+                                  title={t.header_media_url}
+                                >
+                                  ({t.header_media_url.replace(/^https?:\/\//, '')})
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Nenhum</span>
+                          )}
                         </TableCell>
                         <TableCell className="max-w-[300px]">
                           <div className="flex flex-col gap-1.5">
@@ -414,6 +464,69 @@ export default function WhatsAppTemplates() {
                 value={formTemplate.nome_meta}
                 onChange={(e) => setFormTemplate({ ...formTemplate, nome_meta: e.target.value })}
               />
+            </div>
+
+            {/* Cabeçalho de Mídia / Imagem */}
+            <div className="p-3 bg-slate-50 border rounded-lg space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">
+                  Cabeçalho do Modelo (Header na Meta)
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Se o template cadastrado no WhatsApp Manager foi aprovado com imagem ou cabeçalho,
+                  configure aqui.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Tipo de Cabeçalho</Label>
+                  <Select
+                    value={formTemplate.header_type}
+                    onValueChange={(v) => setFormTemplate({ ...formTemplate, header_type: v })}
+                  >
+                    <SelectTrigger className="bg-white">
+                      <SelectValue placeholder="Selecione o tipo..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">Nenhum / Apenas Texto</SelectItem>
+                      <SelectItem value="IMAGE">Imagem (IMAGE header)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {formTemplate.header_type === 'IMAGE' && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label className="text-xs">URL Padrão da Imagem</Label>
+                    <Input
+                      className="bg-white text-xs"
+                      placeholder="https://exemplo.com/imagem-cabecalho.png"
+                      value={formTemplate.header_media_url}
+                      onChange={(e) =>
+                        setFormTemplate({ ...formTemplate, header_media_url: e.target.value })
+                      }
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      URL pública HTTPS da imagem compatível com a Meta (PNG ou JPG).
+                    </p>
+                    {formTemplate.header_media_url && (
+                      <div className="mt-2 p-2 bg-white rounded border flex items-center gap-3">
+                        <img
+                          src={formTemplate.header_media_url}
+                          alt="Pré-visualização do cabeçalho"
+                          className="h-16 w-24 object-cover rounded border"
+                          onError={(e) => {
+                            ;(e.currentTarget as HTMLElement).style.display = 'none'
+                          }}
+                        />
+                        <span className="text-xs text-muted-foreground truncate">
+                          Pré-visualização do cabeçalho
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -565,6 +678,21 @@ export default function WhatsAppTemplates() {
                 Insira o DDI + DDD + Número (apenas números)
               </p>
             </div>
+
+            {templates.find((t) => t.id === testForm.templateId)?.header_type === 'IMAGE' && (
+              <div className="space-y-2 p-3 bg-blue-50/50 border border-blue-100 rounded-lg">
+                <Label className="text-xs font-semibold flex items-center gap-1.5 text-blue-900">
+                  <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                  URL da Imagem do Cabeçalho (Header)
+                </Label>
+                <Input
+                  className="bg-white text-xs"
+                  placeholder="https://exemplo.com/imagem.png"
+                  value={testForm.headerMediaUrl}
+                  onChange={(e) => setTestForm({ ...testForm, headerMediaUrl: e.target.value })}
+                />
+              </div>
+            )}
 
             {testForm.templateId && Object.keys(testForm.variables).length > 0 && (
               <div className="space-y-3 p-3 bg-slate-50 border border-border rounded-lg">

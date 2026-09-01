@@ -92,6 +92,34 @@ Deno.serve(async (req: Request) => {
           )
         }
 
+        const components: any[] = []
+
+        const headerType = String(template.header_type || '').toUpperCase()
+        const headerMediaUrl = body.headerMediaUrl || template.header_media_url
+
+        if (headerType === 'IMAGE' && headerMediaUrl) {
+          components.push({
+            type: 'header',
+            parameters: [
+              {
+                type: 'image',
+                image: { link: headerMediaUrl.trim() },
+              },
+            ],
+          })
+        }
+
+        components.push({
+          type: 'body',
+          parameters: [
+            {
+              type: 'text',
+              parameter_name: 'contribuinte',
+              text: sanitizeMetaParam(contribuinteNome),
+            },
+          ],
+        })
+
         const payload = {
           messaging_product: 'whatsapp',
           recipient_type: 'individual',
@@ -100,18 +128,7 @@ Deno.serve(async (req: Request) => {
           template: {
             name: template.nome_meta || 'refis_2026_geral',
             language: { code: 'pt_BR' },
-            components: [
-              {
-                type: 'body',
-                parameters: [
-                  {
-                    type: 'text',
-                    parameter_name: 'contribuinte',
-                    text: sanitizeMetaParam(contribuinteNome),
-                  },
-                ],
-              },
-            ],
+            components,
           },
         }
 
@@ -330,6 +347,34 @@ Deno.serve(async (req: Request) => {
               return
             }
 
+            const components: any[] = []
+            const headerType = String(templateWhatsApp?.header_type || '').toUpperCase()
+            const headerMediaUrl =
+              campanha.filtros_aplicados?.header_media_url || templateWhatsApp?.header_media_url
+
+            if (headerType === 'IMAGE' && headerMediaUrl) {
+              components.push({
+                type: 'header',
+                parameters: [
+                  {
+                    type: 'image',
+                    image: { link: String(headerMediaUrl).trim() },
+                  },
+                ],
+              })
+            }
+
+            components.push({
+              type: 'body',
+              parameters: [
+                {
+                  type: 'text',
+                  parameter_name: 'contribuinte',
+                  text: sanitizeMetaParam(nome),
+                },
+              ],
+            })
+
             const payload = {
               messaging_product: 'whatsapp',
               recipient_type: 'individual',
@@ -338,18 +383,7 @@ Deno.serve(async (req: Request) => {
               template: {
                 name: templateWhatsApp?.nome_meta || 'refis_2026_geral',
                 language: { code: 'pt_BR' },
-                components: [
-                  {
-                    type: 'body',
-                    parameters: [
-                      {
-                        type: 'text',
-                        parameter_name: 'contribuinte',
-                        text: sanitizeMetaParam(nome),
-                      },
-                    ],
-                  },
-                ],
+                components,
               },
             }
 
