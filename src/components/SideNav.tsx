@@ -11,6 +11,7 @@ import {
   Wand2,
   Database,
   BarChart3,
+  Megaphone,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +30,12 @@ export function SideNav() {
       path: '/wallets',
       label: 'Carteiras',
       isActive: location.pathname.startsWith('/wallets'),
+    },
+    {
+      icon: Megaphone,
+      path: '/campanhas',
+      label: 'Campanhas',
+      isActive: location.pathname.startsWith('/campanhas'),
     },
     {
       icon: Wand2,

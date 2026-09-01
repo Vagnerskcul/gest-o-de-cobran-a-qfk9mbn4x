@@ -156,8 +156,9 @@ function UsuariosTab() {
       p_role: formData.role,
     })
 
-    if (error || (data && !data.success)) {
-      toast.error('Erro ao criar usuário', { description: error?.message || data?.error })
+    const res = data as any
+    if (error || (res && !res.success)) {
+      toast.error('Erro ao criar usuário', { description: error?.message || res?.error })
     } else {
       toast.success('Usuário criado com sucesso!')
       setFormData({ nome: '', cpf: '', email: '', senha: '', role: 'Operador' })

@@ -1,0 +1,476 @@
+import { useState, useEffect } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Badge } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
+import {
+  MessageSquare,
+  Mail,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  Play,
+  Sparkles,
+  Loader2,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  fetchTemplates,
+  createAndStartCampanha,
+  sendTestMessage,
+  type WhatsAppTemplate,
+  type EmailTemplate,
+  type CampanhaFilterState,
+} from '@/services/campanhas'
+import { useAuth } from '@/hooks/use-auth'
+
+interface DisparoCampanhaModalProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  selectedCrcs: number[]
+  totalTargetCount: number
+  isAllSelected: boolean
+  filters: CampanhaFilterState
+  onSuccess: (campanhaId: string) => void
+}
+
+export function DisparoCampanhaModal({
+  open,
+  onOpenChange,
+  selectedCrcs,
+  totalTargetCount,
+  isAllSelected,
+  filters,
+  onSuccess,
+}: DisparoCampanhaModalProps) {
+  const { user } = useAuth()
+  const [canal, setCanal] = useState<'WhatsApp' | 'Email'>('WhatsApp')
+  const [nomeCampanha, setNomeCampanha] = useState('')
+  const [targetScope, setTargetScope] = useState<'selected' | 'all'>('selected')
+
+  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>([])
+  const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([])
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('')
+  const [loadingTemplates, setLoadingTemplates] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  // Test send state
+  const [testDestination, setTestDestination] = useState('')
+  const [testName, setTestName] = useState('João da Silva')
+  const [testing, setTesting] = useState(false)
+
+  // Load templates whenever canal changes or modal opens
+  useEffect(() => {
+    if (!open) return
+    setLoadingTemplates(true)
+    fetchTemplates(canal)
+      .then(({ data }) => {
+        if (canal === 'WhatsApp') {
+          const list = data as WhatsAppTemplate[]
+          setWhatsappTemplates(list)
+          // Default to refis_2026_geral if exists
+          const defaultTpl = list.find((t) => t.nome_meta === 'refis_2026_geral') || list[0]
+          if (defaultTpl) setSelectedTemplateId(defaultTpl.id)
+        } else {
+          const list = data as EmailTemplate[]
+          setEmailTemplates(list)
+          const defaultTpl =
+            list.find((t) => t.nome === 'REFIS 2026 Geral' || t.nome === 'refis_2026_geral') ||
+            list[0]
+          if (defaultTpl) setSelectedTemplateId(defaultTpl.id)
+        }
+      })
+      .finally(() => setLoadingTemplates(false))
+  }, [canal, open])
+
+  // Reset defaults when opening
+  useEffect(() => {
+    if (open) {
+      const nowStr = new Date().toLocaleDateString('pt-BR')
+      setNomeCampanha(`Campanha REFIS 2026 - ${nowStr}`)
+      setTargetScope(isAllSelected || selectedCrcs.length === 0 ? 'all' : 'selected')
+    }
+  }, [open, isAllSelected, selectedCrcs.length])
+
+  const currentWhatsAppTemplate = whatsappTemplates.find((t) => t.id === selectedTemplateId)
+  const currentEmailTemplate = emailTemplates.find((t) => t.id === selectedTemplateId)
+
+  const previewText =
+    canal === 'WhatsApp'
+      ? currentWhatsAppTemplate?.texto_completo || ''
+      : currentEmailTemplate?.corpo || ''
+
+  const previewSubject = canal === 'Email' ? currentEmailTemplate?.assunto || '' : ''
+
+  const finalTargetCount = targetScope === 'all' ? totalTargetCount : selectedCrcs.length
+
+  const handleTestSend = async () => {
+    if (!testDestination) {
+      toast.error(
+        canal === 'WhatsApp' ? 'Informe o telefone para teste' : 'Informe o e-mail para teste',
+      )
+      return
+    }
+    if (!selectedTemplateId) {
+      toast.error('Selecione um modelo de mensagem')
+      return
+    }
+
+    setTesting(true)
+    try {
+      const { data, error } = await sendTestMessage({
+        canal,
+        templateId: selectedTemplateId,
+        testDestination,
+        testName: testName || 'Contribuinte Teste',
+      })
+
+      if (error) {
+        toast.error(`Erro no teste: ${error.message}`)
+      } else if (data?.success) {
+        toast.success(data.message || 'Mensagem de teste enviada com sucesso!')
+      } else {
+        toast.error(data?.error || 'Falha ao enviar mensagem de teste')
+      }
+    } catch (err: any) {
+      toast.error(`Erro: ${err.message}`)
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  const handleStartCampaign = async () => {
+    if (!nomeCampanha.trim()) {
+      toast.error('Informe um nome para a campanha')
+      return
+    }
+    if (!selectedTemplateId) {
+      toast.error('Selecione um modelo de mensagem')
+      return
+    }
+    if (finalTargetCount === 0) {
+      toast.error('Nenhum contribuinte selecionado para o disparo')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      let targetCrcs = selectedCrcs
+      if (targetScope === 'all') {
+        // Fetch all matching CRCs using the filter
+        const { fetchAllCampanhaCrcs } = await import('@/services/campanhas')
+        targetCrcs = await fetchAllCampanhaCrcs(filters)
+      }
+
+      if (targetCrcs.length === 0) {
+        toast.error('Nenhum contribuinte encontrado com os filtros aplicados')
+        setSubmitting(false)
+        return
+      }
+
+      const templateNome =
+        canal === 'WhatsApp'
+          ? currentWhatsAppTemplate?.nome_meta || 'refis_2026_geral'
+          : currentEmailTemplate?.nome || 'REFIS 2026 Geral'
+
+      const result = await createAndStartCampanha({
+        nome: nomeCampanha.trim(),
+        canal,
+        templateId: selectedTemplateId,
+        templateNome,
+        mensagemPreview: previewText,
+        selectedCrcs: targetCrcs,
+        filtrosAplicados: filters,
+        userId: user?.id,
+      })
+
+      if (result.success && result.campanhaId) {
+        toast.success(`Campanha iniciada com sucesso para ${targetCrcs.length} contribuinte(s)!`)
+        onOpenChange(false)
+        onSuccess(result.campanhaId)
+      } else {
+        toast.error(result.error || 'Erro ao iniciar campanha')
+      }
+    } catch (err: any) {
+      toast.error(`Erro ao disparar campanha: ${err.message}`)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-6 pb-4 border-b">
+          <div className="flex items-center gap-2">
+            <Send className="w-5 h-5 text-primary" />
+            <DialogTitle className="text-lg font-bold">Criar e Disparar Campanha</DialogTitle>
+          </div>
+          <DialogDescription>
+            Envie comunicados em massa por WhatsApp ou E-mail para os contribuintes cadastrados.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Nome e Canal */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="text-xs font-bold uppercase text-slate-600">Nome da Campanha</Label>
+              <Input
+                value={nomeCampanha}
+                onChange={(e) => setNomeCampanha(e.target.value)}
+                placeholder="Ex: Campanha REFIS 2026"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs font-bold uppercase text-slate-600">Canal de Envio</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={canal === 'WhatsApp' ? 'default' : 'outline'}
+                  className="w-full flex items-center justify-center gap-2 h-10"
+                  onClick={() => setCanal('WhatsApp')}
+                >
+                  <MessageSquare className="w-4 h-4 text-emerald-500" />
+                  WhatsApp (Meta)
+                </Button>
+                <Button
+                  type="button"
+                  variant={canal === 'Email' ? 'default' : 'outline'}
+                  className="w-full flex items-center justify-center gap-2 h-10"
+                  onClick={() => setCanal('Email')}
+                >
+                  <Mail className="w-4 h-4 text-blue-500" />
+                  E-mail (SMTP)
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Seleção do Público Alvo */}
+          <div className="bg-slate-50 border rounded-lg p-4 space-y-3">
+            <Label className="text-xs font-bold uppercase text-slate-700">
+              Público-Alvo do Disparo
+            </Label>
+            <RadioGroup
+              value={targetScope}
+              onValueChange={(v) => setTargetScope(v as 'selected' | 'all')}
+              className="grid grid-cols-1 md:grid-cols-2 gap-3"
+            >
+              <label
+                htmlFor="target-selected"
+                className={`flex items-start gap-3 p-3 rounded-md border cursor-pointer transition-colors bg-white ${
+                  targetScope === 'selected'
+                    ? 'border-primary ring-1 ring-primary'
+                    : 'border-slate-200'
+                }`}
+              >
+                <RadioGroupItem value="selected" id="target-selected" className="mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-semibold text-sm">Apenas selecionados no grid</span>
+                  <p className="text-xs text-muted-foreground">
+                    Enviar para os <strong className="text-slate-800">{selectedCrcs.length}</strong>{' '}
+                    contribuintes marcados manualmente.
+                  </p>
+                </div>
+              </label>
+
+              <label
+                htmlFor="target-all"
+                className={`flex items-start gap-3 p-3 rounded-md border cursor-pointer transition-colors bg-white ${
+                  targetScope === 'all' ? 'border-primary ring-1 ring-primary' : 'border-slate-200'
+                }`}
+              >
+                <RadioGroupItem value="all" id="target-all" className="mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-semibold text-sm">Todos os contribuintes filtrados</span>
+                  <p className="text-xs text-muted-foreground">
+                    Enviar para todos os{' '}
+                    <strong className="text-slate-800">{totalTargetCount}</strong> contribuintes que
+                    atendem aos filtros atuais.
+                  </p>
+                </div>
+              </label>
+            </RadioGroup>
+
+            <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 p-2.5 rounded border border-amber-200">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>
+                O sistema validará automaticamente os contatos. Disparos só ocorrerão para contatos
+                válidos (
+                {canal === 'WhatsApp' ? 'telefones com DDD válido' : 'endereços de e-mail válidos'}
+                ).
+              </span>
+            </div>
+          </div>
+
+          {/* Seleção do Template */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-bold uppercase text-slate-600">
+                Modelo de Mensagem ({canal})
+              </Label>
+              {loadingTemplates && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+              )}
+            </div>
+
+            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione um modelo..." />
+              </SelectTrigger>
+              <SelectContent>
+                {canal === 'WhatsApp'
+                  ? whatsappTemplates.map((tpl) => (
+                      <SelectItem key={tpl.id} value={tpl.id}>
+                        {tpl.nome_meta}{' '}
+                        {tpl.nome_meta === 'refis_2026_geral' ? '★ (Padrão REFIS 2026)' : ''}
+                      </SelectItem>
+                    ))
+                  : emailTemplates.map((tpl) => (
+                      <SelectItem key={tpl.id} value={tpl.id}>
+                        {tpl.nome} {tpl.nome === 'REFIS 2026 Geral' ? '★ (Padrão REFIS 2026)' : ''}
+                      </SelectItem>
+                    ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Visualização da Mensagem */}
+          <div className="space-y-2">
+            <Label className="text-xs font-bold uppercase text-slate-600">Preview do Modelo</Label>
+
+            {canal === 'Email' && previewSubject && (
+              <div className="p-2.5 bg-slate-100 rounded text-xs font-semibold text-slate-800 border">
+                Assunto: {previewSubject}
+              </div>
+            )}
+
+            <div className="bg-slate-900 text-slate-100 p-4 rounded-lg text-xs leading-relaxed font-mono whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-700">
+              {previewText || 'Nenhum modelo selecionado.'}
+            </div>
+
+            {canal === 'WhatsApp' && (
+              <div className="flex gap-2 flex-wrap pt-1">
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-50 text-emerald-700 border-emerald-300"
+                >
+                  Botão 1: Pagar Agora com desconto!
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-50 text-emerald-700 border-emerald-300"
+                >
+                  Botão 2: Quero Parcelar!
+                </Badge>
+              </div>
+            )}
+          </div>
+
+          {/* Teste de Envio Rápido */}
+          <div className="border rounded-lg p-4 bg-slate-50/70 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-slate-700">
+                <Sparkles className="w-4 h-4 text-primary" />
+                <span>Testar Envio Individual</span>
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                Envie uma mensagem de teste para você
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-4 space-y-1">
+                <Label className="text-[11px] text-slate-600">Nome de Teste</Label>
+                <Input
+                  className="h-8 text-xs bg-white"
+                  value={testName}
+                  onChange={(e) => setTestName(e.target.value)}
+                  placeholder="Nome do contribuinte"
+                />
+              </div>
+              <div className="sm:col-span-5 space-y-1">
+                <Label className="text-[11px] text-slate-600">
+                  {canal === 'WhatsApp' ? 'Telefone / WhatsApp' : 'E-mail de Teste'}
+                </Label>
+                <Input
+                  className="h-8 text-xs bg-white"
+                  value={testDestination}
+                  onChange={(e) => setTestDestination(e.target.value)}
+                  placeholder={canal === 'WhatsApp' ? '14999999999' : 'seu-email@dominio.com'}
+                />
+              </div>
+              <div className="sm:col-span-3 flex items-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full h-8 text-xs bg-white"
+                  disabled={testing}
+                  onClick={handleTestSend}
+                >
+                  {testing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 mr-1 text-primary" />
+                  )}
+                  Enviar Teste
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="p-4 border-t bg-slate-50 flex items-center justify-between">
+          <div className="text-xs text-slate-600 font-medium">
+            Total a disparar: <strong className="text-primary text-sm">{finalTargetCount}</strong>{' '}
+            destinatário(s)
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              disabled={submitting || finalTargetCount === 0}
+              onClick={handleStartCampaign}
+              className="bg-primary hover:bg-primary/90 text-white"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Iniciando...
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 mr-2" />
+                  Confirmar e Iniciar Campanha ({finalTargetCount})
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

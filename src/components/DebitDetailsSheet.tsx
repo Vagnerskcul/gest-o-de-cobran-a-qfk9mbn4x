@@ -81,7 +81,7 @@ export function DebitDetailsSheet({
       .maybeSingle()
 
     if (!groupedData) {
-      const { data: matData } = await supabase
+      const { data: matData } = await (supabase as any)
         .from('mat_view_debitos_agrupados')
         .select('*')
         .eq('IdGuia', debitoId)
@@ -139,7 +139,7 @@ export function DebitDetailsSheet({
       const hasAberto = data.some((d: any) => d.status === 'Aberto' || !d.status)
 
       setDebito({
-        ...first,
+        ...(first as any),
         status: hasAberto ? 'Aberto' : 'Quitado',
         VlrOriginal,
         VlrJuros,
@@ -149,7 +149,7 @@ export function DebitDetailsSheet({
         VlrTotalGuia,
         baixas_debitos: allBaixas,
         parcelas: data,
-        Tributos: first.Tributos || { Descricao: groupedData?.tributo_descricao },
+        Tributos: (first as any).Tributos || { Descricao: (groupedData as any)?.tributo_descricao },
       })
     } else if (groupedData) {
       setDebito({

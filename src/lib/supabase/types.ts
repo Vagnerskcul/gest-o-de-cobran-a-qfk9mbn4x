@@ -112,6 +112,63 @@ export type Database = {
           },
         ]
       }
+      campanhas: {
+        Row: {
+          canal: string
+          completed_at: string | null
+          created_at: string
+          filtros_aplicados: Json | null
+          id: string
+          mensagem_preview: string | null
+          nome: string
+          status: string
+          template_id: string | null
+          template_nome: string | null
+          total_enviados: number
+          total_falhas: number
+          total_processados: number
+          total_selecionados: number
+          total_sem_contato: number
+          user_id: string | null
+        }
+        Insert: {
+          canal: string
+          completed_at?: string | null
+          created_at?: string
+          filtros_aplicados?: Json | null
+          id?: string
+          mensagem_preview?: string | null
+          nome: string
+          status?: string
+          template_id?: string | null
+          template_nome?: string | null
+          total_enviados?: number
+          total_falhas?: number
+          total_processados?: number
+          total_selecionados?: number
+          total_sem_contato?: number
+          user_id?: string | null
+        }
+        Update: {
+          canal?: string
+          completed_at?: string | null
+          created_at?: string
+          filtros_aplicados?: Json | null
+          id?: string
+          mensagem_preview?: string | null
+          nome?: string
+          status?: string
+          template_id?: string | null
+          template_nome?: string | null
+          total_enviados?: number
+          total_falhas?: number
+          total_processados?: number
+          total_selecionados?: number
+          total_sem_contato?: number
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       carteira_debitos: {
         Row: {
           carteira_id: string
@@ -404,6 +461,66 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'parcelamentos'
             referencedColumns: ['id']
+          },
+        ]
+      }
+      disparos_campanha: {
+        Row: {
+          campanha_id: string
+          canal: string
+          contribuinte_cpf: string | null
+          contribuinte_crc: number
+          contribuinte_nome: string | null
+          created_at: string
+          destino: string | null
+          id: string
+          mensagem_erro: string | null
+          meta_message_id: string | null
+          payload_enviado: Json | null
+          status: string
+        }
+        Insert: {
+          campanha_id: string
+          canal: string
+          contribuinte_cpf?: string | null
+          contribuinte_crc: number
+          contribuinte_nome?: string | null
+          created_at?: string
+          destino?: string | null
+          id?: string
+          mensagem_erro?: string | null
+          meta_message_id?: string | null
+          payload_enviado?: Json | null
+          status?: string
+        }
+        Update: {
+          campanha_id?: string
+          canal?: string
+          contribuinte_cpf?: string | null
+          contribuinte_crc?: number
+          contribuinte_nome?: string | null
+          created_at?: string
+          destino?: string | null
+          id?: string
+          mensagem_erro?: string | null
+          meta_message_id?: string | null
+          payload_enviado?: Json | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'disparos_campanha_campanha_id_fkey'
+            columns: ['campanha_id']
+            isOneToOne: false
+            referencedRelation: 'campanhas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_campanha_contribuinte_crc_fkey'
+            columns: ['contribuinte_crc']
+            isOneToOne: false
+            referencedRelation: 'Contribuintes'
+            referencedColumns: ['CRC']
           },
         ]
       }
@@ -1286,6 +1403,22 @@ export type Database = {
             }
             Returns: Json
           }
+      get_campanha_all_crcs: {
+        Args: { p_contact_filter?: string; p_cpf?: string; p_search?: string }
+        Returns: {
+          crc: number
+        }[]
+      }
+      get_contribuintes_campanha: {
+        Args: {
+          p_contact_filter?: string
+          p_cpf?: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+        }
+        Returns: Json
+      }
       get_contribuintes_enriquecimento: {
         Args: {
           p_carteira_ids?: string[]

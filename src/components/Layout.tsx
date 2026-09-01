@@ -10,6 +10,7 @@ import {
   Paintbrush,
   WandSparkles,
   FileSpreadsheet,
+  Megaphone,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
@@ -19,10 +20,11 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { path: '/', label: 'Débitos em aberto', icon: Receipt },
   { path: '/wallets', label: 'Carteiras', icon: Wallet },
+  { path: '/campanhas', label: 'Campanhas', icon: Megaphone },
   { path: '/ingestion', label: 'Ingestão', icon: Database },
   { path: '/higienizacao', label: 'Higienização', icon: Paintbrush },
   { path: '/enriquecimento', label: 'Enriquecimento', icon: WandSparkles },
-  { path: '/disparos', label: 'Disparos', icon: Send },
+  { path: '/disparos', label: 'Disparos (Carteiras)', icon: Send },
   { path: '/parcelamentos', label: 'Parcelamentos', icon: FileSpreadsheet },
   { path: '/configuracoes', label: 'Configurações', icon: Settings },
 ]

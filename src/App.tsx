@@ -15,6 +15,7 @@ import WhatsAppTemplates from './pages/WhatsAppTemplates'
 import SmsTemplates from './pages/SmsTemplates'
 import ReguaCobranca from './pages/ReguaCobranca'
 import Parcelamentos from './pages/Parcelamentos'
+import Campanhas from './pages/Campanhas'
 import Reports from './pages/Reports'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
@@ -47,6 +48,7 @@ const AppRoutes = () => {
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
         <Route path="/templates/sms" element={<SmsTemplates />} />
         <Route path="/regua" element={<ReguaCobranca />} />
+        <Route path="/campanhas" element={<Campanhas />} />
         <Route path="/parcelamentos" element={<Parcelamentos />} />
         <Route path="/relatorios" element={<Reports />} />
         <Route path="*" element={<NotFound />} />
@@ -59,7 +61,7 @@ const App = () => (
   <ThemeProvider defaultTheme="system" defaultColor="purple">
     <AuthProvider>
       <SyncStoreProvider>
-        <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: false }}>
+        <BrowserRouter>
           <TooltipProvider>
             <Toaster />
             <Sonner position="bottom-right" />

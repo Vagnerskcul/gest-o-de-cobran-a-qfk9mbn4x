@@ -120,7 +120,7 @@ function applySearch(query: any, searchTerm: string) {
 async function fetchCrcsByCarteira(carteiraId: string): Promise<number[]> {
   const { data, error } = await supabase.rpc('get_crcs_by_carteira', { p_carteira_id: carteiraId })
   if (error || !data) return []
-  return [...(new Set(data.map((d: any) => d.crc).filter(Boolean)) as number[])]
+  return Array.from(new Set(data.map((d: any) => d.crc).filter(Boolean))) as number[]
 }
 
 export async function fetchContribuintes(

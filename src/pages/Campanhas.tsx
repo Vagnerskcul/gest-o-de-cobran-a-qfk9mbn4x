@@ -1,0 +1,539 @@
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import {
+  Megaphone,
+  Search,
+  Filter,
+  Send,
+  Phone,
+  Mail,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Loader2,
+  History,
+  Info,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  fetchContribuintesCampanha,
+  type ContribuinteCampanha,
+  type CampanhaFilterState,
+} from '@/services/campanhas'
+import { CampanhaFilters } from '@/components/campanhas/CampanhaFilters'
+import { DisparoCampanhaModal } from '@/components/campanhas/DisparoCampanhaModal'
+import { HistoricoCampanhas } from '@/components/campanhas/HistoricoCampanhas'
+
+const PAGE_SIZE = 50
+
+export default function Campanhas() {
+  const [activeTab, setActiveTab] = useState<'envio' | 'historico'>('envio')
+  const [contribuintes, setContribuintes] = useState<ContribuinteCampanha[]>([])
+  const [loading, setLoading] = useState(true)
+  const [totalCount, setTotalCount] = useState(0)
+  const [page, setPage] = useState(1)
+
+  // Filters state
+  const [filters, setFilters] = useState<CampanhaFilterState>({
+    search: '',
+    cpf: '',
+    contactFilter: 'todos',
+  })
+  const [searchInput, setSearchInput] = useState('')
+  const [filterModalOpen, setFilterModalOpen] = useState(false)
+
+  // Selection state
+  const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
+  const [selectAllMode, setSelectAllMode] = useState<'none' | 'page' | 'all'>('none')
+
+  // Disparo modal state
+  const [disparoModalOpen, setDisparoModalOpen] = useState(false)
+
+  // Debounced search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((prev) => ({ ...prev, search: searchInput }))
+      setPage(1)
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  // Load contribuintes based on filters and pagination
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetchContribuintesCampanha(filters, page, PAGE_SIZE)
+      setContribuintes(res.data)
+      setTotalCount(res.total)
+    } finally {
+      setLoading(false)
+    }
+  }, [filters, page])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+
+  // Handlers for selection
+  const pageCrcs = useMemo(() => contribuintes.map((c) => c.CRC), [contribuintes])
+  const isPageAllSelected =
+    pageCrcs.length > 0 && pageCrcs.every((crc) => selectedCrcs.includes(crc))
+
+  const handleSelectPageToggle = (checked: boolean) => {
+    if (checked) {
+      const merged = Array.from(new Set([...selectedCrcs, ...pageCrcs]))
+      setSelectedCrcs(merged)
+      setSelectAllMode('page')
+    } else {
+      setSelectedCrcs((prev) => prev.filter((crc) => !pageCrcs.includes(crc)))
+      setSelectAllMode('none')
+    }
+  }
+
+  const handleSelectRow = (crc: number, checked: boolean) => {
+    if (checked) {
+      setSelectedCrcs((prev) => [...prev, crc])
+    } else {
+      setSelectedCrcs((prev) => prev.filter((id) => id !== crc))
+      if (selectAllMode === 'all') {
+        setSelectAllMode('page')
+      }
+    }
+  }
+
+  const handleSelectAllFiltered = () => {
+    setSelectedCrcs(pageCrcs)
+    setSelectAllMode('all')
+  }
+
+  const handleClearSelection = () => {
+    setSelectedCrcs([])
+    setSelectAllMode('none')
+  }
+
+  const activeFiltersCount =
+    (filters.search ? 1 : 0) + (filters.cpf ? 1 : 0) + (filters.contactFilter !== 'todos' ? 1 : 0)
+
+  return (
+    <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
+      {/* Header */}
+      <div className="bg-white border-b border-border px-6 py-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+              <Megaphone className="w-6 h-6 text-primary" /> Envio de Campanhas
+            </h1>
+            <Badge
+              variant="outline"
+              className="bg-primary/5 text-primary border-primary/20 text-xs font-semibold"
+            >
+              REFIS 2026
+            </Badge>
+          </div>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Dispare comunicados em massa para os contribuintes por WhatsApp e E-mail independente de
+            vínculo com carteiras.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {activeTab === 'envio' && (
+            <Button
+              onClick={() => setDisparoModalOpen(true)}
+              className="bg-primary hover:bg-primary/90 text-white shadow-sm flex items-center gap-2"
+              disabled={loading || (selectAllMode !== 'all' && selectedCrcs.length === 0)}
+            >
+              <Send className="w-4 h-4" />
+              <span>
+                {selectAllMode === 'all'
+                  ? `Disparar para Todos (${totalCount})`
+                  : `Disparar Campanha (${selectedCrcs.length})`}
+              </span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Container */}
+      <div className="p-4 md:p-6 w-full flex-1 flex flex-col min-h-0">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as 'envio' | 'historico')}
+          className="flex flex-col h-full w-full"
+        >
+          <TabsList className="grid w-full grid-cols-2 max-w-[420px] mb-4 bg-slate-200/70 p-1">
+            <TabsTrigger
+              value="envio"
+              className="flex items-center gap-2 data-[state=active]:bg-white"
+            >
+              <Users className="w-4 h-4" />
+              <span>Novo Envio / Público</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="historico"
+              className="flex items-center gap-2 data-[state=active]:bg-white"
+            >
+              <History className="w-4 h-4" />
+              <span>Histórico de Campanhas</span>
+            </TabsTrigger>
+          </TabsList>
+
+          {/* TAB 1: NOVO ENVIO */}
+          <TabsContent
+            value="envio"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            {/* Toolbar com busca e filtros rápidos */}
+            <div className="bg-white p-3 rounded-t-lg border border-b-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 flex-1">
+                <div className="relative w-full sm:w-[260px]">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Buscar por nome ou CPF..."
+                    className="pl-8 h-9 text-xs bg-slate-50"
+                  />
+                </div>
+
+                <Select
+                  value={filters.contactFilter}
+                  onValueChange={(val: any) => {
+                    setFilters((prev) => ({ ...prev, contactFilter: val }))
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger className="w-[200px] h-9 text-xs bg-slate-50">
+                    <SelectValue placeholder="Filtro de Contato" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos os Contatos</SelectItem>
+                    <SelectItem value="com_telefone">Com Telefone / Celular</SelectItem>
+                    <SelectItem value="com_email">Com E-mail</SelectItem>
+                    <SelectItem value="com_ambos">Com Telefone e E-mail</SelectItem>
+                    <SelectItem value="sem_telefone">Sem Telefone</SelectItem>
+                    <SelectItem value="sem_email">Sem E-mail</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFilterModalOpen(true)}
+                  className="h-9 text-xs bg-slate-50 relative"
+                >
+                  <Filter className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
+                  Filtros Avançados
+                  {activeFiltersCount > 0 && (
+                    <Badge className="ml-1.5 h-4 px-1 text-[10px] bg-primary text-primary-foreground">
+                      {activeFiltersCount}
+                    </Badge>
+                  )}
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => loadData()}
+                  disabled={loading}
+                  className="h-9 text-xs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />{' '}
+                  Atualizar
+                </Button>
+              </div>
+            </div>
+
+            {/* Banner de seleção total se a página inteira for selecionada */}
+            {isPageAllSelected && (
+              <div className="bg-primary/10 border-x border-primary/20 px-4 py-2 flex items-center justify-between text-xs text-primary font-medium shrink-0">
+                <div className="flex items-center gap-2">
+                  <Info className="w-4 h-4 text-primary shrink-0" />
+                  {selectAllMode === 'all' ? (
+                    <span>
+                      Todos os <strong>{totalCount}</strong> contribuintes filtrados estão
+                      selecionados para o disparo.
+                    </span>
+                  ) : (
+                    <span>
+                      Todos os <strong>{contribuintes.length}</strong> contribuintes desta página
+                      estão selecionados.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {selectAllMode !== 'all' && totalCount > contribuintes.length && (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={handleSelectAllFiltered}
+                      className="text-xs h-auto p-0 font-bold text-primary underline"
+                    >
+                      Selecionar todos os {totalCount} contribuintes filtrados
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearSelection}
+                    className="text-xs h-6 px-2 text-slate-600 hover:text-slate-900"
+                  >
+                    Limpar Seleção
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Grid / Tabela de Contribuintes */}
+            <div className="bg-white border rounded-b-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+              <div className="flex-1 overflow-auto">
+                <Table>
+                  <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-xs">
+                    <TableRow className="h-9">
+                      <TableHead className="w-12 text-center">
+                        <Checkbox
+                          checked={selectAllMode === 'all' || isPageAllSelected}
+                          onCheckedChange={handleSelectPageToggle}
+                        />
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">
+                        Contribuinte / Nome
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">CPF / CNPJ</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">
+                        Telefone (WhatsApp)
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">E-mail</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700 text-center">
+                        Status Contato
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {loading ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="h-40 text-center">
+                          <div className="flex flex-col items-center justify-center gap-2">
+                            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                            <span className="text-xs text-muted-foreground">
+                              Carregando contribuintes...
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : contribuintes.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="text-center py-12 text-muted-foreground space-y-2"
+                        >
+                          <Users className="w-8 h-8 mx-auto text-slate-300" />
+                          <p className="text-sm font-medium">Nenhum contribuinte encontrado.</p>
+                          <p className="text-xs">Tente ajustar os filtros de busca acima.</p>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      contribuintes.map((c) => {
+                        const isSelected = selectAllMode === 'all' || selectedCrcs.includes(c.CRC)
+                        return (
+                          <TableRow
+                            key={c.CRC}
+                            className={`h-11 hover:bg-slate-50/80 text-xs transition-colors ${
+                              isSelected ? 'bg-primary/5' : ''
+                            }`}
+                          >
+                            <TableCell className="text-center">
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={(checked) => handleSelectRow(c.CRC, !!checked)}
+                              />
+                            </TableCell>
+
+                            <TableCell
+                              className="font-semibold text-slate-900 max-w-[240px] truncate"
+                              title={c.Nome || ''}
+                            >
+                              {c.Nome || (
+                                <span className="text-muted-foreground italic font-normal">
+                                  Sem Nome Cadastrado
+                                </span>
+                              )}
+                              <div className="text-[10px] text-muted-foreground font-mono font-normal">
+                                CRC: {c.CRC} {c.TpPessoa ? `• Tipo: ${c.TpPessoa}` : ''}
+                              </div>
+                            </TableCell>
+
+                            <TableCell className="font-mono text-slate-600">
+                              {c.CgcCpf || (
+                                <span className="text-muted-foreground italic">N/I</span>
+                              )}
+                            </TableCell>
+
+                            <TableCell>
+                              {c.primaryPhone ? (
+                                <div className="flex items-center gap-1.5 text-slate-800">
+                                  <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span className="font-mono font-medium">{c.primaryPhone}</span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 italic text-[11px]">
+                                  Nenhum telefone
+                                </span>
+                              )}
+                            </TableCell>
+
+                            <TableCell className="max-w-[200px] truncate">
+                              {c.primaryEmail ? (
+                                <div
+                                  className="flex items-center gap-1.5 text-slate-800 truncate"
+                                  title={c.primaryEmail}
+                                >
+                                  <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                  <span className="truncate">{c.primaryEmail}</span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 italic text-[11px]">
+                                  Nenhum e-mail
+                                </span>
+                              )}
+                            </TableCell>
+
+                            <TableCell className="text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                {c.hasValidPhone ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] py-0 px-1.5 font-medium"
+                                    title="Telefone válido para WhatsApp"
+                                  >
+                                    WhatsApp
+                                  </Badge>
+                                ) : null}
+                                {c.hasValidEmail ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] py-0 px-1.5 font-medium"
+                                    title="E-mail válido"
+                                  >
+                                    E-mail
+                                  </Badge>
+                                ) : null}
+                                {!c.hasValidPhone && !c.hasValidEmail ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-slate-100 text-slate-500 border-slate-300 text-[10px] py-0 px-1.5"
+                                  >
+                                    Sem Contato
+                                  </Badge>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Paginação e Resumo */}
+              <div className="p-3 border-t flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/80 shrink-0">
+                <div className="text-xs text-slate-600 font-medium">
+                  Exibindo {contribuintes.length} de <strong>{totalCount}</strong> contribuintes •{' '}
+                  <span className="text-primary font-bold">
+                    {selectAllMode === 'all' ? totalCount : selectedCrcs.length}
+                  </span>{' '}
+                  selecionado(s)
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground mr-2">
+                    Página {page} de {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={page <= 1 || loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={page >= totalPages || loading}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+
+          {/* TAB 2: HISTÓRICO DE CAMPANHAS */}
+          <TabsContent
+            value="historico"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            <div className="bg-white border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+              <HistoricoCampanhas />
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Modal de Filtros Avançados */}
+      <CampanhaFilters
+        open={filterModalOpen}
+        onOpenChange={setFilterModalOpen}
+        currentFilters={filters}
+        onApply={(newFilters) => {
+          setFilters(newFilters)
+          setFilterModalOpen(false)
+          setPage(1)
+        }}
+      />
+
+      {/* Modal de Disparo de Campanha */}
+      <DisparoCampanhaModal
+        open={disparoModalOpen}
+        onOpenChange={setDisparoModalOpen}
+        selectedCrcs={selectedCrcs}
+        totalTargetCount={totalCount}
+        isAllSelected={selectAllMode === 'all'}
+        filters={filters}
+        onSuccess={() => {
+          setActiveTab('historico')
+          handleClearSelection()
+        }}
+      />
+    </div>
+  )
+}

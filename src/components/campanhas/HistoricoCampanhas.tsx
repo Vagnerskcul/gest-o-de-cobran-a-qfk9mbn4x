@@ -1,0 +1,221 @@
+import { useState, useEffect } from 'react'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  MessageSquare,
+  Mail,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Eye,
+  Search,
+  RefreshCw,
+  Loader2,
+  Calendar,
+  Layers,
+} from 'lucide-react'
+import { fetchCampanhasList, type CampanhaRow } from '@/services/campanhas'
+import { CampanhaDetailsDialog } from './CampanhaDetailsDialog'
+
+interface HistoricoCampanhasProps {
+  onCampanhaSelected?: (campanhaId: string) => void
+}
+
+export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasProps) {
+  const [campanhas, setCampanhas] = useState<CampanhaRow[]>([])
+  const [loading, setLoading] = useState(false)
+  const [searchFilter, setSearchFilter] = useState('')
+  const [selectedCampanhaId, setSelectedCampanhaId] = useState<string | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+
+  const loadCampanhas = async () => {
+    setLoading(true)
+    try {
+      const data = await fetchCampanhasList()
+      setCampanhas(data)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadCampanhas()
+  }, [])
+
+  const filteredList = campanhas.filter((c) => {
+    if (!searchFilter) return true
+    return (
+      c.nome.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      (c.template_nome && c.template_nome.toLowerCase().includes(searchFilter.toLowerCase()))
+    )
+  })
+
+  const openDetails = (id: string) => {
+    setSelectedCampanhaId(id)
+    setDetailsOpen(true)
+    if (onCampanhaSelected) onCampanhaSelected(id)
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'Concluída':
+        return (
+          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 flex items-center gap-1 border-emerald-200">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluída
+          </Badge>
+        )
+      case 'Erro':
+        return (
+          <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 flex items-center gap-1 border-rose-200">
+            <XCircle className="w-3 h-3 text-rose-600" /> Erro
+          </Badge>
+        )
+      case 'Processando':
+      default:
+        return (
+          <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 flex items-center gap-1 border-blue-200">
+            <Clock className="w-3 h-3 text-blue-600 animate-spin" /> Em Processamento
+          </Badge>
+        )
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-white">
+      {/* Barra superior com busca e refresh */}
+      <div className="p-4 border-b flex items-center justify-between gap-3 shrink-0">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por nome da campanha..."
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+            className="pl-8 h-9 text-xs"
+          />
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadCampanhas}
+          disabled={loading}
+          className="h-9 text-xs"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
+          Histórico
+        </Button>
+      </div>
+
+      {/* Tabela de Campanhas */}
+      <div className="flex-1 overflow-y-auto">
+        {loading ? (
+          <div className="flex items-center justify-center h-48">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          </div>
+        ) : filteredList.length === 0 ? (
+          <div className="text-center py-16 text-muted-foreground space-y-2">
+            <Layers className="w-10 h-10 mx-auto text-slate-300" />
+            <p className="text-sm font-medium">Nenhuma campanha realizada até o momento.</p>
+            <p className="text-xs">Crie e dispare sua primeira campanha na aba "Novo Envio".</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader className="bg-slate-50 sticky top-0 z-10">
+              <TableRow className="h-9">
+                <TableHead className="text-xs">Nome da Campanha</TableHead>
+                <TableHead className="text-xs">Canal</TableHead>
+                <TableHead className="text-xs">Modelo Utilizado</TableHead>
+                <TableHead className="text-xs text-center">Público</TableHead>
+                <TableHead className="text-xs text-center">Enviados</TableHead>
+                <TableHead className="text-xs text-center">Falhas</TableHead>
+                <TableHead className="text-xs">Status</TableHead>
+                <TableHead className="text-xs">Data de Criação</TableHead>
+                <TableHead className="text-xs text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredList.map((c) => (
+                <TableRow key={c.id} className="h-10 hover:bg-slate-50 text-xs">
+                  <TableCell
+                    className="font-semibold text-slate-900 max-w-[200px] truncate"
+                    title={c.nome}
+                  >
+                    {c.nome}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1.5">
+                      {c.canal === 'WhatsApp' ? (
+                        <Badge
+                          variant="outline"
+                          className="bg-emerald-50 text-emerald-700 border-emerald-300 flex items-center gap-1"
+                        >
+                          <MessageSquare className="w-3 h-3 text-emerald-600" /> WhatsApp
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="bg-blue-50 text-blue-700 border-blue-300 flex items-center gap-1"
+                        >
+                          <Mail className="w-3 h-3 text-blue-600" /> E-mail
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell
+                    className="text-muted-foreground font-mono text-[11px] max-w-[150px] truncate"
+                    title={c.template_nome || '-'}
+                  >
+                    {c.template_nome || '-'}
+                  </TableCell>
+                  <TableCell className="text-center font-semibold text-slate-700">
+                    {c.total_selecionados}
+                  </TableCell>
+                  <TableCell className="text-center font-bold text-emerald-600">
+                    {c.total_enviados}
+                  </TableCell>
+                  <TableCell className="text-center font-bold text-rose-600">
+                    {c.total_falhas + c.total_sem_contato}
+                  </TableCell>
+                  <TableCell>{getStatusBadge(c.status)}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    <div className="flex items-center gap-1 text-[11px]">
+                      <Calendar className="w-3 h-3 text-slate-400" />
+                      {new Date(c.created_at).toLocaleString('pt-BR', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs px-2"
+                      onClick={() => openDetails(c.id)}
+                    >
+                      <Eye className="w-3.5 h-3.5 mr-1 text-slate-600" /> Detalhes
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      <CampanhaDetailsDialog
+        campanhaId={selectedCampanhaId}
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+      />
+    </div>
+  )
+}

@@ -198,7 +198,7 @@ export async function fetchParcelasByFilters(
     searchTerm,
     filters,
   }
-  const { data, error } = await supabase.rpc('get_parcelas_by_groups', {
+  const { data, error } = await (supabase.rpc as any)('get_parcelas_by_groups', {
     p_groups: payload,
   })
 
@@ -246,7 +246,7 @@ export async function fetchGuiasByFilters(
 }
 
 export async function refreshMatView(): Promise<{ error: any | null }> {
-  const { error } = await supabase.rpc('refresh_mat_view_debitos_agrupados')
+  const { error } = await (supabase.rpc as any)('refresh_mat_view_debitos_agrupados')
   return { error }
 }
 
