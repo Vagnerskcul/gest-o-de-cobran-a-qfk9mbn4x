@@ -17,7 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, FileText, X } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import type { CampanhaFilterState } from '@/services/campanhas'
 
 interface CampanhaFiltersProps {
@@ -44,6 +45,7 @@ export function CampanhaFilters({
       search: '',
       cpf: '',
       contactFilter: 'todos',
+      crcs: undefined,
     }
     setFilters(resetState)
     onApply(resetState)
@@ -116,6 +118,29 @@ export function CampanhaFilters({
               de E-mail, por quem tem e-mail.
             </p>
           </div>
+
+          {filters.crcs && filters.crcs.length > 0 && (
+            <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-900">
+                  <FileText className="w-4 h-4 text-purple-600" />
+                  <span>Filtro por Arquivo TXT Ativo</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-1.5 text-purple-700 hover:text-purple-900 hover:bg-purple-100 text-xs"
+                  onClick={() => setFilters((prev) => ({ ...prev, crcs: undefined }))}
+                >
+                  <X className="w-3.5 h-3.5 mr-1" /> Remover
+                </Button>
+              </div>
+              <p className="text-xs text-purple-800">
+                O grid está restringido a <strong>{filters.crcs.length}</strong> CRCs carregados do
+                arquivo TXT.
+              </p>
+            </div>
+          )}
         </div>
 
         <SheetFooter className="p-6 pt-4 border-t flex flex-row items-center justify-between gap-3">

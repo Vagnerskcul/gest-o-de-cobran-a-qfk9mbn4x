@@ -38,7 +38,11 @@ import {
   Smartphone,
   Users,
   UserPlus,
+  Send,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react'
+import { testSmtpConnection } from '@/services/campanhas'
 import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
 import { useTheme } from '@/components/ThemeProvider'
@@ -308,6 +312,14 @@ function UsuariosTab() {
 function ServidoresTab() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [testingSmtp, setTestingSmtp] = useState(false)
+  const [testEmailDestination, setTestEmailDestination] = useState('')
+  const [testResult, setTestResult] = useState<{
+    status: 'success' | 'error'
+    message: string
+    detail?: string
+  } | null>(null)
+
   const [formData, setFormData] = useState({
     host: '',
     port: 587,
@@ -343,6 +355,9 @@ function ServidoresTab() {
           from_name: smtp.from_name,
           from_email: smtp.from_email,
         })
+        if (smtp.user_email) {
+          setTestEmailDestination(smtp.user_email)
+        }
       }
 
       const { data: sms } = await supabase.from('configuracoes_sms').select('*').maybeSingle()
@@ -398,6 +413,68 @@ function ServidoresTab() {
       toast.error('Erro ao salvar configurações', { description: err.message })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleTestSmtp = async () => {
+    if (!testEmailDestination || !testEmailDestination.includes('@')) {
+      toast.error('Informe um endereço de e-mail de destino válido para o teste.')
+      return
+    }
+    if (!formData.host || !formData.user_email) {
+      toast.error('Preencha os campos de Servidor (Host) e Usuário antes de testar.')
+      return
+    }
+
+    setTestingSmtp(true)
+    setTestResult(null)
+
+    try {
+      const { data, error } = await testSmtpConnection({
+        testDestination: testEmailDestination.trim(),
+        smtpOverride: {
+          host: formData.host.trim(),
+          port: Number(formData.port) || 587,
+          secure: formData.secure,
+          user_email: formData.user_email.trim(),
+          password: formData.password,
+          from_name: formData.from_name,
+          from_email: formData.from_email,
+        },
+      })
+
+      if (error) {
+        setTestResult({
+          status: 'error',
+          message: 'Falha ao executar o teste no servidor backend.',
+          detail: error.message,
+        })
+        toast.error('Erro no teste SMTP', { description: error.message })
+      } else if (data?.success) {
+        setTestResult({
+          status: 'success',
+          message:
+            data.message || `E-mail de teste enviado com sucesso para ${testEmailDestination}!`,
+          detail: data.messageId ? `Message ID: ${data.messageId}` : undefined,
+        })
+        toast.success('Conexão e envio SMTP validados com sucesso!')
+      } else {
+        setTestResult({
+          status: 'error',
+          message: data?.error || 'Falha ao conectar ou enviar pelo servidor SMTP.',
+          detail: data?.detail || undefined,
+        })
+        toast.error('Falha no envio SMTP', { description: data?.error })
+      }
+    } catch (err: any) {
+      setTestResult({
+        status: 'error',
+        message: 'Erro inesperado ao tentar testar SMTP.',
+        detail: err.message,
+      })
+      toast.error('Erro inesperado', { description: err.message })
+    } finally {
+      setTestingSmtp(false)
     }
   }
 
@@ -513,12 +590,87 @@ function ServidoresTab() {
               <div className="space-y-0.5">
                 <Label htmlFor="secure" className="flex items-center gap-1.5 cursor-pointer">
                   <Shield className="w-4 h-4 text-emerald-600" />
-                  Usar Conexão Segura (SSL/TLS)
+                  Usar Conexão Segura Direta (SSL na porta 465)
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Recomendado para proteger o tráfego dos e-mails.
+                  Ative para conexão SSL direta (geralmente porta 465). Para porta 587 (STARTTLS),
+                  mantenha desativado.
                 </p>
               </div>
+            </div>
+
+            {/* Seção de Teste de Conexão SMTP */}
+            <div className="mt-6 pt-5 border-t border-dashed border-border space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-semibold flex items-center gap-1.5 text-slate-800 dark:text-slate-200">
+                    <Send className="w-4 h-4 text-primary" />
+                    Testar Conexão e Envio SMTP
+                  </Label>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Envie um e-mail de teste para validar se as credenciais e conexão estão
+                    funcionando.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-8">
+                  <Input
+                    type="email"
+                    placeholder="Informe seu e-mail de teste (ex: seu-email@dominio.com)"
+                    value={testEmailDestination}
+                    onChange={(e) => setTestEmailDestination(e.target.value)}
+                    className="bg-white"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full bg-white hover:bg-slate-100 border-primary/30 text-primary font-medium"
+                    onClick={handleTestSmtp}
+                    disabled={testingSmtp || saving}
+                  >
+                    {testingSmtp ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Testando conexão...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4 mr-2" />
+                        Testar Envio SMTP
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+
+              {testResult && (
+                <div
+                  className={cn(
+                    'p-3 rounded-lg border text-xs flex items-start gap-2.5 mt-2 transition-all',
+                    testResult.status === 'success'
+                      ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                      : 'bg-red-50/80 border-red-300 text-red-900 dark:bg-red-950/40 dark:border-red-800 dark:text-red-200',
+                  )}
+                >
+                  {testResult.status === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  )}
+                  <div className="flex-1 space-y-1">
+                    <p className="font-semibold">{testResult.message}</p>
+                    {testResult.detail && (
+                      <p className="text-[11px] font-mono opacity-90 break-words">
+                        {testResult.detail}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </CardContent>
           <CardFooter className="flex justify-end border-t border-border bg-slate-50/50 dark:bg-transparent p-4">

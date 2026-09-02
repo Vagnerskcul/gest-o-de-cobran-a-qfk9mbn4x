@@ -25,6 +25,7 @@ export interface CampanhaFilterState {
   search: string
   cpf: string
   contactFilter: 'todos' | 'com_telefone' | 'com_email' | 'com_ambos' | 'sem_telefone' | 'sem_email'
+  crcs?: number[]
 }
 
 export interface CampanhaRow {
@@ -167,12 +168,14 @@ export async function fetchContribuintesCampanha(
   page: number,
   pageSize: number,
 ): Promise<{ data: ContribuinteCampanha[]; total: number; error: string | null }> {
+  const p_crcs = filters.crcs && filters.crcs.length > 0 ? filters.crcs : null
   const { data, error } = await supabase.rpc('get_contribuintes_campanha', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_contact_filter: filters.contactFilter || 'todos',
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
+    p_crcs: p_crcs,
   })
 
   if (error) {
@@ -204,10 +207,12 @@ export async function fetchContribuintesCampanha(
 }
 
 export async function fetchAllCampanhaCrcs(filters: CampanhaFilterState): Promise<number[]> {
+  const p_crcs = filters.crcs && filters.crcs.length > 0 ? filters.crcs : null
   const { data, error } = await supabase.rpc('get_campanha_all_crcs', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_contact_filter: filters.contactFilter || 'todos',
+    p_crcs: p_crcs,
   })
 
   if (error || !data) return []
@@ -360,6 +365,27 @@ export async function sendTestMessage(params: {
       testDestination: params.testDestination,
       testName: params.testName,
       headerMediaUrl: params.headerMediaUrl,
+    },
+  })
+}
+
+export async function testSmtpConnection(params: {
+  testDestination: string
+  smtpOverride?: {
+    host: string
+    port: number
+    secure: boolean
+    user_email: string
+    password?: string
+    from_name?: string
+    from_email?: string
+  }
+}) {
+  return supabase.functions.invoke('process-campanha', {
+    body: {
+      action: 'test-smtp',
+      testDestination: params.testDestination,
+      smtpOverride: params.smtpOverride,
     },
   })
 }

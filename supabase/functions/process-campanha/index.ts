@@ -31,6 +31,60 @@ function sanitizeMetaParam(text: string): string {
     .trim()
 }
 
+function createSmtpTransporter(smtpConfig: any) {
+  const port = Number(smtpConfig.port) || 587
+  // secure should be true for 465 (SSL), false for 587/25 (STARTTLS) unless explicitly configured
+  const isSecure = smtpConfig.secure === true || port === 465
+
+  return nodemailer.createTransport({
+    host: smtpConfig.host.trim(),
+    port: port,
+    secure: isSecure,
+    auth: {
+      user: smtpConfig.user_email?.trim(),
+      pass: smtpConfig.password || '',
+    },
+    tls: {
+      rejectUnauthorized: false,
+      ciphers: 'SSLv3',
+    },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
+  })
+}
+
+function formatFriendlySmtpError(err: any): string {
+  if (!err) return 'Erro desconhecido ao conectar ao servidor SMTP.'
+  const msg = err.message || String(err)
+  const code = err.code || ''
+  const response = err.response || ''
+
+  if (code === 'EAUTH' || msg.includes('Invalid login') || msg.includes('authentication failed')) {
+    return `Falha de autenticação SMTP: Usuário ou senha incorretos (${msg}).`
+  }
+  if (code === 'ECONNREFUSED' || msg.includes('ECONNREFUSED')) {
+    return `Conexão recusada pelo servidor SMTP. Verifique o host e a porta.`
+  }
+  if (code === 'ETIMEDOUT' || code === 'ESOCKET' || msg.includes('timeout')) {
+    return `Tempo limite de conexão (timeout) com o servidor SMTP. Verifique se o host e a porta estão acessíveis.`
+  }
+  if (
+    code === 'EENVELOPE' ||
+    response.includes('Sender address rejected') ||
+    msg.includes('Sender address')
+  ) {
+    return `Endereço de remetente recusado pelo servidor: ${response || msg}`
+  }
+  if (response.includes('Relay access denied') || msg.includes('Relay')) {
+    return `Acesso de relay negado pelo servidor SMTP: ${response || msg}`
+  }
+  if (msg.includes('greeting') || code === 'EPROTOCOL') {
+    return `Erro de protocolo/handshake com o servidor SMTP. Verifique se a opção SSL/TLS condiz com a porta (porta 587 costuma usar STARTTLS com SSL desmarcado, porta 465 usa SSL marcado). Detalhe: ${msg}`
+  }
+  return `Erro SMTP (${code || 'desconhecido'}): ${msg} ${response ? `[Resposta: ${response}]` : ''}`.trim()
+}
+
 async function sendWhatsAppMessage(token: string, phoneId: string, payload: any) {
   if (!token || !phoneId)
     return { ok: false, error: 'Tokens do WhatsApp não configurados nas variáveis de ambiente' }
@@ -64,9 +118,118 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, supabaseKey)
 
     const body = await req.json()
-    const { campanhaId, isTest, testDestination, testName, canal, templateId } = body
+    const {
+      action,
+      campanhaId,
+      isTest,
+      testDestination,
+      testName,
+      canal,
+      templateId,
+      smtpOverride,
+    } = body
 
-    // 1. MODO TESTE RÁPIDO
+    // 0. AÇÃO: TESTE DE CONEXÃO/ENVIO SMTP DIRETO DAS CONFIGURAÇÕES
+    if (action === 'test-smtp') {
+      const destination = testDestination || body.to || ''
+      if (!destination || !isValidEmail(destination)) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: 'Por favor, informe um endereço de e-mail de destino válido para o teste.',
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      }
+
+      // Usar configuração informada ou buscar do banco
+      let config = smtpOverride
+      if (!config || !config.host) {
+        const { data: dbSmtp, error: dbErr } = await supabase
+          .from('configuracoes_smtp')
+          .select('*')
+          .maybeSingle()
+        if (dbErr || !dbSmtp) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: 'Configurações SMTP não encontradas no sistema.',
+            }),
+            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          )
+        }
+        config = dbSmtp
+      }
+
+      if (!config.host || !config.user_email) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: 'Preencha o servidor (host) e o usuário de autenticação.',
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      }
+
+      const transporter = createSmtpTransporter(config)
+
+      try {
+        // 1. Verificar conexão com o servidor
+        await transporter.verify()
+
+        // 2. Enviar e-mail de teste
+        const fromAddress = config.from_name
+          ? `"${config.from_name}" <${config.from_email || config.user_email}>`
+          : config.from_email || config.user_email
+
+        const nowStr = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+        const mailInfo = await transporter.sendMail({
+          from: fromAddress,
+          to: destination.trim(),
+          subject: `[Gestão de Cobrança] Teste de Conexão SMTP - ${nowStr}`,
+          text: `Olá!\n\nEste é um e-mail de teste enviado pelo sistema Gestão de Cobrança (REFIS 2026) para validar as configurações do servidor SMTP.\n\nServidor: ${config.host}\nPorta: ${config.port}\nUsuário: ${config.user_email}\nRemetente: ${fromAddress}\nData do envio: ${nowStr}\n\nA conexão e o envio de e-mails estão funcionando perfeitamente!`,
+          html: `
+            <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+              <h2 style="color: #4f46e5; margin-top: 0;">✓ Teste de Envio SMTP Bem-Sucedido!</h2>
+              <p>Este é um e-mail de confirmação enviado pelo sistema <strong>Gestão de Cobrança</strong>.</p>
+              <div style="background-color: #f8fafc; padding: 15px; border-radius: 6px; font-size: 13px; line-height: 1.6; border-left: 4px solid #4f46e5; margin: 15px 0;">
+                <div><strong>Servidor (Host):</strong> ${config.host}</div>
+                <div><strong>Porta:</strong> ${config.port}</div>
+                <div><strong>Usuário de Autenticação:</strong> ${config.user_email}</div>
+                <div><strong>Remetente:</strong> ${fromAddress}</div>
+                <div><strong>Destinatário do Teste:</strong> ${destination}</div>
+                <div><strong>Data e Hora:</strong> ${nowStr}</div>
+              </div>
+              <p style="color: #16a34a; font-weight: bold; margin-bottom: 0;">As configurações de e-mail estão operacionais e prontas para disparos de campanhas.</p>
+            </div>
+          `,
+        })
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: `E-mail de teste enviado com sucesso para ${destination}!`,
+            messageId: mailInfo.messageId,
+            response: mailInfo.response,
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      } catch (smtpErr: any) {
+        console.error('SMTP test error:', smtpErr)
+        const friendlyMsg = formatFriendlySmtpError(smtpErr)
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: friendlyMsg,
+            detail: smtpErr.message || String(smtpErr),
+            code: smtpErr.code,
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      }
+    }
+
+    // 1. MODO TESTE RÁPIDO NO MODAL DE CAMPANHA
     if (isTest) {
       const targetChannel = canal || 'WhatsApp'
       const targetDest = testDestination || ''
@@ -93,7 +256,6 @@ Deno.serve(async (req: Request) => {
         }
 
         const components: any[] = []
-
         const headerType = String(template.header_type || '').toUpperCase()
         const headerMediaUrl = body.headerMediaUrl || template.header_media_url
 
@@ -140,7 +302,8 @@ Deno.serve(async (req: Request) => {
             JSON.stringify({
               success: true,
               simulated: true,
-              message: 'Simulação de envio (WHATSAPP_API_TOKEN ou PHONE_ID não configurados)',
+              message:
+                'Simulação de envio (WHATSAPP_API_TOKEN ou PHONE_ID não configurados no servidor)',
               payload,
             }),
             { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -166,10 +329,13 @@ Deno.serve(async (req: Request) => {
 
         if (!template) throw new Error('Template de Email não encontrado')
         if (!isValidEmail(targetDest)) {
-          return new Response(JSON.stringify({ success: false, error: 'E-mail inválido' }), {
-            status: 200,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          })
+          return new Response(
+            JSON.stringify({ success: false, error: 'E-mail de teste inválido' }),
+            {
+              status: 200,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            },
+          )
         }
 
         const { data: smtpConfig } = await supabase
@@ -187,44 +353,48 @@ Deno.serve(async (req: Request) => {
           )
         }
 
-        const transporter = nodemailer.createTransporter({
-          host: smtpConfig.host,
-          port: smtpConfig.port || 587,
-          secure: smtpConfig.secure === true || smtpConfig.port === 465,
-          auth: {
-            user: smtpConfig.user_email,
-            pass: smtpConfig.password,
-          },
-          tls: {
-            rejectUnauthorized: false,
-          },
-        })
+        try {
+          const transporter = createSmtpTransporter(smtpConfig)
 
-        const subject = (template.assunto || 'REFIS 2026 OURINHOS').replace(
-          /\{\{contribuinte\}\}/gi,
-          contribuinteNome,
-        )
-        const bodyText = (template.corpo || '').replace(/\{\{contribuinte\}\}/gi, contribuinteNome)
+          const subject = (template.assunto || 'REFIS 2026 OURINHOS').replace(
+            /\{\{contribuinte\}\}/gi,
+            contribuinteNome,
+          )
+          const bodyText = (template.corpo || '').replace(
+            /\{\{contribuinte\}\}/gi,
+            contribuinteNome,
+          )
 
-        const fromAddress = smtpConfig.from_name
-          ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
-          : smtpConfig.from_email || smtpConfig.user_email
+          const fromAddress = smtpConfig.from_name
+            ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
+            : smtpConfig.from_email || smtpConfig.user_email
 
-        const mailInfo = await transporter.sendMail({
-          from: fromAddress,
-          to: targetDest.trim(),
-          subject: subject,
-          text: bodyText,
-        })
+          const mailInfo = await transporter.sendMail({
+            from: fromAddress,
+            to: targetDest.trim(),
+            subject: subject,
+            text: bodyText,
+            html: bodyText.replace(/\n/g, '<br/>'),
+          })
 
-        return new Response(
-          JSON.stringify({
-            success: true,
-            message: 'E-mail de teste enviado com sucesso via SMTP!',
-            messageId: mailInfo.messageId,
-          }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        )
+          return new Response(
+            JSON.stringify({
+              success: true,
+              message: `E-mail de teste enviado com sucesso para ${targetDest}!`,
+              messageId: mailInfo.messageId,
+            }),
+            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          )
+        } catch (smtpErr: any) {
+          console.error('Email test error:', smtpErr)
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: formatFriendlySmtpError(smtpErr),
+            }),
+            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          )
+        }
       }
     }
 
@@ -278,18 +448,7 @@ Deno.serve(async (req: Request) => {
         )
       }
 
-      smtpTransporter = nodemailer.createTransporter({
-        host: smtpConfig.host,
-        port: smtpConfig.port || 587,
-        secure: smtpConfig.secure === true || smtpConfig.port === 465,
-        auth: {
-          user: smtpConfig.user_email,
-          pass: smtpConfig.password,
-        },
-        tls: {
-          rejectUnauthorized: false,
-        },
-      })
+      smtpTransporter = createSmtpTransporter(smtpConfig)
     }
 
     const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
@@ -458,6 +617,7 @@ Deno.serve(async (req: Request) => {
                 to: emailDest,
                 subject: subject,
                 text: bodyText,
+                html: bodyText.replace(/\n/g, '<br/>'),
               })
 
               totalEnviados++
@@ -472,12 +632,13 @@ Deno.serve(async (req: Request) => {
                 .eq('id', item.id)
             } catch (mailErr: any) {
               totalFalhas++
+              const friendlyError = formatFriendlySmtpError(mailErr)
               await supabase
                 .from('disparos_campanha')
                 .update({
                   status: 'Falha',
                   payload_enviado: { to: emailDest, subject },
-                  mensagem_erro: mailErr?.message || 'Falha no envio SMTP',
+                  mensagem_erro: friendlyError,
                 })
                 .eq('id', item.id)
             }

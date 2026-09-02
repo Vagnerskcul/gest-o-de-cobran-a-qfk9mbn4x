@@ -13,6 +13,9 @@ import {
   Loader2,
   History,
   Info,
+  FileText,
+  X,
+  UploadCloud,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,6 +45,7 @@ import {
 import { CampanhaFilters } from '@/components/campanhas/CampanhaFilters'
 import { DisparoCampanhaModal } from '@/components/campanhas/DisparoCampanhaModal'
 import { HistoricoCampanhas } from '@/components/campanhas/HistoricoCampanhas'
+import { UploadTxtCrcModal } from '@/components/campanhas/UploadTxtCrcModal'
 
 const PAGE_SIZE = 50
 
@@ -57,9 +61,11 @@ export default function Campanhas() {
     search: '',
     cpf: '',
     contactFilter: 'todos',
+    crcs: undefined,
   })
   const [searchInput, setSearchInput] = useState('')
   const [filterModalOpen, setFilterModalOpen] = useState(false)
+  const [uploadTxtModalOpen, setUploadTxtModalOpen] = useState(false)
 
   // Selection state
   const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
@@ -132,8 +138,37 @@ export default function Campanhas() {
     setSelectAllMode('none')
   }
 
+  const handleApplyTxtFilter = (
+    crcs: number[],
+    mode: 'filter_and_select' | 'filter_only' | 'select_only',
+  ) => {
+    if (mode === 'select_only') {
+      setSelectedCrcs(crcs)
+      setSelectAllMode('page')
+    } else if (mode === 'filter_only') {
+      setFilters((prev) => ({ ...prev, crcs }))
+      setPage(1)
+      setSelectedCrcs([])
+      setSelectAllMode('none')
+    } else {
+      // filter_and_select
+      setFilters((prev) => ({ ...prev, crcs }))
+      setSelectedCrcs(crcs)
+      setSelectAllMode('all')
+      setPage(1)
+    }
+  }
+
+  const handleClearTxtFilter = () => {
+    setFilters((prev) => ({ ...prev, crcs: undefined }))
+    setPage(1)
+  }
+
   const activeFiltersCount =
-    (filters.search ? 1 : 0) + (filters.cpf ? 1 : 0) + (filters.contactFilter !== 'todos' ? 1 : 0)
+    (filters.search ? 1 : 0) +
+    (filters.cpf ? 1 : 0) +
+    (filters.contactFilter !== 'todos' ? 1 : 0) +
+    (filters.crcs && filters.crcs.length > 0 ? 1 : 0)
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
@@ -240,6 +275,16 @@ export default function Campanhas() {
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => setUploadTxtModalOpen(true)}
+                  className="h-9 text-xs bg-purple-50/70 border-purple-200 text-purple-700 hover:bg-purple-100 hover:text-purple-800"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 mr-1.5 text-purple-600" />
+                  Carregar .TXT de CRCs
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setFilterModalOpen(true)}
                   className="h-9 text-xs bg-slate-50 relative"
                 >
@@ -266,6 +311,27 @@ export default function Campanhas() {
                 </Button>
               </div>
             </div>
+
+            {/* Banner de Filtro por Arquivo TXT se ativo */}
+            {filters.crcs && filters.crcs.length > 0 && (
+              <div className="bg-purple-50 border-x border-purple-200 px-4 py-2 flex items-center justify-between text-xs text-purple-900 shrink-0">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-purple-600 shrink-0" />
+                  <span>
+                    Filtro por Arquivo TXT aplicado: exibindo <strong>{totalCount}</strong>{' '}
+                    contribuinte(s) correspondentes aos CRCs do arquivo.
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearTxtFilter}
+                  className="h-6 px-2 text-xs text-purple-700 hover:text-purple-900 hover:bg-purple-100 flex items-center gap-1 font-semibold"
+                >
+                  <X className="w-3.5 h-3.5" /> Limpar Filtro TXT
+                </Button>
+              </div>
+            )}
 
             {/* Banner de seleção total se a página inteira for selecionada */}
             {isPageAllSelected && (
@@ -508,6 +574,13 @@ export default function Campanhas() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Modal de Upload de TXT de CRCs */}
+      <UploadTxtCrcModal
+        open={uploadTxtModalOpen}
+        onOpenChange={setUploadTxtModalOpen}
+        onApplyTxtFilter={handleApplyTxtFilter}
+      />
 
       {/* Modal de Filtros Avançados */}
       <CampanhaFilters
