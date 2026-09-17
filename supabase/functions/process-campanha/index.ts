@@ -25,10 +25,55 @@ function isValidEmail(email: string): boolean {
 }
 
 function sanitizeMetaParam(text: string): string {
-  if (!text) return 'Contribuinte'
-  return String(text)
+  if (text == null) return 'Contribuinte'
+  const cleaned = String(text)
     .replace(/[\r\n\t]+/g, ' ')
     .trim()
+  return cleaned === '' ? 'Contribuinte' : cleaned
+}
+
+/**
+ * Extrai a lista ordenada de variáveis declaradas no texto do template (ex.: {{contribuinte}}).
+ * Preserva a ordem de ocorrência no texto.
+ */
+function extractTemplateVariables(textoCompleto: string | null | undefined): string[] {
+  if (!textoCompleto) return []
+  const regex = /\{\{\s*([\w-]+)\s*\}\}/g
+  const vars: string[] = []
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(textoCompleto)) !== null) {
+    const name = match[1]
+    if (!vars.includes(name)) {
+      vars.push(name)
+    }
+  }
+  return vars
+}
+
+/**
+ * Resolve as variáveis finais a serem enviadas como parâmetros para a Meta:
+ * Se o texto contém {{...}}, derivamos estritamente do texto (já que a Meta exige
+ * exatidão na contagem de parâmetros do template aprovado).
+ * Se o texto não tem {{...}}, verificamos o campo `variaveis` do banco. Se também for vazio,
+ * retorna 0 variáveis.
+ */
+function resolveTemplateVariableNames(template: {
+  texto_completo?: string | null
+  variaveis?: any
+}): string[] {
+  const fromText = extractTemplateVariables(template?.texto_completo)
+  if (fromText.length > 0) {
+    return fromText
+  }
+
+  const rawVars = template?.variaveis
+  if (Array.isArray(rawVars) && rawVars.length > 0) {
+    return rawVars
+      .map((v) => (typeof v === 'string' ? v.replace(/^\{\{|\}\}$/g, '').trim() : String(v).trim()))
+      .filter(Boolean)
+  }
+
+  return []
 }
 
 function createSmtpTransporter(smtpConfig: any) {
@@ -271,27 +316,42 @@ Deno.serve(async (req: Request) => {
           })
         }
 
-        components.push({
-          type: 'body',
-          parameters: [
-            {
+        // Variáveis declaradas no template (derivadas do texto {{...}} ou do array salvo)
+        const varNames = resolveTemplateVariableNames(template)
+        const customTestVars = body.testVariables || {}
+
+        if (varNames.length > 0) {
+          const bodyParameters = varNames.map((vName) => {
+            const rawVal =
+              customTestVars[vName] ??
+              (vName.toLowerCase() === 'contribuinte' ? contribuinteNome : contribuinteNome)
+            return {
               type: 'text',
-              parameter_name: 'contribuinte',
-              text: sanitizeMetaParam(contribuinteNome),
-            },
-          ],
-        })
+              text: sanitizeMetaParam(rawVal),
+            }
+          })
+
+          components.push({
+            type: 'body',
+            parameters: bodyParameters,
+          })
+        }
+
+        const templatePayload: any = {
+          name: template.nome_meta || 'refis_2026_geral',
+          language: { code: 'pt_BR' },
+        }
+
+        if (components.length > 0) {
+          templatePayload.components = components
+        }
 
         const payload = {
           messaging_product: 'whatsapp',
           recipient_type: 'individual',
           to: formattedPhone,
           type: 'template',
-          template: {
-            name: template.nome_meta || 'refis_2026_geral',
-            language: { code: 'pt_BR' },
-            components,
-          },
+          template: templatePayload,
         }
 
         const token = Deno.env.get('WHATSAPP_API_TOKEN')
@@ -523,27 +583,45 @@ Deno.serve(async (req: Request) => {
               })
             }
 
-            components.push({
-              type: 'body',
-              parameters: [
-                {
+            // Variáveis declaradas no template WhatsApp
+            const varNames = resolveTemplateVariableNames(templateWhatsApp)
+
+            if (varNames.length > 0) {
+              const bodyParameters = varNames.map((vName) => {
+                // Se a variável for contribuinte/nome ou se for a única variável, usa o nome do contribuinte
+                const isContribuinte =
+                  vName.toLowerCase() === 'contribuinte' ||
+                  vName.toLowerCase() === 'nome' ||
+                  varNames.length === 1
+                const textVal = isContribuinte ? nome : 'Contribuinte'
+
+                return {
                   type: 'text',
-                  parameter_name: 'contribuinte',
-                  text: sanitizeMetaParam(nome),
-                },
-              ],
-            })
+                  text: sanitizeMetaParam(textVal),
+                }
+              })
+
+              components.push({
+                type: 'body',
+                parameters: bodyParameters,
+              })
+            }
+
+            const templatePayload: any = {
+              name: templateWhatsApp?.nome_meta || 'refis_2026_geral',
+              language: { code: 'pt_BR' },
+            }
+
+            if (components.length > 0) {
+              templatePayload.components = components
+            }
 
             const payload = {
               messaging_product: 'whatsapp',
               recipient_type: 'individual',
               to: formatted,
               type: 'template',
-              template: {
-                name: templateWhatsApp?.nome_meta || 'refis_2026_geral',
-                language: { code: 'pt_BR' },
-                components,
-              },
+              template: templatePayload,
             }
 
             if (!WHATSAPP_API_TOKEN || !WHATSAPP_PHONE_NUMBER_ID) {

@@ -1409,22 +1409,50 @@ export type Database = {
             }
             Returns: Json
           }
-      get_campanha_all_crcs: {
-        Args: { p_contact_filter?: string; p_cpf?: string; p_search?: string }
-        Returns: {
-          crc: number
-        }[]
-      }
-      get_contribuintes_campanha: {
-        Args: {
-          p_contact_filter?: string
-          p_cpf?: string
-          p_limit?: number
-          p_offset?: number
-          p_search?: string
-        }
-        Returns: Json
-      }
+      get_campanha_all_crcs:
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_search?: string
+            }
+            Returns: {
+              crc: number
+            }[]
+          }
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_crcs?: number[]
+              p_search?: string
+            }
+            Returns: {
+              crc: number
+            }[]
+          }
+      get_contribuintes_campanha:
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_limit?: number
+              p_offset?: number
+              p_search?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_crcs?: number[]
+              p_limit?: number
+              p_offset?: number
+              p_search?: string
+            }
+            Returns: Json
+          }
       get_contribuintes_enriquecimento: {
         Args: {
           p_carteira_ids?: string[]

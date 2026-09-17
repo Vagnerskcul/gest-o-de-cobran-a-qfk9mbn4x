@@ -136,9 +136,12 @@ export default function WhatsAppTemplates() {
 
   const openEdit = (t: any) => {
     setEditingId(t.id)
+    const cleanedVars = (t.variaveis || []).map((v: string) =>
+      typeof v === 'string' ? v.replace(/^\{\{|\}\}$/g, '').trim() : String(v),
+    )
     setFormTemplate({
       nome_meta: t.nome_meta,
-      variaveis_str: (t.variaveis || []).join(', '),
+      variaveis_str: cleanedVars.join(', '),
       tipo_id: t.tipo_id || '',
       texto_completo: t.texto_completo || '',
       header_type: t.header_type || 'NONE',
@@ -154,15 +157,28 @@ export default function WhatsAppTemplates() {
       return
     }
     setSaving(true)
-    const variaveis = formTemplate.variaveis_str
-      .split(',')
-      .map((v) => v.trim())
-      .filter(Boolean)
+    // Se o texto não possui variáveis, salva array vazio [].
+    // Caso tenha variáveis digitadas manualmente ou no texto, limpa {{ }} e espaços.
+    const rawVars = formTemplate.variaveis_str
+      ? formTemplate.variaveis_str
+          .split(',')
+          .map((v) =>
+            v
+              .trim()
+              .replace(/^\{\{|\}\}$/g, '')
+              .trim(),
+          )
+          .filter(Boolean)
+      : []
+
+    // Se foram detectadas variáveis no texto, mescla mantendo a ordem sem duplicatas
+    const varsFromText = extractAllVariables(formTemplate.texto_completo || '')
+    const combinedVars = Array.from(new Set([...rawVars, ...varsFromText]))
 
     const payload = {
-      nome_meta: formTemplate.nome_meta,
+      nome_meta: formTemplate.nome_meta.trim(),
       tipo_id: formTemplate.tipo_id,
-      variaveis,
+      variaveis: combinedVars,
       texto_completo: formTemplate.texto_completo,
       header_type: formTemplate.header_type || 'NONE',
       header_media_url: formTemplate.header_type === 'IMAGE' ? formTemplate.header_media_url : null,
@@ -217,9 +233,23 @@ export default function WhatsAppTemplates() {
     setLoading(false)
   }
 
+  const getTemplateEffectiveVars = (t: any): string[] => {
+    if (!t) return []
+    const fromText = extractAllVariables(t.texto_completo || '')
+    if (fromText.length > 0) return fromText
+    if (Array.isArray(t.variaveis)) {
+      return t.variaveis
+        .map((v: any) =>
+          typeof v === 'string' ? v.replace(/^\{\{|\}\}$/g, '').trim() : String(v).trim(),
+        )
+        .filter(Boolean)
+    }
+    return []
+  }
+
   const handleTestTemplateChange = (templateId: string) => {
     const t = templates.find((tmp) => tmp.id === templateId)
-    const vars = t?.variaveis || []
+    const vars = getTemplateEffectiveVars(t)
     const initialVars: Record<string, string> = {}
     vars.forEach((v: string) => {
       initialVars[v] = testForm.variables[v] || ''
@@ -236,7 +266,7 @@ export default function WhatsAppTemplates() {
     setTestResult(null)
     if (templateId) {
       const t = templates.find((tmp) => tmp.id === templateId)
-      const vars = t?.variaveis || []
+      const vars = getTemplateEffectiveVars(t)
       const initialVars: Record<string, string> = {}
       vars.forEach((v: string) => {
         initialVars[v] = ''
@@ -684,31 +714,39 @@ export default function WhatsAppTemplates() {
               </div>
             )}
 
-            {testForm.templateId && Object.keys(testForm.variables).length > 0 && (
-              <div className="space-y-3 p-3 bg-slate-50 border border-border rounded-lg">
-                <Label className="text-xs font-semibold">Variáveis do Template</Label>
-                <div className="grid gap-2">
-                  {Object.keys(testForm.variables).map((v) => (
-                    <div key={v} className="grid grid-cols-[120px_1fr] items-center gap-2">
-                      <span className="text-xs font-mono text-right truncate" title={`{{${v}}}`}>
-                        {`{{${v}}}`}
-                      </span>
-                      <Input
-                        className="h-8 text-sm"
-                        placeholder="Valor de teste"
-                        value={testForm.variables[v]}
-                        onChange={(e) =>
-                          setTestForm({
-                            ...testForm,
-                            variables: { ...testForm.variables, [v]: e.target.value },
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
+            {testForm.templateId &&
+              (Object.keys(testForm.variables).length > 0 ? (
+                <div className="space-y-3 p-3 bg-slate-50 border border-border rounded-lg">
+                  <Label className="text-xs font-semibold">Variáveis do Template</Label>
+                  <div className="grid gap-2">
+                    {Object.keys(testForm.variables).map((v) => (
+                      <div key={v} className="grid grid-cols-[120px_1fr] items-center gap-2">
+                        <span className="text-xs font-mono text-right truncate" title={`{{${v}}}`}>
+                          {`{{${v}}}`}
+                        </span>
+                        <Input
+                          className="h-8 text-sm"
+                          placeholder="Valor de teste"
+                          value={testForm.variables[v]}
+                          onChange={(e) =>
+                            setTestForm({
+                              ...testForm,
+                              variables: { ...testForm.variables, [v]: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                  <span>
+                    ✓ Este template não requer variáveis. O envio será feito sem parâmetros
+                    adicionais no corpo.
+                  </span>
+                </div>
+              ))}
 
             {testResult && (
               <div className="space-y-2 pt-2 border-t border-border mt-4">

@@ -134,7 +134,7 @@ export function DisparoCampanhaModal({
 
   const previewText =
     canal === 'WhatsApp'
-      ? currentWhatsAppTemplate?.texto_completo || ''
+      ? currentWhatsAppTemplate?.texto_completo || currentWhatsAppTemplate?.nome_meta || ''
       : currentEmailTemplate?.corpo || ''
 
   const previewSubject = canal === 'Email' ? currentEmailTemplate?.assunto || '' : ''

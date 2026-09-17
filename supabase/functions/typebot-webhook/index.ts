@@ -79,11 +79,25 @@ Deno.serve(async (req: Request) => {
       if (error || !template) throw new Error('Template não encontrado')
 
       const testVars = testVariables || {}
-      const testParameters = (template.variaveis || []).map((v: string) => ({
-        type: 'text',
-        parameter_name: v,
-        text: sanitizeMetaParameter(String(testVars[v] || '')),
-      }))
+
+      // Extrair variáveis ordenadas do texto ou fallback do array salvo
+      let varNames: string[] = []
+      if (template.texto_completo) {
+        const regex = /\{\{\s*([\w-]+)\s*\}\}/g
+        let match: RegExpExecArray | null
+        while ((match = regex.exec(template.texto_completo)) !== null) {
+          if (!varNames.includes(match[1])) {
+            varNames.push(match[1])
+          }
+        }
+      }
+      if (varNames.length === 0 && Array.isArray(template.variaveis)) {
+        varNames = template.variaveis
+          .map((v: any) =>
+            typeof v === 'string' ? v.replace(/^\{\{|\}\}$/g, '').trim() : String(v).trim(),
+          )
+          .filter(Boolean)
+      }
 
       const components: any[] = []
       const headerType = String(template.header_type || '').toUpperCase()
@@ -101,18 +115,29 @@ Deno.serve(async (req: Request) => {
         })
       }
 
-      components.push({ type: 'body', parameters: testParameters })
+      // Só adiciona body parameters se o template tiver variáveis
+      if (varNames.length > 0) {
+        const testParameters = varNames.map((v: string) => ({
+          type: 'text',
+          text: sanitizeMetaParameter(String(testVars[v] ?? 'Teste')),
+        }))
+        components.push({ type: 'body', parameters: testParameters })
+      }
+
+      const templatePayload: any = {
+        name: template.nome_meta,
+        language: { code: 'pt_BR' },
+      }
+      if (components.length > 0) {
+        templatePayload.components = components
+      }
 
       const payload = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: formatPhone(String(testDestination || '')),
         type: 'template',
-        template: {
-          name: template.nome_meta,
-          language: { code: 'pt_BR' },
-          components,
-        },
+        template: templatePayload,
       }
 
       const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
@@ -608,27 +633,51 @@ Deno.serve(async (req: Request) => {
           })
         }
 
-        components.push({
-          type: 'body',
-          parameters: variables.map((v: string) => ({
-            type: 'text',
-            parameter_name: v,
-            text: sanitizeMetaParameter(
-              String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
-            ),
-          })),
-        })
+        // Extrair variáveis ordenadas do texto ou fallback do array salvo
+        let varNames: string[] = []
+        if (template.texto_completo) {
+          const regex = /\{\{\s*([\w-]+)\s*\}\}/g
+          let match: RegExpExecArray | null
+          while ((match = regex.exec(template.texto_completo)) !== null) {
+            if (!varNames.includes(match[1])) {
+              varNames.push(match[1])
+            }
+          }
+        }
+        if (varNames.length === 0 && Array.isArray(template.variaveis)) {
+          varNames = template.variaveis
+            .map((v: any) =>
+              typeof v === 'string' ? v.replace(/^\{\{|\}\}$/g, '').trim() : String(v).trim(),
+            )
+            .filter(Boolean)
+        }
+
+        if (varNames.length > 0) {
+          components.push({
+            type: 'body',
+            parameters: varNames.map((v: string) => ({
+              type: 'text',
+              text: sanitizeMetaParameter(
+                String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
+              ),
+            })),
+          })
+        }
+
+        const templatePayload: any = {
+          name: template.nome_meta,
+          language: { code: 'pt_BR' },
+        }
+        if (components.length > 0) {
+          templatePayload.components = components
+        }
 
         payload = {
           messaging_product: 'whatsapp',
           recipient_type: 'individual',
           to: destino,
           type: 'template',
-          template: {
-            name: template.nome_meta,
-            language: { code: 'pt_BR' },
-            components,
-          },
+          template: templatePayload,
         }
         dispatchTasks.push(async () => {
           const sendResult = await sendWhatsAppMessage(
