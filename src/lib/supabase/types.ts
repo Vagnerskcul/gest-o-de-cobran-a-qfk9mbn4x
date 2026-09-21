@@ -1540,6 +1540,10 @@ export type Database = {
       reset_debt_data: { Args: never; Returns: undefined }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { '': string }; Returns: string[] }
+      unlock_stuck_campanhas: {
+        Args: { stuck_minutes?: number }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

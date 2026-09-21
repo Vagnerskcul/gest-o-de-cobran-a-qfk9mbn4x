@@ -43,11 +43,11 @@ export interface CampanhaRow {
   status:
     | 'Processando'
     | 'Concluída'
-    | 'Concluido'
     | 'Erro'
-    | 'Falha'
     | 'Agendada'
     | 'Cancelada'
+    | 'Falha'
+    | 'Concluido'
     | 'Cancelado'
     | 'Interrompida'
   filtros_aplicados: any

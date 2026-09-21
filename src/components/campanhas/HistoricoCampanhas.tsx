@@ -116,17 +116,31 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
 
   const getStatusBadge = (status: string) => {
     switch (status) {
+      case 'Concluída':
       case 'Concluido':
         return (
           <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 flex items-center gap-1 border-emerald-200">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluído
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluída
           </Badge>
         )
       case 'Falha':
-      case 'Cancelado':
+      case 'Erro':
         return (
           <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 flex items-center gap-1 border-rose-200">
             <XCircle className="w-3 h-3 text-rose-600" /> Falha
+          </Badge>
+        )
+      case 'Cancelada':
+      case 'Cancelado':
+        return (
+          <Badge className="bg-slate-100 text-slate-800 hover:bg-slate-100 flex items-center gap-1 border-slate-200">
+            <XCircle className="w-3 h-3 text-slate-600" /> Cancelada
+          </Badge>
+        )
+      case 'Agendada':
+        return (
+          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 flex items-center gap-1 border-amber-200">
+            <Clock className="w-3 h-3 text-amber-600" /> Agendada
           </Badge>
         )
       case 'Interrompida':
