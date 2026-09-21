@@ -56,6 +56,7 @@ export default function Parcelamentos() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
+  const [carteiras, setCarteiras] = useState<{ id: string; nome: string }[]>([])
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     carteira_id: '',

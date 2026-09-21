@@ -97,9 +97,14 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
 
   // Poller automático a cada 5 minutos no cliente para manter sincronizado com o cron de banco
   useEffect(() => {
-    const interval = setInterval(() => {
-      unlockStuckCampanhas(15).then(() => loadCampanhas()).catch(() => {})
-    }, 5 * 60 * 1000)
+    const interval = setInterval(
+      () => {
+        unlockStuckCampanhas(15)
+          .then(() => loadCampanhas())
+          .catch(() => {})
+      },
+      5 * 60 * 1000,
+    )
     return () => clearInterval(interval)
   }, [])
 
@@ -138,6 +143,8 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
           </Badge>
         )
     }
+  }
+
   return (
     <div className="flex flex-col h-full bg-white">
       {/* Barra superior com busca e refresh */}
@@ -175,8 +182,8 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
             disabled={loading}
             className="h-9 text-xs"
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
-            Histórico
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />{' '}
+            Atualizar Histórico
           </Button>
         </div>
       </div>

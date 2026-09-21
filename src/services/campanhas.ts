@@ -68,7 +68,7 @@ export interface UnlockCampanhasResult {
 export async function unlockStuckCampanhas(
   stuckMinutesThreshold: number = 15,
 ): Promise<UnlockCampanhasResult> {
-  const { data, error } = await supabase.rpc('unlock_stuck_campanhas', {
+  const { data, error } = await (supabase.rpc as any)('unlock_stuck_campanhas', {
     stuck_minutes: stuckMinutesThreshold,
   })
 
@@ -78,7 +78,7 @@ export async function unlockStuckCampanhas(
   }
 
   return (
-    (data as UnlockCampanhasResult) || {
+    (data as unknown as UnlockCampanhasResult) || {
       campanhas_destravadas: 0,
       disparos_destravados: 0,
     }
