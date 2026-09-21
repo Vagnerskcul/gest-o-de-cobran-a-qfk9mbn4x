@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.13'
 import { corsHeaders } from '../_shared/cors.ts'
+import { formatEmailText } from '../_shared/email-formatter.ts'
 
 function formatPhone(phone: string): string {
   if (!phone) return ''
@@ -119,7 +120,7 @@ function buildEmailHtml(
     `)
   }
 
-  const formattedBody = (bodyText || '').replace(/\n/g, '<br/>')
+  const formattedBody = formatEmailText(bodyText || '')
   parts.push(`
     <div style="font-size: 14px; line-height: 1.6; color: #1e293b;">
       ${formattedBody}
@@ -128,7 +129,7 @@ function buildEmailHtml(
 
   const cleanSignature = (signature || '').trim()
   if (cleanSignature) {
-    const formattedSig = cleanSignature.replace(/\n/g, '<br/>')
+    const formattedSig = formatEmailText(cleanSignature)
     parts.push(`
       <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; line-height: 1.5; color: #64748b;">
         ${formattedSig}

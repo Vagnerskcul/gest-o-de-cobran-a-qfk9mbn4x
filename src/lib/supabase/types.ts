@@ -598,6 +598,9 @@ export type Database = {
       email_templates: {
         Row: {
           assunto: string
+          attachment_name: string | null
+          attachment_type: string | null
+          attachment_url: string | null
           cabecalho_url: string | null
           corpo: string
           created_at: string
@@ -609,6 +612,9 @@ export type Database = {
         }
         Insert: {
           assunto: string
+          attachment_name?: string | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           cabecalho_url?: string | null
           corpo: string
           created_at?: string
@@ -620,6 +626,9 @@ export type Database = {
         }
         Update: {
           assunto?: string
+          attachment_name?: string | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           cabecalho_url?: string | null
           corpo?: string
           created_at?: string

@@ -8,6 +8,7 @@ import {
   groupDebitos,
   sanitizeMetaParameter,
 } from '../_shared/consolidation.ts'
+import { formatEmailText } from '../_shared/email-formatter.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -728,12 +729,22 @@ Deno.serve(async (req: Request) => {
           viewRow,
           debitoFallback,
         )
+        const signatureReplaced = template.rodape_assinatura
+          ? replaceVariablesConsolidated(
+              template.rodape_assinatura,
+              mapping,
+              viewRow,
+              debitoFallback,
+            )
+          : null
         payload = {
           to: destino,
           subject: replaceVariablesConsolidated(template.assunto, mapping, viewRow, debitoFallback),
           body: bodyReplaced,
+          body_html: formatEmailText(bodyReplaced),
           cabecalho_url: template.cabecalho_url || null,
-          rodape_assinatura: template.rodape_assinatura || null,
+          rodape_assinatura: signatureReplaced,
+          rodape_assinatura_html: signatureReplaced ? formatEmailText(signatureReplaced) : null,
           attachment_url: template.attachment_url || null,
           attachment_name: template.attachment_name || null,
         }
