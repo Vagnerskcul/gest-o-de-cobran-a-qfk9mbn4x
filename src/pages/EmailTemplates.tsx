@@ -30,11 +30,16 @@ import {
   Paperclip,
   Image as ImageIcon,
   Pencil,
+  ExternalLink,
+  MousePointerClick,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { extractAllVariables } from '@/lib/parse-variables'
 import { VariableMappingEditor } from '@/components/VariableMappingEditor'
 import type { VariableMapping } from '@/lib/template-schema'
+import type { EmailCtaButton } from '@/services/campanhas'
 import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
 import { TemplateAttachmentUploader } from '@/components/TemplateAttachmentUploader'
 
@@ -55,6 +60,7 @@ export default function EmailTemplates() {
     attachment_url: '',
     attachment_name: '',
     attachment_type: '',
+    cta_buttons: [] as EmailCtaButton[],
   })
   const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
 
@@ -93,6 +99,7 @@ export default function EmailTemplates() {
       attachment_url: '',
       attachment_name: '',
       attachment_type: '',
+      cta_buttons: [],
     })
     setMapeamentoVariaveis({})
     setOpen(true)
@@ -100,6 +107,7 @@ export default function EmailTemplates() {
 
   const openEdit = (t: any) => {
     setEditingId(t.id)
+    const rawButtons = Array.isArray(t.cta_buttons) ? t.cta_buttons : []
     setFormData({
       nome: t.nome,
       assunto: t.assunto,
@@ -110,9 +118,46 @@ export default function EmailTemplates() {
       attachment_url: t.attachment_url || '',
       attachment_name: t.attachment_name || '',
       attachment_type: t.attachment_type || '',
+      cta_buttons: rawButtons,
     })
     setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpen(true)
+  }
+
+  const handleAddCtaButton = () => {
+    setFormData((prev) => ({
+      ...prev,
+      cta_buttons: [
+        ...prev.cta_buttons,
+        { label: 'Quero parcelar ou quitar a vista?', url: 'https://wa.me/551433026000' },
+      ],
+    }))
+  }
+
+  const handleUpdateCtaButton = (index: number, field: 'label' | 'url', value: string) => {
+    setFormData((prev) => {
+      const updated = [...prev.cta_buttons]
+      updated[index] = { ...updated[index], [field]: value }
+      return { ...prev, cta_buttons: updated }
+    })
+  }
+
+  const handleRemoveCtaButton = (index: number) => {
+    setFormData((prev) => ({
+      ...prev,
+      cta_buttons: prev.cta_buttons.filter((_, i) => i !== index),
+    }))
+  }
+
+  const handleMoveCtaButton = (index: number, direction: 'up' | 'down') => {
+    setFormData((prev) => {
+      const targetIndex = direction === 'up' ? index - 1 : index + 1
+      if (targetIndex < 0 || targetIndex >= prev.cta_buttons.length) return prev
+      const updated = [...prev.cta_buttons]
+      const [moved] = updated.splice(index, 1)
+      updated.splice(targetIndex, 0, moved)
+      return { ...prev, cta_buttons: updated }
+    })
   }
 
   const handleSave = async () => {
@@ -122,6 +167,10 @@ export default function EmailTemplates() {
     }
     setSaving(true)
     try {
+      const cleanedCtaButtons = formData.cta_buttons
+        .map((b) => ({ label: (b.label || '').trim(), url: (b.url || '').trim() }))
+        .filter((b) => b.label.length > 0 && b.url.length > 0)
+
       const payload = {
         ...formData,
         cabecalho_url: formData.cabecalho_url || null,
@@ -129,6 +178,7 @@ export default function EmailTemplates() {
         attachment_url: formData.tem_anexo ? formData.attachment_url || null : null,
         attachment_name: formData.tem_anexo ? formData.attachment_name || null : null,
         attachment_type: formData.tem_anexo ? formData.attachment_type || null : null,
+        cta_buttons: cleanedCtaButtons,
         mapeamento_variaveis: mapeamentoVariaveis,
       }
       if (editingId) {
@@ -316,6 +366,117 @@ export default function EmailTemplates() {
               mapping={mapeamentoVariaveis}
               onMappingChange={setMapeamentoVariaveis}
             />
+
+            {/* Seção de Botões de Ação (CTA) */}
+            <div className="space-y-3 p-4 border border-border rounded-lg bg-emerald-50/40 border-emerald-200">
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label className="text-sm font-semibold flex items-center gap-2 text-emerald-950">
+                    <MousePointerClick className="w-4 h-4 text-emerald-600" />
+                    Botões de Ação (CTA) no E-mail
+                  </Label>
+                  <p className="text-xs text-emerald-800">
+                    Adicione botões destacados exibidos abaixo do corpo da mensagem com link direto
+                    (ex: WhatsApp, parcelamento, portal).
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddCtaButton}
+                  className="bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar Botão
+                </Button>
+              </div>
+
+              {formData.cta_buttons.length === 0 ? (
+                <div className="text-xs text-muted-foreground bg-white/80 p-3 rounded border border-dashed border-emerald-200 text-center">
+                  Nenhum botão de ação configurado para este modelo. Clique em &quot;Adicionar
+                  Botão&quot; para criar um.
+                </div>
+              ) : (
+                <div className="space-y-2.5 pt-1">
+                  {formData.cta_buttons.map((btn, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 bg-white border border-emerald-200 rounded-md shadow-xs space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                        <span className="text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-600" /> Botão #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-slate-500 hover:text-slate-800"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveCtaButton(idx, 'up')}
+                            title="Mover para cima"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-slate-500 hover:text-slate-800"
+                            disabled={idx === formData.cta_buttons.length - 1}
+                            onClick={() => handleMoveCtaButton(idx, 'down')}
+                            title="Mover para baixo"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-destructive hover:bg-destructive/10"
+                            onClick={() => handleRemoveCtaButton(idx)}
+                            title="Remover botão"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-600">Texto do Rótulo</Label>
+                          <Input
+                            className="h-8 text-xs bg-slate-50/60"
+                            placeholder="Ex: Quero parcelar ou quitar a vista?"
+                            value={btn.label}
+                            onChange={(e) => handleUpdateCtaButton(idx, 'label', e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-600">URL do Hiperlink</Label>
+                          <Input
+                            className="h-8 text-xs bg-slate-50/60"
+                            placeholder="Ex: https://wa.me/551433026000"
+                            value={btn.url}
+                            onChange={(e) => handleUpdateCtaButton(idx, 'url', e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Pré-visualização do botão individual */}
+                      {btn.label && (
+                        <div className="pt-1 flex justify-center">
+                          <span className="inline-block bg-emerald-600 text-white font-medium text-xs px-4 py-2 rounded-md shadow-xs">
+                            {btn.label}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="space-y-2">
               <Label>Assinatura (Rodapé)</Label>

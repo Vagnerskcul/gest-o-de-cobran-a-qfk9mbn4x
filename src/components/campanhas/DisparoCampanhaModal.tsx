@@ -455,6 +455,30 @@ export function DisparoCampanhaModal({
             </div>
 
             {canal === 'Email' &&
+              currentEmailTemplate?.cta_buttons &&
+              Array.isArray(currentEmailTemplate.cta_buttons) &&
+              currentEmailTemplate.cta_buttons.length > 0 && (
+                <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg space-y-2">
+                  <div className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wide">
+                    Botão(ões) de Ação no E-mail (CTA)
+                  </div>
+                  <div className="flex flex-wrap gap-2 justify-center py-1">
+                    {currentEmailTemplate.cta_buttons.map((btn, idx) => (
+                      <a
+                        key={idx}
+                        href={btn.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded-md shadow-xs transition-colors"
+                      >
+                        <span>{btn.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {canal === 'Email' &&
               currentEmailTemplate?.tem_anexo &&
               currentEmailTemplate?.attachment_url && (
                 <div className="flex items-center gap-2 p-2 bg-slate-50 border rounded text-xs text-slate-700">

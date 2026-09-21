@@ -8,7 +8,11 @@ import {
   groupDebitos,
   sanitizeMetaParameter,
 } from '../_shared/consolidation.ts'
-import { formatEmailText } from '../_shared/email-formatter.ts'
+import {
+  formatEmailText,
+  renderCtaButtonsHtml,
+  EmailCtaButton,
+} from '../_shared/email-formatter.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -737,16 +741,24 @@ Deno.serve(async (req: Request) => {
               debitoFallback,
             )
           : null
+        const ctaButtons: EmailCtaButton[] = Array.isArray(template.cta_buttons)
+          ? template.cta_buttons
+          : []
+        const ctaHtml = renderCtaButtonsHtml(ctaButtons)
+        const formattedBodyHtml = formatEmailText(bodyReplaced)
+        const combinedBodyHtml = ctaHtml ? `${formattedBodyHtml}\n${ctaHtml}` : formattedBodyHtml
+
         payload = {
           to: destino,
           subject: replaceVariablesConsolidated(template.assunto, mapping, viewRow, debitoFallback),
           body: bodyReplaced,
-          body_html: formatEmailText(bodyReplaced),
+          body_html: combinedBodyHtml,
           cabecalho_url: template.cabecalho_url || null,
           rodape_assinatura: signatureReplaced,
           rodape_assinatura_html: signatureReplaced ? formatEmailText(signatureReplaced) : null,
           attachment_url: template.attachment_url || null,
           attachment_name: template.attachment_name || null,
+          cta_buttons: ctaButtons,
         }
         const d = groupDebitos[0]
         disparosToInsert.push({

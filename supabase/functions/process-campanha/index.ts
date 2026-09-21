@@ -2,7 +2,11 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.13'
 import { corsHeaders } from '../_shared/cors.ts'
-import { formatEmailText } from '../_shared/email-formatter.ts'
+import {
+  formatEmailText,
+  renderCtaButtonsHtml,
+  EmailCtaButton,
+} from '../_shared/email-formatter.ts'
 
 function formatPhone(phone: string): string {
   if (!phone) return ''
@@ -108,6 +112,7 @@ function buildEmailHtml(
   bodyText: string,
   headerUrl?: string | null,
   signature?: string | null,
+  ctaButtons?: EmailCtaButton[] | null,
 ): string {
   const parts: string[] = []
 
@@ -120,37 +125,66 @@ function buildEmailHtml(
     `)
   }
 
-  const formattedBody = formatEmailText(bodyText || '')
+  const rawBody = (bodyText || '').trim()
+  const formattedBody = formatEmailText(rawBody)
+  // Fallback se o formatter retornar vazio por qualquer razão imprevista mas o texto existia
+  const finalBodyHtml =
+    formattedBody ||
+    rawBody
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\r?\n/g, '<br/>')
+
   parts.push(`
     <div style="font-size: 14px; line-height: 1.6; color: #1e293b;">
-      ${formattedBody}
+      ${finalBodyHtml}
     </div>
   `)
+
+  // Botões de ação (CTA) configuráveis abaixo do corpo
+  const ctaHtml = renderCtaButtonsHtml(ctaButtons)
+  if (ctaHtml) {
+    parts.push(ctaHtml)
+  }
 
   const cleanSignature = (signature || '').trim()
   if (cleanSignature) {
     const formattedSig = formatEmailText(cleanSignature)
+    const finalSigHtml =
+      formattedSig ||
+      cleanSignature
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\r?\n/g, '<br/>')
+
     parts.push(`
       <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; line-height: 1.5; color: #64748b;">
-        ${formattedSig}
+        ${finalSigHtml}
       </div>
     `)
   }
 
   return `
     <!DOCTYPE html>
-    <html>
+    <html lang="pt-BR">
       <head>
         <meta charset="utf-8" />
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f8fafc;">
           <tr>
             <td align="center">
-              <div style="max-width: 620px; width: 100%; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 28px; text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                ${parts.join('')}
-              </div>
+              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 620px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <tr>
+                  <td style="padding: 28px; text-align: left;">
+                    ${parts.join('')}
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
         </table>
@@ -530,8 +564,9 @@ Deno.serve(async (req: Request) => {
 
           const headerUrl = body.headerMediaUrl || template.cabecalho_url
           const signature = template.rodape_assinatura
+          const ctaButtons = template.cta_buttons || []
 
-          const fullHtml = buildEmailHtml(bodyText, headerUrl, signature)
+          const fullHtml = buildEmailHtml(bodyText, headerUrl, signature, ctaButtons)
 
           const fromAddress = smtpConfig.from_name
             ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
@@ -825,8 +860,9 @@ Deno.serve(async (req: Request) => {
             const headerUrl =
               campanha.filtros_aplicados?.header_media_url || templateEmail?.cabecalho_url
             const signature = templateEmail?.rodape_assinatura
+            const ctaButtons = templateEmail?.cta_buttons || []
 
-            const fullHtml = buildEmailHtml(bodyText, headerUrl, signature)
+            const fullHtml = buildEmailHtml(bodyText, headerUrl, signature, ctaButtons)
 
             const fromAddress = smtpConfig.from_name
               ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`

@@ -72,6 +72,11 @@ export interface WhatsAppTemplate {
   mapeamento_variaveis?: Record<string, string>
 }
 
+export interface EmailCtaButton {
+  label: string
+  url: string
+}
+
 export interface EmailTemplate {
   id: string
   nome: string
@@ -84,6 +89,7 @@ export interface EmailTemplate {
   attachment_name?: string | null
   attachment_type?: string | null
   mapeamento_variaveis?: Record<string, string>
+  cta_buttons?: EmailCtaButton[] | null
 }
 
 export function formatPhone(phone: string): string {
@@ -238,7 +244,7 @@ export async function fetchTemplates(canal: 'WhatsApp' | 'Email') {
     const { data, error } = await (supabase as any)
       .from('email_templates')
       .select(
-        'id, nome, assunto, corpo, cabecalho_url, rodape_assinatura, tem_anexo, attachment_url, attachment_name, attachment_type, mapeamento_variaveis',
+        'id, nome, assunto, corpo, cabecalho_url, rodape_assinatura, tem_anexo, attachment_url, attachment_name, attachment_type, mapeamento_variaveis, cta_buttons',
       )
       .order('created_at', { ascending: false })
     return { data: (data as EmailTemplate[]) || [], error }
