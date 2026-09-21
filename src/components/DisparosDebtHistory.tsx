@@ -10,14 +10,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   ChevronRight,
   ChevronDown,
   Eye,
-  Loader2,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  Loader2,
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -81,6 +82,8 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
   const [payloadView, setPayloadView] = useState<any>(null)
   const [sortColumn, setSortColumn] = useState<SortColumn>('id')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   const handleSort = (col: SortColumn) => {
     if (sortColumn === col) setSortDir((p) => (p === 'asc' ? 'desc' : 'asc'))
@@ -142,6 +145,9 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
       </div>
     )
 
+  const totalPages = Math.max(1, Math.ceil(debits.length / pageSize))
+  const paginatedDebits = debits.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize)
+
   const idColumnLabel =
     tipoAgrupamento === 'contribuinte' || tipoAgrupamento === 'cadastro'
       ? 'CRC (Contribuinte)'
@@ -149,6 +155,25 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
 
   return (
     <div className="bg-white border border-border rounded-lg shadow-sm flex flex-col flex-1 min-h-0 w-full overflow-hidden">
+      {/* Top Pagination */}
+      <div className="p-3 border-b bg-slate-50/50">
+        <GridPaginationSelection
+          totalCount={debits.length}
+          currentPageCount={paginatedDebits.length}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="registros agrupados"
+          showSelectionButtons={false}
+        />
+      </div>
+
       <div className="flex-1 overflow-auto">
         <Table className="w-full">
           <TableHeader className="bg-slate-50 sticky top-0 z-10 w-full">
@@ -202,7 +227,7 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
             </TableRow>
           </TableHeader>
           <TableBody>
-            {debits.map((deb: any) => {
+            {paginatedDebits.map((deb: any) => {
               const isOpen = expanded.has(deb.groupKey)
               return [
                 <TableRow
@@ -298,6 +323,25 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
           </TableBody>
         </Table>
       </div>
+      {/* Bottom Pagination */}
+      <div className="p-3 border-t bg-slate-50/50">
+        <GridPaginationSelection
+          totalCount={debits.length}
+          currentPageCount={paginatedDebits.length}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="registros agrupados"
+          showSelectionButtons={false}
+        />
+      </div>
+
       <Dialog open={!!payloadView} onOpenChange={(o) => !o && setPayloadView(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

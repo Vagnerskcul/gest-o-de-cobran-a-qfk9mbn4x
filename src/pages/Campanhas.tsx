@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   Megaphone,
   Search,
@@ -7,8 +8,6 @@ import {
   Phone,
   Mail,
   Users,
-  ChevronLeft,
-  ChevronRight,
   RefreshCw,
   Loader2,
   History,
@@ -47,14 +46,13 @@ import { DisparoCampanhaModal } from '@/components/campanhas/DisparoCampanhaModa
 import { HistoricoCampanhas } from '@/components/campanhas/HistoricoCampanhas'
 import { UploadTxtCrcModal } from '@/components/campanhas/UploadTxtCrcModal'
 
-const PAGE_SIZE = 50
-
 export default function Campanhas() {
   const [activeTab, setActiveTab] = useState<'envio' | 'historico'>('envio')
   const [contribuintes, setContribuintes] = useState<ContribuinteCampanha[]>([])
   const [loading, setLoading] = useState(true)
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   // Filters state
   const [filters, setFilters] = useState<CampanhaFilterState>({
@@ -87,19 +85,19 @@ export default function Campanhas() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetchContribuintesCampanha(filters, page, PAGE_SIZE)
+      const res = await fetchContribuintesCampanha(filters, page, pageSize)
       setContribuintes(res.data)
       setTotalCount(res.total)
     } finally {
       setLoading(false)
     }
-  }, [filters, page])
+  }, [filters, page, pageSize])
 
   useEffect(() => {
     loadData()
   }, [loadData])
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
 
   // Handlers for selection
   const pageCrcs = useMemo(() => contribuintes.map((c) => c.CRC), [contribuintes])
@@ -333,6 +331,32 @@ export default function Campanhas() {
               </div>
             )}
 
+            {/* Top Grid Navigation & Selection Bar */}
+            <div className="border-x bg-white px-2 py-1 shrink-0">
+              <GridPaginationSelection
+                selectedCount={selectAllMode === 'all' ? totalCount : selectedCrcs.length}
+                totalCount={totalCount}
+                currentPageCount={contribuintes.length}
+                onSelectAll={handleSelectAllFiltered}
+                onSelectPage={() => handleSelectPageToggle(true)}
+                onDeselectAll={handleClearSelection}
+                onDeselectPage={() => handleSelectPageToggle(false)}
+                isPageFullySelected={contribuintes.length > 0 && isPageAllSelected}
+                isAllSelected={selectAllMode === 'all'}
+                currentPage={page}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(1)
+                }}
+                pageSizeOptions={[10, 20, 50, 100]}
+                itemName="contribuintes"
+                disabled={loading}
+              />
+            </div>
+
             {/* Banner de seleção total se a página inteira for selecionada */}
             {isPageAllSelected && (
               <div className="bg-primary/10 border-x border-primary/20 px-4 py-2 flex items-center justify-between text-xs text-primary font-medium shrink-0">
@@ -527,38 +551,29 @@ export default function Campanhas() {
               </div>
 
               {/* Paginação e Resumo */}
-              <div className="p-3 border-t flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/80 shrink-0">
-                <div className="text-xs text-slate-600 font-medium">
-                  Exibindo {contribuintes.length} de <strong>{totalCount}</strong> contribuintes •{' '}
-                  <span className="text-primary font-bold">
-                    {selectAllMode === 'all' ? totalCount : selectedCrcs.length}
-                  </span>{' '}
-                  selecionado(s)
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground mr-2">
-                    Página {page} de {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={page <= 1 || loading}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={page >= totalPages || loading}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                </div>
+              <div className="p-3 border-t bg-slate-50/80 shrink-0">
+                <GridPaginationSelection
+                  selectedCount={selectAllMode === 'all' ? totalCount : selectedCrcs.length}
+                  totalCount={totalCount}
+                  currentPageCount={contribuintes.length}
+                  onSelectAll={handleSelectAllFiltered}
+                  onSelectPage={() => handleSelectPageToggle(true)}
+                  onDeselectAll={handleClearSelection}
+                  onDeselectPage={() => handleSelectPageToggle(false)}
+                  isPageFullySelected={contribuintes.length > 0 && isPageAllSelected}
+                  isAllSelected={selectAllMode === 'all'}
+                  currentPage={page}
+                  totalPages={totalPages}
+                  pageSize={pageSize}
+                  onPageChange={(p) => setPage(p)}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setPage(1)
+                  }}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  itemName="contribuintes"
+                  disabled={loading}
+                />
               </div>
             </div>
           </TabsContent>

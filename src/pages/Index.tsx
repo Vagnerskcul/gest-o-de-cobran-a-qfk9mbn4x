@@ -3,13 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Filter, Wallet, Search, RefreshCw, ChevronDown } from 'lucide-react'
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/pagination'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   Select,
   SelectContent,
@@ -39,7 +33,7 @@ export default function Index() {
   const [isFiltersOpen, setIsFiltersOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(50)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
   const [totalItems, setTotalItems] = useState(0)
   const [loading, setLoading] = useState(true)
 
@@ -256,6 +250,34 @@ export default function Index() {
           </form>
         </div>
 
+        {/* Unified Top Navigation & Selection Bar */}
+        <div className="p-3 border-b bg-muted/20">
+          <GridPaginationSelection
+            selectedCount={totalSelected}
+            totalCount={totalItems}
+            currentPageCount={debts.length}
+            onSelectAll={handleSelectAllFiltered}
+            onSelectPage={handleSelectPage}
+            onDeselectAll={handleClearAll}
+            onDeselectPage={handleDeselectPage}
+            isPageFullySelected={
+              debts.length > 0 && debts.every((d) => isRowSelected(makeGroupKey(d)))
+            }
+            isAllSelected={selectAllFiltered && excludedFromAll.size === 0}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={itemsPerPage}
+            onPageChange={(p) => setCurrentPage(p)}
+            onPageSizeChange={(v) => {
+              setItemsPerPage(v)
+              setCurrentPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="guias"
+            disabled={loading}
+          />
+        </div>
+
         {totalSelected > 0 && (
           <div className="bg-primary/5 border-b px-4 py-3 flex items-center justify-between animate-fade-in">
             <span className="text-sm font-medium text-primary flex items-center gap-2">
@@ -390,66 +412,31 @@ export default function Index() {
           </table>
         </div>
 
-        <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground bg-muted/10">
-          <div className="flex items-center gap-2 font-medium">
-            <span>
-              {totalSelected} selecionado(s) de {totalItems} registros
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="hidden sm:inline">Itens por página:</span>
-              <Select
-                value={itemsPerPage.toString()}
-                onValueChange={(v) => setItemsPerPage(Number(v))}
-              >
-                <SelectTrigger className="w-[70px] h-8 bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                  <SelectItem value="100">100</SelectItem>
-                  <SelectItem value="500">500</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <span className="hidden sm:inline whitespace-nowrap">
-              {totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} -{' '}
-              {Math.min(currentPage * itemsPerPage, totalItems)} de {totalItems}
-            </span>
-
-            <Pagination className="w-auto">
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      if (currentPage > 1) setCurrentPage((p) => p - 1)
-                    }}
-                    className={currentPage === 1 ? 'pointer-events-none opacity-50' : ''}
-                  />
-                </PaginationItem>
-                <PaginationItem>
-                  <PaginationNext
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      if (currentPage < totalPages) setCurrentPage((p) => p + 1)
-                    }}
-                    className={
-                      currentPage === totalPages || totalPages === 0
-                        ? 'pointer-events-none opacity-50'
-                        : ''
-                    }
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-          </div>
+        <div className="p-3 border-t bg-muted/10">
+          <GridPaginationSelection
+            selectedCount={totalSelected}
+            totalCount={totalItems}
+            currentPageCount={debts.length}
+            onSelectAll={handleSelectAllFiltered}
+            onSelectPage={handleSelectPage}
+            onDeselectAll={handleClearAll}
+            onDeselectPage={handleDeselectPage}
+            isPageFullySelected={
+              debts.length > 0 && debts.every((d) => isRowSelected(makeGroupKey(d)))
+            }
+            isAllSelected={selectAllFiltered && excludedFromAll.size === 0}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={itemsPerPage}
+            onPageChange={(p) => setCurrentPage(p)}
+            onPageSizeChange={(v) => {
+              setItemsPerPage(v)
+              setCurrentPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="guias"
+            disabled={loading}
+          />
         </div>
       </div>
 

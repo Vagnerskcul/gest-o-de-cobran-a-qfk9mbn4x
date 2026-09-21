@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   Dialog,
   DialogContent,
@@ -52,6 +53,8 @@ export function CampanhaDetailsDialog({
   const [loading, setLoading] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('todos')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   const loadData = async () => {
     if (!campanhaId) return
@@ -74,18 +77,26 @@ export function CampanhaDetailsDialog({
     }
   }, [open, campanhaId])
 
-  const filteredDisparos = disparos.filter((d) => {
-    const matchesSearch =
-      !searchFilter ||
-      (d.contribuinte_nome &&
-        d.contribuinte_nome.toLowerCase().includes(searchFilter.toLowerCase())) ||
-      (d.contribuinte_cpf && d.contribuinte_cpf.includes(searchFilter)) ||
-      (d.destino && d.destino.includes(searchFilter))
+  const filteredDisparos = useMemo(() => {
+    return disparos.filter((d) => {
+      const matchesSearch =
+        !searchFilter ||
+        (d.contribuinte_nome &&
+          d.contribuinte_nome.toLowerCase().includes(searchFilter.toLowerCase())) ||
+        (d.contribuinte_cpf && d.contribuinte_cpf.includes(searchFilter)) ||
+        (d.destino && d.destino.includes(searchFilter))
 
-    const matchesStatus = statusFilter === 'todos' || d.status === statusFilter
+      const matchesStatus = statusFilter === 'todos' || d.status === statusFilter
 
-    return matchesSearch && matchesStatus
-  })
+      return matchesSearch && matchesStatus
+    })
+  }, [disparos, searchFilter, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredDisparos.length / pageSize))
+  const paginatedDisparos = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredDisparos.slice(start, start + pageSize)
+  }, [filteredDisparos, page, pageSize])
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -214,6 +225,27 @@ export function CampanhaDetailsDialog({
         </div>
 
         {/* Tabela de Disparos Individuais */}
+        {/* Navigation Bar */}
+        <div className="p-3 border-b bg-slate-50/50">
+          <GridPaginationSelection
+            totalCount={filteredDisparos.length}
+            currentPageCount={paginatedDisparos.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="destinatários"
+            showSelectionButtons={false}
+            disabled={loading}
+          />
+        </div>
+
+        {/* Tabela de Disparos Individuais */}
         <div className="flex-1 overflow-y-auto p-0 min-h-[250px]">
           {loading ? (
             <div className="flex items-center justify-center h-48">
@@ -236,7 +268,7 @@ export function CampanhaDetailsDialog({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredDisparos.map((disp) => (
+                {paginatedDisparos.map((disp) => (
                   <TableRow key={disp.id} className="h-8 hover:bg-slate-50 text-xs">
                     <TableCell
                       className="py-1.5 font-medium max-w-[200px] truncate"
@@ -270,6 +302,26 @@ export function CampanhaDetailsDialog({
               </TableBody>
             </Table>
           )}
+        </div>
+
+        {/* Bottom Navigation */}
+        <div className="p-3 border-t bg-slate-50/50">
+          <GridPaginationSelection
+            totalCount={filteredDisparos.length}
+            currentPageCount={paginatedDisparos.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="destinatários"
+            showSelectionButtons={false}
+            disabled={loading}
+          />
         </div>
       </DialogContent>
     </Dialog>

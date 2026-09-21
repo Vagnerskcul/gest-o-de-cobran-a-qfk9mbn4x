@@ -604,6 +604,7 @@ export type Database = {
           cabecalho_url: string | null
           corpo: string
           created_at: string
+          cta_buttons: Json | null
           id: string
           mapeamento_variaveis: Json | null
           nome: string
@@ -618,6 +619,7 @@ export type Database = {
           cabecalho_url?: string | null
           corpo: string
           created_at?: string
+          cta_buttons?: Json | null
           id?: string
           mapeamento_variaveis?: Json | null
           nome: string
@@ -632,6 +634,7 @@ export type Database = {
           cabecalho_url?: string | null
           corpo?: string
           created_at?: string
+          cta_buttons?: Json | null
           id?: string
           mapeamento_variaveis?: Json | null
           nome?: string

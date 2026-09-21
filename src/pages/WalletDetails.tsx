@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   ArrowLeft,
   Loader2,
@@ -1002,55 +1003,34 @@ export default function WalletDetails() {
               </TableBody>
             </Table>
           </div>
-          <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-border shrink-0">
-            <div className="text-sm text-muted-foreground flex items-center gap-3">
-              <span>
-                Mostrando {paginatedDebitos.length} de {filteredDebitos.length} registros
-              </span>
-              <div className="flex items-center gap-2">
-                <span>Itens por página:</span>
-                <Select
-                  value={String(pageSize)}
-                  onValueChange={(v) => {
-                    setPageSize(Number(v))
-                    setPage(1)
-                  }}
-                >
-                  <SelectTrigger className="h-8 w-[70px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="10">10</SelectItem>
-                    <SelectItem value="20">20</SelectItem>
-                    <SelectItem value="50">50</SelectItem>
-                    <SelectItem value="100">100</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="flex gap-1 items-center">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="h-8"
-              >
-                <ChevronLeft className="w-4 h-4 mr-1" /> Anterior
-              </Button>
-              <div className="flex items-center px-3 text-sm text-muted-foreground font-medium">
-                Página {page} de {totalPages || 1}
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-                className="h-8"
-              >
-                Próxima <ChevronRight className="w-4 h-4 ml-1" />
-              </Button>
-            </div>
+          <div className="p-3 bg-white border-t border-border shrink-0">
+            <GridPaginationSelection
+              selectedCount={selectedDebitos.length}
+              totalCount={filteredDebitos.length}
+              currentPageCount={paginatedDebitos.length}
+              onSelectAll={handleSelectAll}
+              onSelectPage={handleSelectPage}
+              onDeselectAll={handleUnselectAll}
+              onDeselectPage={handleUnselectPage}
+              isPageFullySelected={
+                paginatedDebitos.length > 0 &&
+                paginatedDebitos
+                  .filter((d) => isDebitoSelectable(d.labelStatus))
+                  .every((d) => selectedDebitos.includes(d.debito_id))
+              }
+              isAllSelected={
+                selectedDebitos.length > 0 && selectedDebitos.length >= selectableCount
+              }
+              currentPage={page}
+              totalPages={totalPages || 1}
+              pageSize={pageSize}
+              onPageChange={(p) => setPage(p)}
+              onPageSizeChange={(v) => {
+                setPageSize(v)
+                setPage(1)
+              }}
+              itemName="débitos"
+            />
           </div>
         </div>
 

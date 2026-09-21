@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   Table,
   TableBody,
@@ -10,6 +10,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { toast } from 'sonner'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   MessageSquare,
   Mail,
@@ -22,8 +24,9 @@ import {
   Loader2,
   Calendar,
   Layers,
+  ShieldAlert,
 } from 'lucide-react'
-import { fetchCampanhasList, type CampanhaRow } from '@/services/campanhas'
+import { fetchCampanhasList, unlockStuckCampanhas, type CampanhaRow } from '@/services/campanhas'
 import { CampanhaDetailsDialog } from './CampanhaDetailsDialog'
 
 interface HistoricoCampanhasProps {
@@ -36,6 +39,11 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
   const [searchFilter, setSearchFilter] = useState('')
   const [selectedCampanhaId, setSelectedCampanhaId] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [unlocking, setUnlocking] = useState(false)
+
+  // Pagination state
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   const loadCampanhas = async () => {
     setLoading(true)
@@ -51,13 +59,49 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
     loadCampanhas()
   }, [])
 
-  const filteredList = campanhas.filter((c) => {
-    if (!searchFilter) return true
-    return (
-      c.nome.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      (c.template_nome && c.template_nome.toLowerCase().includes(searchFilter.toLowerCase()))
+  const filteredList = useMemo(() => {
+    if (!searchFilter) return campanhas
+    return campanhas.filter(
+      (c) =>
+        c.nome.toLowerCase().includes(searchFilter.toLowerCase()) ||
+        (c.template_nome && c.template_nome.toLowerCase().includes(searchFilter.toLowerCase())),
     )
-  })
+  }, [campanhas, searchFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize))
+  const paginatedList = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredList.slice(start, start + pageSize)
+  }, [filteredList, page, pageSize])
+
+  const hasStuckCampanhas = useMemo(() => {
+    return campanhas.some((c) => c.status === 'Processando')
+  }, [campanhas])
+
+  const handleUnlockManual = async () => {
+    setUnlocking(true)
+    try {
+      const res = await unlockStuckCampanhas(5)
+      toast.success(
+        res.campanhas_destravadas > 0
+          ? `${res.campanhas_destravadas} campanha(s) e ${res.disparos_destravados} envio(s) destravados com sucesso.`
+          : 'Nenhum envio travado pendente.',
+      )
+      loadCampanhas()
+    } catch (err: any) {
+      toast.error('Erro ao destravar campanhas', { description: err.message })
+    } finally {
+      setUnlocking(false)
+    }
+  }
+
+  // Poller automático a cada 5 minutos no cliente para manter sincronizado com o cron de banco
+  useEffect(() => {
+    const interval = setInterval(() => {
+      unlockStuckCampanhas(15).then(() => loadCampanhas()).catch(() => {})
+    }, 5 * 60 * 1000)
+    return () => clearInterval(interval)
+  }, [])
 
   const openDetails = (id: string) => {
     setSelectedCampanhaId(id)
@@ -67,16 +111,23 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'Concluída':
+      case 'Concluido':
         return (
           <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 flex items-center gap-1 border-emerald-200">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluída
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluído
           </Badge>
         )
-      case 'Erro':
+      case 'Falha':
+      case 'Cancelado':
         return (
           <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 flex items-center gap-1 border-rose-200">
-            <XCircle className="w-3 h-3 text-rose-600" /> Erro
+            <XCircle className="w-3 h-3 text-rose-600" /> Falha
+          </Badge>
+        )
+      case 'Interrompida':
+        return (
+          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 flex items-center gap-1 border-amber-200">
+            <ShieldAlert className="w-3 h-3 text-amber-600" /> Interrompida
           </Badge>
         )
       case 'Processando':
@@ -87,8 +138,6 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
           </Badge>
         )
     }
-  }
-
   return (
     <div className="flex flex-col h-full bg-white">
       {/* Barra superior com busca e refresh */}
@@ -98,20 +147,58 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
           <Input
             placeholder="Buscar por nome da campanha..."
             value={searchFilter}
-            onChange={(e) => setSearchFilter(e.target.value)}
+            onChange={(e) => {
+              setSearchFilter(e.target.value)
+              setPage(1)
+            }}
             className="pl-8 h-9 text-xs"
           />
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={loadCampanhas}
+        <div className="flex items-center gap-2">
+          {hasStuckCampanhas && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleUnlockManual}
+              disabled={unlocking || loading}
+              className="h-9 text-xs font-semibold"
+              title="Destravar campanhas paradas em processamento"
+            >
+              <ShieldAlert className={`w-3.5 h-3.5 mr-1.5 ${unlocking ? 'animate-spin' : ''}`} />
+              Destravar Envios Travados
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadCampanhas}
+            disabled={loading}
+            className="h-9 text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
+            Histórico
+          </Button>
+        </div>
+      </div>
+
+      {/* Top Grid Navigation */}
+      <div className="p-3 border-b bg-slate-50/50">
+        <GridPaginationSelection
+          totalCount={filteredList.length}
+          currentPageCount={paginatedList.length}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="campanhas"
+          showSelectionButtons={false}
           disabled={loading}
-          className="h-9 text-xs"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
-          Histórico
-        </Button>
+        />
       </div>
 
       {/* Tabela de Campanhas */}
@@ -142,7 +229,7 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredList.map((c) => (
+              {paginatedList.map((c) => (
                 <TableRow key={c.id} className="h-10 hover:bg-slate-50 text-xs">
                   <TableCell
                     className="font-semibold text-slate-900 max-w-[200px] truncate"
@@ -209,6 +296,26 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
             </TableBody>
           </Table>
         )}
+      </div>
+
+      {/* Bottom Grid Navigation */}
+      <div className="p-3 border-t bg-slate-50/50">
+        <GridPaginationSelection
+          totalCount={filteredList.length}
+          currentPageCount={paginatedList.length}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="campanhas"
+          showSelectionButtons={false}
+          disabled={loading}
+        />
       </div>
 
       <CampanhaDetailsDialog

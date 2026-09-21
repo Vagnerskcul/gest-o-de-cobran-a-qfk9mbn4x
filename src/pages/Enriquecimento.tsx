@@ -1,25 +1,15 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   Database,
   Loader2,
   Search,
-  ChevronLeft,
-  ChevronRight,
   Pencil,
   SlidersHorizontal,
   WandSparkles,
   Zap,
-  ChevronsLeft,
-  ChevronsRight,
 } from 'lucide-react'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -77,7 +67,7 @@ export default function Enriquecimento() {
   const [data, setData] = useState<ContribuinteWithContatos[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState(20)
   const [totalCount, setTotalCount] = useState(0)
   const [selectedCrcs, setSelectedCrcs] = useState<Set<number>>(new Set())
   const [allSelected, setAllSelected] = useState(false)
@@ -138,20 +128,19 @@ export default function Enriquecimento() {
     setAllSelected(false)
   }
 
+  const selectPage = () => {
+    setSelectedCrcs((prev) => {
+      const n = new Set(prev)
+      pageCrcs.forEach((c) => n.add(c))
+      return n
+    })
+  }
+
   const togglePage = () => {
     if (allPageSelected) {
-      setSelectedCrcs((prev) => {
-        const n = new Set(prev)
-        pageCrcs.forEach((c) => n.delete(c))
-        return n
-      })
-      setAllSelected(false)
+      deselectPage()
     } else {
-      setSelectedCrcs((prev) => {
-        const n = new Set(prev)
-        pageCrcs.forEach((c) => n.add(c))
-        return n
-      })
+      selectPage()
     }
   }
 
@@ -233,33 +222,31 @@ export default function Enriquecimento() {
         </div>
       </div>
 
-      {selectedCount > 0 && (
-        <div className="bg-primary/5 border-b border-primary/10 px-4 py-1.5 flex items-center gap-3 text-xs shrink-0">
-          <button onClick={togglePage} className="text-primary hover:underline">
-            {allPageSelected ? 'Desmarcar página' : 'Selecionar página'}
-          </button>
-          <span className="text-muted-foreground">|</span>
-          {!allSelected ? (
-            <button onClick={selectAll} className="text-primary hover:underline font-medium">
-              Selecionar todos ({totalCount})
-            </button>
-          ) : (
-            <button
-              onClick={() => setAllSelected(false)}
-              className="text-primary hover:underline font-medium"
-            >
-              Desmarcar seleção total
-            </button>
-          )}
-          <span className="text-muted-foreground">|</span>
-          <button onClick={deselectPage} className="text-destructive hover:underline">
-            Desmarcar página
-          </button>
-          <button onClick={deselectAll} className="text-destructive hover:underline">
-            Desmarcar todos
-          </button>
-        </div>
-      )}
+      {/* Top Grid Navigation & Selection Bar */}
+      <div className="px-4 py-2 bg-white border-b shrink-0">
+        <GridPaginationSelection
+          selectedCount={selectedCount}
+          totalCount={totalCount}
+          currentPageCount={data.length}
+          onSelectAll={selectAll}
+          onSelectPage={selectPage}
+          onDeselectAll={deselectAll}
+          onDeselectPage={deselectPage}
+          isPageFullySelected={allPageSelected}
+          isAllSelected={allSelected}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="contribuintes"
+          disabled={loading}
+        />
+      </div>
 
       <div className="flex-1 overflow-auto bg-white min-h-0">
         <Table>
@@ -351,69 +338,29 @@ export default function Enriquecimento() {
         </Table>
       </div>
 
-      <div className="bg-white border-t border-border px-4 py-2 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{totalCount} registro(s)</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(v) => {
-              setPageSize(Number(v))
-              setPage(1)
-            }}
-          >
-            <SelectTrigger className="w-[80px] h-8">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PAGE_SIZES.map((s) => (
-                <SelectItem key={s} value={String(s)}>
-                  {s}/pág
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            disabled={page <= 1}
-            onClick={() => setPage(1)}
-          >
-            <ChevronsLeft className="w-4 h-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <span className="text-xs px-2">
-            {page} / {totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            disabled={page >= totalPages}
-            onClick={() => setPage(totalPages)}
-          >
-            <ChevronsRight className="w-4 h-4" />
-          </Button>
-        </div>
+      <div className="px-4 py-2 bg-white border-t border-border shrink-0">
+        <GridPaginationSelection
+          selectedCount={selectedCount}
+          totalCount={totalCount}
+          currentPageCount={data.length}
+          onSelectAll={selectAll}
+          onSelectPage={selectPage}
+          onDeselectAll={deselectAll}
+          onDeselectPage={deselectPage}
+          isPageFullySelected={allPageSelected}
+          isAllSelected={allSelected}
+          currentPage={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          itemName="contribuintes"
+          disabled={loading}
+        />
       </div>
 
       <EnriquecimentoFilters

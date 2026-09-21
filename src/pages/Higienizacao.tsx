@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { Wand2, Loader2, Search, ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
+import { Wand2, Loader2, Search, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -84,7 +85,8 @@ export default function Higienizacao() {
     loadData()
   }, [loadData])
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const [pageSize, setPageSize] = useState(20)
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
 
   const suggestions = useMemo(() => {
     return contribuintes
@@ -131,6 +133,22 @@ export default function Higienizacao() {
   }
 
   const allChecked = suggestions.length > 0 && selectedCrcs.length === suggestions.length
+
+  const handleSelectAll = () => {
+    setSelectedCrcs(suggestions.map((s) => s.CRC))
+  }
+
+  const handleDeselectAll = () => {
+    setSelectedCrcs([])
+  }
+
+  const handleSelectPage = () => {
+    setSelectedCrcs(suggestions.map((s) => s.CRC))
+  }
+
+  const handleDeselectPage = () => {
+    setSelectedCrcs([])
+  }
 
   return (
     <div className="flex flex-col h-full bg-[#F9FAFB] w-full">
@@ -186,17 +204,44 @@ export default function Higienizacao() {
             value="correcoes"
             className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
           >
-            <div className="flex justify-between items-center gap-4 mb-4">
-              <p className="text-sm text-slate-600">
-                Página {page} de {totalPages} — {totalCount} contribuintes
-              </p>
-              <Button
-                onClick={handleApply}
-                disabled={selectedCrcs.length === 0 || loading}
-                className="bg-primary text-white whitespace-nowrap"
-              >
-                Aplicar Selecionados ({selectedCrcs.length})
-              </Button>
+            <div className="space-y-3 mb-3">
+              <GridPaginationSelection
+                selectedCount={selectedCrcs.length}
+                totalCount={totalCount}
+                currentPageCount={suggestions.length}
+                onSelectAll={handleSelectAll}
+                onSelectPage={handleSelectPage}
+                onDeselectAll={handleDeselectAll}
+                onDeselectPage={handleDeselectPage}
+                isPageFullySelected={allChecked}
+                isAllSelected={selectedCrcs.length > 0 && selectedCrcs.length === totalCount}
+                currentPage={page}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(1)
+                }}
+                pageSizeOptions={[10, 20, 50, 100]}
+                itemName="contribuintes"
+                disabled={loading}
+              />
+
+              {selectedCrcs.length > 0 && (
+                <div className="flex items-center justify-between bg-primary/5 border border-primary/20 rounded-lg p-2.5">
+                  <span className="text-xs font-semibold text-primary">
+                    {selectedCrcs.length} sugestão(ões) marcada(s) para aplicação
+                  </span>
+                  <Button
+                    onClick={handleApply}
+                    disabled={selectedCrcs.length === 0 || loading}
+                    className="bg-primary text-white whitespace-nowrap text-xs h-8"
+                  >
+                    Aplicar Selecionados ({selectedCrcs.length})
+                  </Button>
+                </div>
+              )}
             </div>
             <div className="bg-white border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
               <div className="flex-1 overflow-auto">
@@ -265,29 +310,30 @@ export default function Higienizacao() {
                   </TableBody>
                 </Table>
               </div>
-              <div className="p-3 border-t flex items-center justify-between bg-slate-50">
-                <span className="text-xs text-muted-foreground">
-                  Página {page} de {totalPages}
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page <= 1 || loading}
-                    onClick={() => setPage((p) => p - 1)}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page >= totalPages || loading}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
+              <div className="p-3 border-t bg-slate-50">
+                <GridPaginationSelection
+                  selectedCount={selectedCrcs.length}
+                  totalCount={totalCount}
+                  currentPageCount={suggestions.length}
+                  onSelectAll={handleSelectAll}
+                  onSelectPage={handleSelectPage}
+                  onDeselectAll={handleDeselectAll}
+                  onDeselectPage={handleDeselectPage}
+                  isPageFullySelected={allChecked}
+                  isAllSelected={selectedCrcs.length > 0 && selectedCrcs.length === totalCount}
+                  currentPage={page}
+                  totalPages={totalPages}
+                  pageSize={pageSize}
+                  onPageChange={(p) => setPage(p)}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setPage(1)
+                  }}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  itemName="contribuintes"
+                  disabled={loading}
+                />
+              </div>{' '}
             </div>
           </TabsContent>
 

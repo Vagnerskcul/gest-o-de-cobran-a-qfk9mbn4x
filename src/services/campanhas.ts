@@ -40,11 +40,49 @@ export interface CampanhaRow {
   total_enviados: number
   total_falhas: number
   total_sem_contato: number
-  status: 'Processando' | 'Concluída' | 'Erro' | 'Agendada' | 'Cancelada'
+  status:
+    | 'Processando'
+    | 'Concluída'
+    | 'Concluido'
+    | 'Erro'
+    | 'Falha'
+    | 'Agendada'
+    | 'Cancelada'
+    | 'Cancelado'
+    | 'Interrompida'
   filtros_aplicados: any
   user_id: string | null
   created_at: string
   completed_at: string | null
+}
+
+export interface UnlockCampanhasResult {
+  campanhas_destravadas: number
+  disparos_destravados: number
+  message?: string
+}
+
+/**
+ * Chama a rotina do banco de dados que destrava envios de campanhas pausados/travados
+ */
+export async function unlockStuckCampanhas(
+  stuckMinutesThreshold: number = 15,
+): Promise<UnlockCampanhasResult> {
+  const { data, error } = await supabase.rpc('unlock_stuck_campanhas', {
+    stuck_minutes: stuckMinutesThreshold,
+  })
+
+  if (error) {
+    console.error('Erro ao chamar unlock_stuck_campanhas:', error)
+    throw error
+  }
+
+  return (
+    (data as UnlockCampanhasResult) || {
+      campanhas_destravadas: 0,
+      disparos_destravados: 0,
+    }
+  )
 }
 
 export interface DisparoCampanhaRow {

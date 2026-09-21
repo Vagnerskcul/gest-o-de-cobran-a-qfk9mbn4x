@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -55,7 +56,7 @@ export default function Parcelamentos() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
-  const [carteiras, setCarteiras] = useState<any[]>([])
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     carteira_id: '',
     contribuinte_crc: '',
@@ -63,7 +64,16 @@ export default function Parcelamentos() {
     valor_total: '',
     numero_parcelas: '',
   })
-  const [saving, setSaving] = useState(false)
+
+  // Pagination state
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const totalPages = Math.max(1, Math.ceil(parcelamentos.length / pageSize))
+  const paginatedParcelamentos = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return parcelamentos.slice(start, start + pageSize)
+  }, [parcelamentos, page, pageSize])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -212,60 +222,96 @@ export default function Parcelamentos() {
           </Select>
         </div>
 
-        <div className="bg-white border border-border rounded-lg shadow-sm flex-1 min-h-0 overflow-auto">
-          <Table>
-            <TableHeader className="bg-slate-50 sticky top-0 z-10">
-              <TableRow>
-                <TableHead>Contribuinte</TableHead>
-                <TableHead className="w-[120px]">Valor Total</TableHead>
-                <TableHead className="w-[80px]">Parcelas</TableHead>
-                <TableHead className="w-[100px]">Status</TableHead>
-                <TableHead className="w-[120px]">Data Contrato</TableHead>
-                <TableHead className="w-[100px]">Pago/Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+        <div className="space-y-3 flex-1 flex flex-col min-h-0">
+          <GridPaginationSelection
+            totalCount={parcelamentos.length}
+            currentPageCount={paginatedParcelamentos.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="parcelamentos"
+            showSelectionButtons={false}
+            disabled={loading}
+          />
+
+          <div className="bg-white border border-border rounded-lg shadow-sm flex-1 min-h-0 overflow-auto">
+            <Table>
+              <TableHeader className="bg-slate-50 sticky top-0 z-10">
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8">
-                    <Loader2 className="w-5 h-5 animate-spin text-primary inline" />
-                  </TableCell>
+                  <TableHead>Contribuinte</TableHead>
+                  <TableHead className="w-[120px]">Valor Total</TableHead>
+                  <TableHead className="w-[80px]">Parcelas</TableHead>
+                  <TableHead className="w-[100px]">Status</TableHead>
+                  <TableHead className="w-[120px]">Data Contrato</TableHead>
+                  <TableHead className="w-[100px]">Pago/Total</TableHead>
                 </TableRow>
-              ) : parcelamentos.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    Nenhum parcelamento encontrado.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                parcelamentos.map((p) => (
-                  <TableRow
-                    key={p.id}
-                    className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => setSelectedId(p.id)}
-                  >
-                    <TableCell className="font-medium">{p.contribuinte_nome || 'N/I'}</TableCell>
-                    <TableCell>{formatCurrency(p.valor_total)}</TableCell>
-                    <TableCell>{p.numero_parcelas}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={cn('text-xs', STATUS_COLORS[p.computed_status])}
-                      >
-                        {p.computed_status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {format(new Date(p.data_contrato), 'dd/MM/yyyy', { locale: ptBR })}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {p.paid_portions}/{p.total_portions}
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8">
+                      <Loader2 className="w-5 h-5 animate-spin text-primary inline" />
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : paginatedParcelamentos.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Nenhum parcelamento encontrado.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paginatedParcelamentos.map((p) => (
+                    <TableRow
+                      key={p.id}
+                      className="cursor-pointer hover:bg-slate-50"
+                      onClick={() => setSelectedId(p.id)}
+                    >
+                      <TableCell className="font-medium">{p.contribuinte_nome || 'N/I'}</TableCell>
+                      <TableCell>{formatCurrency(p.valor_total)}</TableCell>
+                      <TableCell>{p.numero_parcelas}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={cn('text-xs', STATUS_COLORS[p.computed_status])}
+                        >
+                          {p.computed_status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {format(new Date(p.data_contrato), 'dd/MM/yyyy', { locale: ptBR })}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {p.paid_portions}/{p.total_portions}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          <GridPaginationSelection
+            totalCount={parcelamentos.length}
+            currentPageCount={paginatedParcelamentos.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="parcelamentos"
+            showSelectionButtons={false}
+            disabled={loading}
+          />
         </div>
       </div>
 

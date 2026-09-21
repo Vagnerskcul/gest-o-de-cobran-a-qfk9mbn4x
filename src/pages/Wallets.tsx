@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import {
   Filter,
   Layers,
@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { supabase } from '@/lib/supabase/client'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import { format } from 'date-fns'
 import { Link, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
@@ -58,6 +59,37 @@ export default function Wallets() {
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false)
   const [mergeData, setMergeData] = useState({ nome: '', responsavel: '', status: 'Ativa' })
   const [merging, setMerging] = useState(false)
+
+  // Pagination State
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const totalPages = Math.max(1, Math.ceil(carteiras.length / pageSize))
+  const paginatedCarteiras = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return carteiras.slice(start, start + pageSize)
+  }, [carteiras, page, pageSize])
+
+  const handleSelectAll = () => {
+    setSelectedWallets(carteiras.map((c) => c.id))
+  }
+
+  const handleDeselectAll = () => {
+    setSelectedWallets([])
+  }
+
+  const handleSelectPage = () => {
+    const pageIds = paginatedCarteiras.map((c) => c.id)
+    setSelectedWallets(Array.from(new Set([...selectedWallets, ...pageIds])))
+  }
+
+  const handleDeselectPage = () => {
+    const pageIds = new Set(paginatedCarteiras.map((c) => c.id))
+    setSelectedWallets(selectedWallets.filter((id) => !pageIds.has(id)))
+  }
+
+  const isPageFullySelected =
+    paginatedCarteiras.length > 0 && paginatedCarteiras.every((c) => selectedWallets.includes(c.id))
 
   useEffect(() => {
     fetchCarteiras()
@@ -273,11 +305,34 @@ export default function Wallets() {
       {loading ? (
         <div className="text-center py-12 text-muted-foreground">Carregando carteiras...</div>
       ) : (
-        <>
+        <div className="space-y-4">
+          {/* Top Pagination & Selection Bar */}
+          <GridPaginationSelection
+            selectedCount={selectedWallets.length}
+            totalCount={carteiras.length}
+            currentPageCount={paginatedCarteiras.length}
+            onSelectAll={handleSelectAll}
+            onSelectPage={handleSelectPage}
+            onDeselectAll={handleDeselectAll}
+            onDeselectPage={handleDeselectPage}
+            isPageFullySelected={isPageFullySelected}
+            isAllSelected={carteiras.length > 0 && selectedWallets.length === carteiras.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="carteiras"
+          />
+
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               <TooltipProvider delayDuration={200}>
-                {carteiras.map((carteira) => (
+                {paginatedCarteiras.map((carteira) => (
                   <Tooltip key={carteira.id}>
                     <TooltipTrigger asChild>
                       <div className="h-full">
@@ -409,14 +464,14 @@ export default function Wallets() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {carteiras.length === 0 ? (
+                  {paginatedCarteiras.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                         Nenhuma carteira ativa encontrada.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    carteiras.map((carteira) => (
+                    paginatedCarteiras.map((carteira) => (
                       <TableRow
                         key={carteira.id}
                         className={cn(
@@ -462,7 +517,30 @@ export default function Wallets() {
               </Table>
             </div>
           )}
-        </>
+
+          {/* Bottom Pagination & Selection Bar */}
+          <GridPaginationSelection
+            selectedCount={selectedWallets.length}
+            totalCount={carteiras.length}
+            currentPageCount={paginatedCarteiras.length}
+            onSelectAll={handleSelectAll}
+            onSelectPage={handleSelectPage}
+            onDeselectAll={handleDeselectAll}
+            onDeselectPage={handleDeselectPage}
+            isPageFullySelected={isPageFullySelected}
+            isAllSelected={carteiras.length > 0 && selectedWallets.length === carteiras.length}
+            currentPage={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(p) => setPage(p)}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            itemName="carteiras"
+          />
+        </div>
       )}
 
       {/* Merge Dialog */}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
+import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -49,6 +50,14 @@ export default function EmailTemplates() {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const totalPages = Math.max(1, Math.ceil(templates.length / pageSize))
+  const paginatedTemplates = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return templates.slice(start, start + pageSize)
+  }, [templates, page, pageSize])
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -238,72 +247,106 @@ export default function EmailTemplates() {
       <div className="p-6 flex-1 min-h-0">
         <div className="bg-white border border-border rounded-lg shadow-sm h-full overflow-hidden flex flex-col">
           {loading ? (
-            <div className="flex-1 flex items-center justify-center">
+            <div className="flex items-center justify-center h-48">
               <Loader2 className="w-6 h-6 animate-spin text-primary" />
             </div>
           ) : (
-            <div className="flex-1 overflow-auto">
-              <Table>
-                <TableHeader className="bg-slate-50 sticky top-0 z-10">
-                  <TableRow>
-                    <TableHead>Nome do Modelo</TableHead>
-                    <TableHead>Assunto</TableHead>
-                    <TableHead>Anexo</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {templates.length === 0 ? (
+            <div className="space-y-3">
+              <GridPaginationSelection
+                totalCount={templates.length}
+                currentPageCount={paginatedTemplates.length}
+                currentPage={page}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(1)
+                }}
+                pageSizeOptions={[10, 20, 50, 100]}
+                itemName="modelos"
+                showSelectionButtons={false}
+              />
+
+              <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-slate-50">
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
-                        Nenhum modelo cadastrado.
-                      </TableCell>
+                      <TableHead>Nome</TableHead>
+                      <TableHead>Assunto</TableHead>
+                      <TableHead>Anexo</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
-                  ) : (
-                    templates.map((t) => (
-                      <TableRow key={t.id}>
-                        <TableCell className="font-medium flex items-center gap-2">
-                          <Mail className="w-4 h-4 text-muted-foreground" /> {t.nome}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground truncate max-w-xs">
-                          {t.assunto}
-                        </TableCell>
-                        <TableCell>
-                          {t.tem_anexo ? (
-                            <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-1 rounded-full font-medium flex items-center w-fit gap-1">
-                              <Paperclip className="w-3 h-3" /> Sim
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-500">Não</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openEdit(t)}
-                              className="text-primary hover:bg-primary/10"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDelete(t.id)}
-                              className="text-destructive hover:bg-destructive/10"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedTemplates.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center p-8 text-muted-foreground">
+                          Nenhum modelo cadastrado.
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+                    ) : (
+                      paginatedTemplates.map((t) => (
+                        <TableRow key={t.id}>
+                          <TableCell className="font-medium flex items-center gap-2">
+                            <Mail className="w-4 h-4 text-muted-foreground" /> {t.nome}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground truncate max-w-xs">
+                            {t.assunto}
+                          </TableCell>
+                          <TableCell>
+                            {t.tem_anexo ? (
+                              <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-1 rounded-full font-medium flex items-center w-fit gap-1">
+                                <Paperclip className="w-3 h-3" /> Sim
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-500">Não</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => openEdit(t)}
+                                className="text-primary hover:bg-primary/10"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDelete(t.id)}
+                                className="text-destructive hover:bg-destructive/10"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <GridPaginationSelection
+                totalCount={templates.length}
+                currentPageCount={paginatedTemplates.length}
+                currentPage={page}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(1)
+                }}
+                pageSizeOptions={[10, 20, 50, 100]}
+                itemName="modelos"
+                showSelectionButtons={false}
+              />
             </div>
-          )}
+          )}{' '}
         </div>
       </div>
 
