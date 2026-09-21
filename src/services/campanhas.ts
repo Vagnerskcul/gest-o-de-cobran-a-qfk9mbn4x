@@ -77,6 +77,12 @@ export interface EmailTemplate {
   nome: string
   assunto: string
   corpo: string
+  cabecalho_url?: string | null
+  rodape_assinatura?: string | null
+  tem_anexo?: boolean | null
+  attachment_url?: string | null
+  attachment_name?: string | null
+  attachment_type?: string | null
   mapeamento_variaveis?: Record<string, string>
 }
 
@@ -229,9 +235,11 @@ export async function fetchTemplates(canal: 'WhatsApp' | 'Email') {
       .order('created_at', { ascending: false })
     return { data: (data || []) as WhatsAppTemplate[], error }
   } else {
-    const { data, error } = await supabase
+    const { data, error } = await (supabase as any)
       .from('email_templates')
-      .select('id, nome, assunto, corpo, mapeamento_variaveis')
+      .select(
+        'id, nome, assunto, corpo, cabecalho_url, rodape_assinatura, tem_anexo, attachment_url, attachment_name, attachment_type, mapeamento_variaveis',
+      )
       .order('created_at', { ascending: false })
     return { data: (data as EmailTemplate[]) || [], error }
   }
@@ -356,6 +364,9 @@ export async function sendTestMessage(params: {
   testDestination: string
   testName: string
   headerMediaUrl?: string
+  attachmentUrl?: string
+  attachmentName?: string
+  attachmentType?: string
 }) {
   return supabase.functions.invoke('process-campanha', {
     body: {
@@ -365,6 +376,9 @@ export async function sendTestMessage(params: {
       testDestination: params.testDestination,
       testName: params.testName,
       headerMediaUrl: params.headerMediaUrl,
+      attachmentUrl: params.attachmentUrl,
+      attachmentName: params.attachmentName,
+      attachmentType: params.attachmentType,
     },
   })
 }

@@ -722,10 +722,20 @@ Deno.serve(async (req: Request) => {
           carteira_id: acao.carteira_id,
         })
       } else if (channel === 'Email' && isValid) {
+        const bodyReplaced = replaceVariablesConsolidated(
+          template.corpo,
+          mapping,
+          viewRow,
+          debitoFallback,
+        )
         payload = {
           to: destino,
           subject: replaceVariablesConsolidated(template.assunto, mapping, viewRow, debitoFallback),
-          body: replaceVariablesConsolidated(template.corpo, mapping, viewRow, debitoFallback),
+          body: bodyReplaced,
+          cabecalho_url: template.cabecalho_url || null,
+          rodape_assinatura: template.rodape_assinatura || null,
+          attachment_url: template.attachment_url || null,
+          attachment_name: template.attachment_name || null,
         }
         const d = groupDebitos[0]
         disparosToInsert.push({

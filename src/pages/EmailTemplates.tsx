@@ -35,6 +35,8 @@ import { toast } from 'sonner'
 import { extractAllVariables } from '@/lib/parse-variables'
 import { VariableMappingEditor } from '@/components/VariableMappingEditor'
 import type { VariableMapping } from '@/lib/template-schema'
+import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
+import { TemplateAttachmentUploader } from '@/components/TemplateAttachmentUploader'
 
 export default function EmailTemplates() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -50,6 +52,9 @@ export default function EmailTemplates() {
     cabecalho_url: '',
     rodape_assinatura: '',
     tem_anexo: false,
+    attachment_url: '',
+    attachment_name: '',
+    attachment_type: '',
   })
   const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
 
@@ -85,6 +90,9 @@ export default function EmailTemplates() {
       cabecalho_url: '',
       rodape_assinatura: '',
       tem_anexo: false,
+      attachment_url: '',
+      attachment_name: '',
+      attachment_type: '',
     })
     setMapeamentoVariaveis({})
     setOpen(true)
@@ -99,6 +107,9 @@ export default function EmailTemplates() {
       cabecalho_url: t.cabecalho_url || '',
       rodape_assinatura: t.rodape_assinatura || '',
       tem_anexo: t.tem_anexo || false,
+      attachment_url: t.attachment_url || '',
+      attachment_name: t.attachment_name || '',
+      attachment_type: t.attachment_type || '',
     })
     setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpen(true)
@@ -111,13 +122,24 @@ export default function EmailTemplates() {
     }
     setSaving(true)
     try {
-      const payload = { ...formData, mapeamento_variaveis: mapeamentoVariaveis }
+      const payload = {
+        ...formData,
+        cabecalho_url: formData.cabecalho_url || null,
+        rodape_assinatura: formData.rodape_assinatura || null,
+        attachment_url: formData.tem_anexo ? formData.attachment_url || null : null,
+        attachment_name: formData.tem_anexo ? formData.attachment_name || null : null,
+        attachment_type: formData.tem_anexo ? formData.attachment_type || null : null,
+        mapeamento_variaveis: mapeamentoVariaveis,
+      }
       if (editingId) {
-        const { error } = await supabase.from('email_templates').update(payload).eq('id', editingId)
+        const { error } = await (supabase as any)
+          .from('email_templates')
+          .update(payload)
+          .eq('id', editingId)
         if (error) throw error
         toast.success('Modelo atualizado com sucesso!')
       } else {
-        const { error } = await supabase.from('email_templates').insert(payload)
+        const { error } = await (supabase as any).from('email_templates').insert(payload)
         if (error) throw error
         toast.success('Modelo salvo com sucesso!')
       }
@@ -263,13 +285,16 @@ export default function EmailTemplates() {
             </div>
 
             <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <ImageIcon className="w-4 h-4" /> Imagem de Cabeçalho (URL)
+              <Label className="flex items-center gap-2 font-medium">
+                <ImageIcon className="w-4 h-4 text-primary" /> Imagem de Cabeçalho (Banner)
               </Label>
-              <Input
-                placeholder="https://exemplo.com/logo.png"
+              <p className="text-xs text-muted-foreground">
+                A imagem configurada aparecerá no topo do HTML do e-mail enviado ao contribuinte.
+              </p>
+              <TemplateHeaderImageUploader
                 value={formData.cabecalho_url}
-                onChange={(e) => setFormData({ ...formData, cabecalho_url: e.target.value })}
+                onChange={(url) => setFormData({ ...formData, cabecalho_url: url })}
+                disabled={saving}
               />
             </div>
 
@@ -302,19 +327,54 @@ export default function EmailTemplates() {
               />
             </div>
 
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg bg-slate-50">
-              <div className="space-y-0.5">
-                <Label className="text-sm font-medium flex items-center gap-2">
-                  <Paperclip className="w-4 h-4" /> Incluir Anexo Padrão
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  O e-mail enviará um PDF anexo padrão (ex: cartilha informativa).
-                </p>
+            <div className="space-y-3 p-4 border border-border rounded-lg bg-slate-50">
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label className="text-sm font-semibold flex items-center gap-2 text-slate-800">
+                    <Paperclip className="w-4 h-4 text-primary" /> Anexo Padrão (opcional)
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    O e-mail enviará este arquivo anexado (ex: cartilha informativa ou banner em
+                    PDF/Imagem).
+                  </p>
+                </div>
+                <Switch
+                  checked={formData.tem_anexo}
+                  onCheckedChange={(c) =>
+                    setFormData({
+                      ...formData,
+                      tem_anexo: c,
+                    })
+                  }
+                />
               </div>
-              <Switch
-                checked={formData.tem_anexo}
-                onCheckedChange={(c) => setFormData({ ...formData, tem_anexo: c })}
-              />
+
+              {formData.tem_anexo && (
+                <div className="pt-2 border-t border-slate-200">
+                  <TemplateAttachmentUploader
+                    value={formData.attachment_url}
+                    attachmentName={formData.attachment_name}
+                    attachmentType={formData.attachment_type}
+                    onChange={(att) =>
+                      setFormData({
+                        ...formData,
+                        attachment_url: att.url,
+                        attachment_name: att.name,
+                        attachment_type: att.type,
+                      })
+                    }
+                    onRemove={() =>
+                      setFormData({
+                        ...formData,
+                        attachment_url: '',
+                        attachment_name: '',
+                        attachment_type: '',
+                      })
+                    }
+                    disabled={saving}
+                  />
+                </div>
+              )}
             </div>
           </div>
           <DialogFooter>

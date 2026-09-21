@@ -42,6 +42,7 @@ import {
   type CampanhaFilterState,
 } from '@/services/campanhas'
 import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
+import { TemplateAttachmentUploader } from '@/components/TemplateAttachmentUploader'
 import { useAuth } from '@/hooks/use-auth'
 
 interface DisparoCampanhaModalProps {
@@ -130,7 +131,9 @@ export function DisparoCampanhaModal({
   const isImageHeader = canal === 'WhatsApp' && currentWhatsAppTemplate?.header_type === 'IMAGE'
 
   const activeImageHeaderUrl =
-    customHeaderMediaUrl || currentWhatsAppTemplate?.header_media_url || ''
+    canal === 'WhatsApp'
+      ? customHeaderMediaUrl || currentWhatsAppTemplate?.header_media_url || ''
+      : currentEmailTemplate?.cabecalho_url || ''
 
   const previewText =
     canal === 'WhatsApp'
@@ -160,7 +163,13 @@ export function DisparoCampanhaModal({
         templateId: selectedTemplateId,
         testDestination,
         testName: testName || 'Contribuinte Teste',
-        headerMediaUrl: isImageHeader ? activeImageHeaderUrl : undefined,
+        headerMediaUrl: activeImageHeaderUrl || undefined,
+        attachmentUrl:
+          canal === 'Email' ? currentEmailTemplate?.attachment_url || undefined : undefined,
+        attachmentName:
+          canal === 'Email' ? currentEmailTemplate?.attachment_name || undefined : undefined,
+        attachmentType:
+          canal === 'Email' ? currentEmailTemplate?.attachment_type || undefined : undefined,
       })
 
       if (error) {
@@ -220,7 +229,13 @@ export function DisparoCampanhaModal({
         selectedCrcs: targetCrcs,
         filtrosAplicados: {
           ...filters,
-          header_media_url: isImageHeader ? activeImageHeaderUrl : undefined,
+          header_media_url: activeImageHeaderUrl || undefined,
+          attachment_url:
+            canal === 'Email' ? currentEmailTemplate?.attachment_url || undefined : undefined,
+          attachment_name:
+            canal === 'Email' ? currentEmailTemplate?.attachment_name || undefined : undefined,
+          attachment_type:
+            canal === 'Email' ? currentEmailTemplate?.attachment_type || undefined : undefined,
         },
         userId: user?.id,
       })
@@ -420,8 +435,8 @@ export function DisparoCampanhaModal({
             )}
 
             {/* Imagem do cabeçalho no preview se houver */}
-            {isImageHeader && activeImageHeaderUrl && (
-              <div className="border rounded-t-lg bg-slate-950 p-2 flex items-center justify-center border-b-0">
+            {activeImageHeaderUrl && (
+              <div className="border rounded-t-lg bg-slate-100 p-2 flex items-center justify-center border-b-0">
                 <img
                   src={activeImageHeaderUrl}
                   alt="Cabeçalho da mensagem"
@@ -434,10 +449,21 @@ export function DisparoCampanhaModal({
             )}
 
             <div
-              className={`bg-slate-900 text-slate-100 p-4 ${isImageHeader && activeImageHeaderUrl ? 'rounded-b-lg' : 'rounded-lg'} text-xs leading-relaxed font-mono whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-700`}
+              className={`bg-slate-900 text-slate-100 p-4 ${activeImageHeaderUrl ? 'rounded-b-lg' : 'rounded-lg'} text-xs leading-relaxed font-mono whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-700`}
             >
               {previewText || 'Nenhum modelo selecionado.'}
             </div>
+
+            {canal === 'Email' &&
+              currentEmailTemplate?.tem_anexo &&
+              currentEmailTemplate?.attachment_url && (
+                <div className="flex items-center gap-2 p-2 bg-slate-50 border rounded text-xs text-slate-700">
+                  <span className="font-semibold flex items-center gap-1">📎 Anexo incluído:</span>
+                  <span className="truncate">
+                    {currentEmailTemplate.attachment_name || 'arquivo'}
+                  </span>
+                </div>
+              )}
 
             {canal === 'WhatsApp' && (
               <div className="flex gap-2 flex-wrap pt-1">

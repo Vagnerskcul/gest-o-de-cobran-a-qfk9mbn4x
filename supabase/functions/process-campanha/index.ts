@@ -99,6 +99,108 @@ function createSmtpTransporter(smtpConfig: any) {
   })
 }
 
+/**
+ * Monta o corpo HTML completo do e-mail com imagem de cabeçalho (se houver),
+ * corpo com quebras de linha e rodapé/assinatura (se houver).
+ */
+function buildEmailHtml(
+  bodyText: string,
+  headerUrl?: string | null,
+  signature?: string | null,
+): string {
+  const parts: string[] = []
+
+  const cleanHeader = (headerUrl || '').trim()
+  if (cleanHeader) {
+    parts.push(`
+      <div style="margin-bottom: 24px; text-align: center;">
+        <img src="${cleanHeader}" alt="Cabeçalho" style="max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 0 auto;" />
+      </div>
+    `)
+  }
+
+  const formattedBody = (bodyText || '').replace(/\n/g, '<br/>')
+  parts.push(`
+    <div style="font-size: 14px; line-height: 1.6; color: #1e293b;">
+      ${formattedBody}
+    </div>
+  `)
+
+  const cleanSignature = (signature || '').trim()
+  if (cleanSignature) {
+    const formattedSig = cleanSignature.replace(/\n/g, '<br/>')
+    parts.push(`
+      <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; line-height: 1.5; color: #64748b;">
+        ${formattedSig}
+      </div>
+    `)
+  }
+
+  return `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      </head>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px;">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td align="center">
+              <div style="max-width: 620px; width: 100%; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 28px; text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                ${parts.join('')}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `.trim()
+}
+
+/**
+ * Baixa um anexo a partir de uma URL pública do Storage ou web para anexar via nodemailer
+ */
+async function fetchEmailAttachment(
+  attachmentUrl: string,
+  fileName?: string | null,
+  contentType?: string | null,
+): Promise<{ filename: string; content: Uint8Array; contentType?: string } | null> {
+  const url = (attachmentUrl || '').trim()
+  if (!url) return null
+
+  try {
+    const res = await fetch(url)
+    if (!res.ok) {
+      console.warn(`Falha ao baixar anexo da URL (${res.status}): ${url}`)
+      return null
+    }
+
+    const arrayBuffer = await res.arrayBuffer()
+    const buffer = new Uint8Array(arrayBuffer)
+
+    let finalName = (fileName || '').trim()
+    if (!finalName) {
+      const urlPath = new URL(url).pathname
+      finalName = urlPath.split('/').pop() || 'anexo'
+    }
+
+    const detectedType =
+      contentType ||
+      res.headers.get('content-type') ||
+      (finalName.endsWith('.pdf') ? 'application/pdf' : undefined)
+
+    return {
+      filename: finalName,
+      content: buffer,
+      contentType: detectedType || undefined,
+    }
+  } catch (err) {
+    console.warn('Erro ao processar anexo de e-mail:', err)
+    return null
+  }
+}
+
 function formatFriendlySmtpError(err: any): string {
   if (!err) return 'Erro desconhecido ao conectar ao servidor SMTP.'
   const msg = err.message || String(err)
@@ -425,16 +527,33 @@ Deno.serve(async (req: Request) => {
             contribuinteNome,
           )
 
+          const headerUrl = body.headerMediaUrl || template.cabecalho_url
+          const signature = template.rodape_assinatura
+
+          const fullHtml = buildEmailHtml(bodyText, headerUrl, signature)
+
           const fromAddress = smtpConfig.from_name
             ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
             : smtpConfig.from_email || smtpConfig.user_email
+
+          const attachments: any[] = []
+          const attachmentUrl = body.attachmentUrl || template.attachment_url
+          if (attachmentUrl) {
+            const att = await fetchEmailAttachment(
+              attachmentUrl,
+              body.attachmentName || template.attachment_name,
+              body.attachmentType || template.attachment_type,
+            )
+            if (att) attachments.push(att)
+          }
 
           const mailInfo = await transporter.sendMail({
             from: fromAddress,
             to: targetDest.trim(),
             subject: subject,
             text: bodyText,
-            html: bodyText.replace(/\n/g, '<br/>'),
+            html: fullHtml,
+            attachments: attachments.length > 0 ? attachments : undefined,
           })
 
           return new Response(
@@ -528,6 +647,23 @@ Deno.serve(async (req: Request) => {
     let totalEnviados = 0
     let totalFalhas = 0
     let totalSemContato = 0
+
+    // Pré-carregar anexo de e-mail se a campanha for por e-mail e o template tiver anexo
+    let preloadedEmailAttachment: {
+      filename: string
+      content: Uint8Array
+      contentType?: string
+    } | null = null
+    if (channel === 'Email' && templateEmail) {
+      const attUrl = campanha.filtros_aplicados?.attachment_url || templateEmail.attachment_url
+      if (attUrl) {
+        preloadedEmailAttachment = await fetchEmailAttachment(
+          attUrl,
+          campanha.filtros_aplicados?.attachment_name || templateEmail.attachment_name,
+          campanha.filtros_aplicados?.attachment_type || templateEmail.attachment_type,
+        )
+      }
+    }
 
     const CONCURRENCY = channel === 'Email' ? 5 : 15
 
@@ -685,9 +821,20 @@ Deno.serve(async (req: Request) => {
             )
             const bodyText = (templateEmail?.corpo || '').replace(/\{\{contribuinte\}\}/gi, nome)
 
+            const headerUrl =
+              campanha.filtros_aplicados?.header_media_url || templateEmail?.cabecalho_url
+            const signature = templateEmail?.rodape_assinatura
+
+            const fullHtml = buildEmailHtml(bodyText, headerUrl, signature)
+
             const fromAddress = smtpConfig.from_name
               ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
               : smtpConfig.from_email || smtpConfig.user_email
+
+            const mailAttachments: any[] = []
+            if (preloadedEmailAttachment) {
+              mailAttachments.push(preloadedEmailAttachment)
+            }
 
             try {
               const mailRes = await smtpTransporter.sendMail({
@@ -695,7 +842,8 @@ Deno.serve(async (req: Request) => {
                 to: emailDest,
                 subject: subject,
                 text: bodyText,
-                html: bodyText.replace(/\n/g, '<br/>'),
+                html: fullHtml,
+                attachments: mailAttachments.length > 0 ? mailAttachments : undefined,
               })
 
               totalEnviados++
