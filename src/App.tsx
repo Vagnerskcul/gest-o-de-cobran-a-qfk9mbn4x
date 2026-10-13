@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import Index from './pages/Index'
 import Wallets from './pages/Wallets'
 import WalletDetails from './pages/WalletDetails'
-import Ingestion from './pages/Ingestion'
+
 import Disparos from './pages/Disparos'
 import Higienizacao from './pages/Higienizacao'
 import Enriquecimento from './pages/Enriquecimento'
@@ -20,9 +20,9 @@ import Reports from './pages/Reports'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
-import { SyncStoreProvider } from '@/stores/use-sync-store'
 import { Login } from '@/components/Login'
 import { ThemeProvider } from '@/components/ThemeProvider'
+import CarteiraDebitos from './pages/CarteiraDebitos'
 
 const AppRoutes = () => {
   const { user, loading } = useAuth()
@@ -37,9 +37,9 @@ const AppRoutes = () => {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Index />} />
+        <Route path="/carteira-debitos" element={<CarteiraDebitos />} />
         <Route path="/wallets" element={<Wallets />} />
         <Route path="/wallets/:id" element={<WalletDetails />} />
-        <Route path="/ingestion" element={<Ingestion />} />
         <Route path="/disparos" element={<Disparos />} />
         <Route path="/higienizacao" element={<Higienizacao />} />
         <Route path="/enriquecimento" element={<Enriquecimento />} />
@@ -60,15 +60,13 @@ const AppRoutes = () => {
 const App = () => (
   <ThemeProvider defaultTheme="system" defaultColor="purple">
     <AuthProvider>
-      <SyncStoreProvider>
-        <BrowserRouter>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner position="bottom-right" />
-            <AppRoutes />
-          </TooltipProvider>
-        </BrowserRouter>
-      </SyncStoreProvider>
+      <BrowserRouter>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner position="bottom-right" />
+          <AppRoutes />
+        </TooltipProvider>
+      </BrowserRouter>
     </AuthProvider>
   </ThemeProvider>
 )

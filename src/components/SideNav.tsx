@@ -12,6 +12,7 @@ import {
   Database,
   BarChart3,
   Megaphone,
+  Landmark,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -24,6 +25,12 @@ export function SideNav() {
       path: '/',
       label: 'Débitos a cobrar',
       isActive: location.pathname === '/',
+    },
+    {
+      icon: Landmark,
+      path: '/carteira-debitos',
+      label: 'Carteira de Débitos',
+      isActive: location.pathname === '/carteira-debitos',
     },
     {
       icon: Users,
@@ -115,21 +122,7 @@ export function SideNav() {
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
             )}
           </Link>
-          <Link
-            to="/ingestion"
-            title="Ingestão de Dados"
-            className={cn(
-              'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
-              location.pathname === '/ingestion'
-                ? 'text-primary bg-primary/10'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <Database className="w-5 h-5" />
-            {location.pathname === '/ingestion' && (
-              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
-            )}
-          </Link>
+
           <Link
             to="/profile"
             title="Perfil"

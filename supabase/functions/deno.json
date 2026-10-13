@@ -1,10 +1,11 @@
 {
   "_versions": {
-    "typebot-webhook": 82,
-    "test-legacy-connection": 16,
-    "sync-legacy-data": 20,
+    "typebot-webhook": 84,
     "whatsapp-webhook": 7,
-    "process-parcelamento-cobranca": 40,
-    "process-campanha": 19
+    "process-parcelamento-cobranca": 42,
+    "process-campanha": 21,
+    "consulta-tributaria": 1,
+    "sync-legacy-data": 1,
+    "test-legacy-connection": 1
   }
 }
