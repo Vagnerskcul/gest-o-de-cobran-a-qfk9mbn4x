@@ -24,6 +24,43 @@ let cachedJwtToken: string | null = null
 let cachedTokenExpiresAt: number = 0 // epoch ms
 
 /**
+ * Creates an HttpClient configured for custom CA certs or insecure TLS if enabled.
+ * Defaults to secure standard client when neither TRIB_CA_CERTS nor TRIB_TLS_INSECURE is set.
+ */
+function createCustomHttpClient(): any {
+  const tlsInsecure =
+    Deno.env.get('TRIB_TLS_INSECURE') === 'true' || Deno.env.get('TRIB_TLS_INSECURE') === '1'
+  const caCertsEnv = Deno.env.get('TRIB_CA_CERTS')
+
+  // Case 1: Insecure bypass requested by configuration
+  if (tlsInsecure) {
+    try {
+      // @ts-ignore
+      return Deno.createHttpClient?.({ danger: { acceptInvalidCertificates: true } })
+    } catch (e: any) {
+      console.warn('[TribClient] Error creating insecure HttpClient:', e?.message)
+    }
+  }
+
+  // Case 2: Custom CA certs provided (for incomplete intermediate chain)
+  if (caCertsEnv) {
+    try {
+      const caCerts = caCertsEnv
+        .split('-----END CERTIFICATE-----')
+        .map((c) => c.trim())
+        .filter(Boolean)
+        .map((c) => `${c}\n-----END CERTIFICATE-----`)
+      // @ts-ignore
+      return Deno.createHttpClient?.({ caCerts })
+    } catch (e: any) {
+      console.warn('[TribClient] Error creating caCerts HttpClient:', e?.message)
+    }
+  }
+
+  return null
+}
+
+/**
  * Decodes the exp field from a JWT token (without verifying signature)
  */
 function extractJwtExp(token: string): number | null {
@@ -103,13 +140,20 @@ export async function getTribAuthToken(forceRefresh = false): Promise<string> {
   const authUrl = `${baseUrl}/api/Integracao/auth`
   const startTime = Date.now()
 
-  const resp = await fetch(authUrl, {
+  const customClient = createCustomHttpClient()
+  const fetchOptions: RequestInit = {
     method: 'GET',
     headers: {
       accept: '*/*',
       'auth-token': apiKey,
     },
-  })
+  }
+  if (customClient) {
+    // @ts-ignore
+    fetchOptions.client = customClient
+  }
+
+  const resp = await fetch(authUrl, fetchOptions)
 
   const durationMs = Date.now() - startTime
   console.log(`[TribClient] GET /api/Integracao/auth status=${resp.status} (${durationMs}ms)`)
@@ -161,7 +205,8 @@ export async function executeTribQuery<T = any>(
 
   async function sendRequest(token: string): Promise<Response> {
     const startTime = Date.now()
-    const resp = await fetch(executeUrl, {
+    const customClient = createCustomHttpClient()
+    const requestOptions: RequestInit = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -169,7 +214,13 @@ export async function executeTribQuery<T = any>(
         accept: '*/*',
       },
       body: JSON.stringify(payload),
-    })
+    }
+    if (customClient) {
+      // @ts-ignore
+      requestOptions.client = customClient
+    }
+
+    const resp = await fetch(executeUrl, requestOptions)
     const durationMs = Date.now() - startTime
     console.log(
       `[TribClient] POST /api/Integracao/ExecuteQuery (${nomeQuery}) status=${resp.status} (${durationMs}ms)`,
@@ -178,16 +229,78 @@ export async function executeTribQuery<T = any>(
   }
 
   // 1. First attempt with existing or new token
-  let token = await getTribAuthToken(false)
-  let response = await sendRequest(token)
+  let token: string
+  try {
+    token = await getTribAuthToken(false)
+  } catch (authErr: any) {
+    const rawMsg = String(authErr?.message || '')
+    let userMsg = rawMsg
+    if (
+      rawMsg.includes('invalid peer certificate') ||
+      rawMsg.includes('Expired') ||
+      rawMsg.includes('certificate has expired') ||
+      rawMsg.includes('CertExpired')
+    ) {
+      userMsg =
+        'Falha de conexão segura com o servidor tributário (certificado SSL/TLS do servidor expirou). A prefeitura precisa renovar o certificado.'
+    } else if (rawMsg.includes('UnknownIssuer')) {
+      userMsg =
+        'Falha de conexão segura com o servidor tributário (cadeia de certificados incompleta ou não confiável).'
+    }
+
+    return {
+      dados: [],
+      sucesso: false,
+      erro: {
+        codigo: 'AUTH_ERROR',
+        mensagem: userMsg,
+        detalhes: rawMsg,
+      },
+    }
+  }
+
+  let response: Response
+  try {
+    response = await sendRequest(token)
+  } catch (reqErr: any) {
+    const rawMsg = String(reqErr?.message || '')
+    let userMsg = rawMsg
+    if (
+      rawMsg.includes('invalid peer certificate') ||
+      rawMsg.includes('Expired') ||
+      rawMsg.includes('certificate has expired')
+    ) {
+      userMsg = 'Falha de conexão segura com o servidor tributário (certificado SSL/TLS expirado).'
+    }
+    return {
+      dados: [],
+      sucesso: false,
+      erro: {
+        codigo: 'REQUEST_ERROR',
+        mensagem: userMsg,
+        detalhes: rawMsg,
+      },
+    }
+  }
 
   // 2. If 401, 403 or 503, refresh token and retry ONCE
   if (response.status === 401 || response.status === 403 || response.status === 503) {
     console.warn(
       `[TribClient] Received HTTP ${response.status}. Refreshing token and retrying once...`,
     )
-    token = await getTribAuthToken(true)
-    response = await sendRequest(token)
+    try {
+      token = await getTribAuthToken(true)
+      response = await sendRequest(token)
+    } catch (retryErr: any) {
+      return {
+        dados: [],
+        sucesso: false,
+        erro: {
+          codigo: 'RETRY_AUTH_ERROR',
+          mensagem: retryErr?.message || 'Erro ao renovar token da API tributária.',
+        },
+      }
+    }
   }
 
   if (!response.ok) {

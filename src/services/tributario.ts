@@ -96,7 +96,6 @@ export async function consultarCarteiraDebitos(
       parameters,
     },
   })
-
   if (error) {
     return {
       dados: [],
