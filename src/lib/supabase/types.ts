@@ -115,6 +115,7 @@ export type Database = {
       campanhas: {
         Row: {
           canal: string
+          carteira_id: string | null
           completed_at: string | null
           created_at: string
           filtros_aplicados: Json | null
@@ -124,6 +125,7 @@ export type Database = {
           status: string
           template_id: string | null
           template_nome: string | null
+          tipo_remessa: string | null
           total_enviados: number
           total_falhas: number
           total_processados: number
@@ -133,6 +135,7 @@ export type Database = {
         }
         Insert: {
           canal: string
+          carteira_id?: string | null
           completed_at?: string | null
           created_at?: string
           filtros_aplicados?: Json | null
@@ -142,6 +145,7 @@ export type Database = {
           status?: string
           template_id?: string | null
           template_nome?: string | null
+          tipo_remessa?: string | null
           total_enviados?: number
           total_falhas?: number
           total_processados?: number
@@ -151,6 +155,7 @@ export type Database = {
         }
         Update: {
           canal?: string
+          carteira_id?: string | null
           completed_at?: string | null
           created_at?: string
           filtros_aplicados?: Json | null
@@ -160,6 +165,7 @@ export type Database = {
           status?: string
           template_id?: string | null
           template_nome?: string | null
+          tipo_remessa?: string | null
           total_enviados?: number
           total_falhas?: number
           total_processados?: number
@@ -167,7 +173,15 @@ export type Database = {
           total_sem_contato?: number
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'campanhas_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+        ]
       }
       carteira_debitos: {
         Row: {
@@ -199,32 +213,91 @@ export type Database = {
           },
         ]
       }
+      carteira_itens: {
+        Row: {
+          carteira_id: string
+          created_at: string
+          detalhes: Json | null
+          exercicio_mais_antigo: number | null
+          exercicio_mais_recente: number | null
+          id: string
+          id_origem: number
+          qtd_parcelas: number
+          setor_origem: string
+          total_debito: number
+        }
+        Insert: {
+          carteira_id: string
+          created_at?: string
+          detalhes?: Json | null
+          exercicio_mais_antigo?: number | null
+          exercicio_mais_recente?: number | null
+          id?: string
+          id_origem: number
+          qtd_parcelas?: number
+          setor_origem: string
+          total_debito?: number
+        }
+        Update: {
+          carteira_id?: string
+          created_at?: string
+          detalhes?: Json | null
+          exercicio_mais_antigo?: number | null
+          exercicio_mais_recente?: number | null
+          id?: string
+          id_origem?: number
+          qtd_parcelas?: number
+          setor_origem?: string
+          total_debito?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'carteira_itens_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       carteiras: {
         Row: {
           created_at: string
+          filtros_origem: Json | null
           id: string
           nome: string
+          origem_criacao: string | null
           responsavel: string | null
           status: string
           tipo_agrupamento: string | null
+          total_cadastros: number | null
+          total_valor: number | null
           user_id: string | null
         }
         Insert: {
           created_at?: string
+          filtros_origem?: Json | null
           id?: string
           nome: string
+          origem_criacao?: string | null
           responsavel?: string | null
           status?: string
           tipo_agrupamento?: string | null
+          total_cadastros?: number | null
+          total_valor?: number | null
           user_id?: string | null
         }
         Update: {
           created_at?: string
+          filtros_origem?: Json | null
           id?: string
           nome?: string
+          origem_criacao?: string | null
           responsavel?: string | null
           status?: string
           tipo_agrupamento?: string | null
+          total_cadastros?: number | null
+          total_valor?: number | null
           user_id?: string | null
         }
         Relationships: []
@@ -297,25 +370,31 @@ export type Database = {
       }
       contatos: {
         Row: {
+          atualizado_em: string | null
           contribuinte_crc: number
           created_at: string
           id: string
+          origem: string | null
           principal: boolean | null
           tipo: string
           valor: string
         }
         Insert: {
+          atualizado_em?: string | null
           contribuinte_crc: number
           created_at?: string
           id?: string
+          origem?: string | null
           principal?: boolean | null
           tipo: string
           valor: string
         }
         Update: {
+          atualizado_em?: string | null
           contribuinte_crc?: number
           created_at?: string
           id?: string
+          origem?: string | null
           principal?: boolean | null
           tipo?: string
           valor?: string

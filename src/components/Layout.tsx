@@ -1,6 +1,5 @@
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
-  Receipt,
   Wallet,
   Send,
   Settings,
@@ -10,7 +9,7 @@ import {
   WandSparkles,
   FileSpreadsheet,
   Megaphone,
-  Landmark,
+  Search,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
@@ -18,8 +17,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/s
 import { cn } from '@/lib/utils'
 
 const navItems = [
-  { path: '/', label: 'Débitos em aberto', icon: Receipt },
-  { path: '/carteira-debitos', label: 'Carteira de Débitos', icon: Landmark },
+  { path: '/pesquisar-debitos', label: 'Pesquisar débitos', icon: Search },
   { path: '/wallets', label: 'Carteiras', icon: Wallet },
   { path: '/campanhas', label: 'Campanhas', icon: Megaphone },
   { path: '/higienizacao', label: 'Higienização', icon: Paintbrush },
@@ -38,7 +36,12 @@ export default function Layout() {
       {navItems.map((item) => {
         const isActive =
           location.pathname === item.path ||
-          (item.path !== '/' && location.pathname.startsWith(item.path))
+          (item.path === '/pesquisar-debitos' &&
+            (location.pathname.startsWith('/pesquisar-debitos') ||
+              location.pathname.startsWith('/carteira-debitos'))) ||
+          (item.path !== '/' &&
+            item.path !== '/pesquisar-debitos' &&
+            location.pathname.startsWith(item.path))
         return (
           <Link
             key={item.path}

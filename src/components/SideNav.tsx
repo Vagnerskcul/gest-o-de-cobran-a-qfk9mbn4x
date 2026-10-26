@@ -2,7 +2,6 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   ChevronUp,
   ChevronLeft,
-  LayoutDashboard,
   Users,
   MessageSquare,
   ListTodo,
@@ -12,7 +11,7 @@ import {
   Database,
   BarChart3,
   Megaphone,
-  Landmark,
+  Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -21,16 +20,12 @@ export function SideNav() {
 
   const topNavItems = [
     {
-      icon: LayoutDashboard,
-      path: '/',
-      label: 'Débitos a cobrar',
-      isActive: location.pathname === '/',
-    },
-    {
-      icon: Landmark,
-      path: '/carteira-debitos',
-      label: 'Carteira de Débitos',
-      isActive: location.pathname === '/carteira-debitos',
+      icon: Search,
+      path: '/pesquisar-debitos',
+      label: 'Pesquisar débitos',
+      isActive:
+        location.pathname.startsWith('/pesquisar-debitos') ||
+        location.pathname.startsWith('/carteira-debitos'),
     },
     {
       icon: Users,

@@ -436,13 +436,13 @@ export default function Wallets() {
                   </Tooltip>
                 ))}
               </TooltipProvider>
-              <Link to="/">
+              <Link to="/pesquisar-debitos">
                 <Card className="h-full border-dashed bg-slate-50 flex items-center justify-center text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors min-h-[250px] shadow-none cursor-pointer">
                   <div className="flex flex-col items-center gap-2 p-6 text-center">
                     <Filter className="w-8 h-8 mb-2 opacity-50" />
                     <p className="font-medium">Criar Nova Carteira</p>
                     <p className="text-xs opacity-70">
-                      Vá até a tela de busca e selecione os débitos disponíveis.
+                      Pesquise débitos no sistema tributário e gere uma nova carteira.
                     </p>
                   </div>
                 </Card>

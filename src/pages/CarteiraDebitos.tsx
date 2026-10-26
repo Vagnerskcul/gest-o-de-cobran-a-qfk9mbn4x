@@ -50,12 +50,6 @@ import {
   formatMoedaToApi,
 } from '@/services/tributario'
 
-// Anos disponíveis: do ano atual até 2015
-const CURRENT_YEAR = new Date().getFullYear()
-const AVAILABLE_YEARS = Array.from({ length: CURRENT_YEAR - 2015 + 1 }, (_, i) =>
-  String(CURRENT_YEAR - i),
-)
-
 type SortField =
   | 'IdOrigem'
   | 'SetorOrigem'
@@ -69,7 +63,8 @@ type SortDirection = 'asc' | 'desc'
 export default function CarteiraDebitos() {
   // Filtros
   const [setorOrigem, setSetorOrigem] = useState<SetorOrigemType>('Imobiliario')
-  const [exerciciosSelecionados, setExerciciosSelecionados] = useState<string[]>([])
+  const [exercicioIni, setExercicioIni] = useState('')
+  const [exercicioFim, setExercicioFim] = useState('')
   const [situacoes, setSituacoes] = useState<SituacaoParcelaType[]>(['Dividaativa', 'Ajuizada'])
   const [tributos, setTributos] = useState('')
   const [idOrigemIni, setIdOrigemIni] = useState('')
@@ -93,11 +88,29 @@ export default function CarteiraDebitos() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [gerarCarteiraOpen, setGerarCarteiraOpen] = useState(false)
 
-  // Alternar ano
-  const handleToggleExercicio = (ano: string) => {
-    setExerciciosSelecionados((prev) =>
-      prev.includes(ano) ? prev.filter((a) => a !== ano) : [...prev, ano],
-    )
+  // Converte a faixa de exercícios (inicial e final) em lista de anos
+  const getExerciciosDaFaixa = (): string[] => {
+    const iniTrim = exercicioIni.trim()
+    const fimTrim = exercicioFim.trim()
+
+    if (!iniTrim && !fimTrim) return []
+
+    const iniNum = parseInt(iniTrim, 10)
+    const fimNum = parseInt(fimTrim, 10)
+
+    if (!isNaN(iniNum) && !isNaN(fimNum)) {
+      const minAno = Math.min(iniNum, fimNum)
+      const maxAno = Math.max(iniNum, fimNum)
+      const anos: string[] = []
+      for (let y = minAno; y <= maxAno; y++) {
+        anos.push(String(y))
+      }
+      return anos
+    }
+
+    if (!isNaN(iniNum)) return [String(iniNum)]
+    if (!isNaN(fimNum)) return [String(fimNum)]
+    return []
   }
 
   // Alternar situação
@@ -108,7 +121,8 @@ export default function CarteiraDebitos() {
   // Resetar filtros para o padrão
   const handleResetFilters = () => {
     setSetorOrigem('Imobiliario')
-    setExerciciosSelecionados([])
+    setExercicioIni('')
+    setExercicioFim('')
     setSituacoes(['Dividaativa', 'Ajuizada'])
     setTributos('')
     setIdOrigemIni('')
@@ -128,6 +142,21 @@ export default function CarteiraDebitos() {
   const validateFilters = (): string | null => {
     if (situacoes.length === 0) {
       return 'Selecione ao menos uma situação da parcela (Normal, Dívida Ativa ou Ajuizada).'
+    }
+
+    if (exercicioIni.trim() && exercicioFim.trim()) {
+      const ini = parseInt(exercicioIni.trim(), 10)
+      const fim = parseInt(exercicioFim.trim(), 10)
+      if (isNaN(ini) || isNaN(fim)) {
+        return 'Os campos de exercício devem conter anos numéricos válidos (ex: 2018 a 2026).'
+      }
+      if (ini > fim) {
+        return 'O Exercício Inicial deve ser menor ou igual ao Exercício Final.'
+      }
+    } else if (exercicioIni.trim() && isNaN(parseInt(exercicioIni.trim(), 10))) {
+      return 'O Exercício Inicial deve ser um ano numérico válido (ex: 2020).'
+    } else if (exercicioFim.trim() && isNaN(parseInt(exercicioFim.trim(), 10))) {
+      return 'O Exercício Final deve ser um ano numérico válido (ex: 2026).'
     }
 
     if (idOrigemIni.trim() && idOrigemFim.trim()) {
@@ -165,9 +194,10 @@ export default function CarteiraDebitos() {
     setCurrentPage(1)
 
     try {
+      const anos = getExerciciosDaFaixa()
       const res = await consultarCarteiraDebitos({
         setorOrigem,
-        exercicios: exerciciosSelecionados,
+        exercicios: anos,
         situacoes,
         tributos,
         idOrigemIni,
@@ -357,12 +387,12 @@ export default function CarteiraDebitos() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Landmark className="w-8 h-8 text-primary" />
-            Carteira de Débitos
+            <Search className="w-8 h-8 text-primary" />
+            Pesquisar débitos
           </h1>
           <p className="text-muted-foreground mt-1">
-            Consulta consolidada de débitos fiscais diretamente do sistema tributário municipal de
-            Ourinhos.
+            Pesquise e consulte débitos fiscais diretamente do sistema tributário municipal de
+            Ourinhos para gerar carteiras de cobrança.
           </p>
         </div>
       </div>
@@ -521,59 +551,88 @@ export default function CarteiraDebitos() {
             </div>
           </div>
 
-          {/* Linha 3: Exercícios (Seleção de Anos) */}
+          {/* Linha 3: Faixa de Exercícios (Inicial e Final) */}
           <div className="space-y-2 pt-2 border-t border-border/50">
             <div className="flex items-center justify-between">
               <Label className="text-xs font-semibold flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-primary" />
-                Exercícios (Anos)
+                Faixa de Exercícios (Anos)
               </Label>
-              <div className="flex gap-2">
+              {(exercicioIni || exercicioFim) && (
                 <Button
                   type="button"
                   variant="link"
                   size="sm"
-                  className="h-auto p-0 text-xs"
-                  onClick={() => setExerciciosSelecionados([...AVAILABLE_YEARS])}
+                  className="h-auto p-0 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setExercicioIni('')
+                    setExercicioFim('')
+                  }}
                 >
-                  Selecionar todos
+                  Limpar faixa
                 </Button>
-                <span className="text-muted-foreground text-xs">•</span>
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0 text-xs"
-                  onClick={() => setExerciciosSelecionados([])}
-                >
-                  Limpar
-                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-center">
+              <div className="space-y-1.5">
+                <Label htmlFor="exercicioIni" className="text-xs text-muted-foreground">
+                  Exercício Inicial
+                </Label>
+                <Input
+                  id="exercicioIni"
+                  type="number"
+                  placeholder="Ex: 2015"
+                  min={1900}
+                  max={2100}
+                  value={exercicioIni}
+                  onChange={(e) => setExercicioIni(e.target.value)}
+                  className="bg-white font-mono"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="exercicioFim" className="text-xs text-muted-foreground">
+                  Exercício Final
+                </Label>
+                <Input
+                  id="exercicioFim"
+                  type="number"
+                  placeholder={`Ex: ${new Date().getFullYear()}`}
+                  min={1900}
+                  max={2100}
+                  value={exercicioFim}
+                  onChange={(e) => setExercicioFim(e.target.value)}
+                  className="bg-white font-mono"
+                />
+              </div>
+
+              <div className="sm:col-span-2 text-xs text-muted-foreground pt-1 sm:pt-5">
+                {exercicioIni && exercicioFim ? (
+                  <span>
+                    Faixa definida:{' '}
+                    <strong className="text-foreground font-mono">
+                      {exercicioIni} a {exercicioFim}
+                    </strong>{' '}
+                    ({getExerciciosDaFaixa().length} anos serão consultados)
+                  </span>
+                ) : exercicioIni ? (
+                  <span>
+                    Apenas exercício{' '}
+                    <strong className="text-foreground font-mono">{exercicioIni}</strong>
+                  </span>
+                ) : exercicioFim ? (
+                  <span>
+                    Apenas exercício{' '}
+                    <strong className="text-foreground font-mono">{exercicioFim}</strong>
+                  </span>
+                ) : (
+                  <span className="italic">
+                    Deixe em branco para consultar todos os exercícios disponíveis.
+                  </span>
+                )}
               </div>
             </div>
-            <div className="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 border rounded-lg max-h-24 overflow-y-auto">
-              {AVAILABLE_YEARS.map((ano) => {
-                const isSelected = exerciciosSelecionados.includes(ano)
-                return (
-                  <Badge
-                    key={ano}
-                    variant={isSelected ? 'default' : 'outline'}
-                    className={`cursor-pointer select-none text-xs px-2.5 py-1 transition-all ${
-                      isSelected
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                        : 'bg-white text-slate-700 hover:bg-slate-100'
-                    }`}
-                    onClick={() => handleToggleExercicio(ano)}
-                  >
-                    {ano}
-                  </Badge>
-                )
-              })}
-            </div>
-            {exerciciosSelecionados.length === 0 && (
-              <p className="text-[11px] text-muted-foreground italic">
-                Nenhum exercício selecionado = busca em todos os anos disponíveis.
-              </p>
-            )}
           </div>
 
           {/* Botão de Consulta */}
@@ -860,7 +919,7 @@ export default function CarteiraDebitos() {
         selectedItens={dados.filter((d) => selectedIds.has(d.IdOrigem))}
         filtros={{
           setorOrigem,
-          exercicios: exerciciosSelecionados,
+          exercicios: getExerciciosDaFaixa(),
           situacoes,
           tributos,
           idOrigemIni,
