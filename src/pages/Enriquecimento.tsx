@@ -9,7 +9,9 @@ import {
   SlidersHorizontal,
   WandSparkles,
   Zap,
+  Sparkles,
 } from 'lucide-react'
+import { EnriquecerAssertivaModal } from '@/components/EnriquecerAssertivaModal'
 import {
   Table,
   TableBody,
@@ -42,18 +44,94 @@ import { toast } from 'sonner'
 
 const PAGE_SIZES = [10, 20, 50, 100]
 
-function getPhones(c: ContribuinteWithContatos): string {
-  const fromContatos = (c.contatos || [])
-    .filter((ct) => ct.tipo && (ct.tipo.includes('telefone') || ct.tipo.includes('celular')))
+function renderPhoneCell(c: ContribuinteWithContatos) {
+  const assertivaPhones = (c.contatos || []).filter(
+    (ct) =>
+      ct.origem === 'Assertiva' &&
+      ct.tipo &&
+      (ct.tipo.toLowerCase().includes('telefone') || ct.tipo.toLowerCase().includes('celular')),
+  )
+
+  const otherPhones = (c.contatos || [])
+    .filter(
+      (ct) =>
+        ct.origem !== 'Assertiva' &&
+        ct.tipo &&
+        (ct.tipo.toLowerCase().includes('telefone') || ct.tipo.toLowerCase().includes('celular')),
+    )
     .map((ct) => ct.valor)
-  if (fromContatos.length > 0) return fromContatos.join(', ')
-  return c.Telefones && c.Telefones.trim() !== '' ? c.Telefones : '-'
+
+  const rawTelefones =
+    otherPhones.length > 0
+      ? otherPhones.join(', ')
+      : c.Telefones && c.Telefones.trim() !== ''
+        ? c.Telefones
+        : null
+
+  if (!rawTelefones && assertivaPhones.length === 0) {
+    return <span className="text-muted-foreground">-</span>
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5 max-w-[200px]">
+      {rawTelefones && <span className="truncate">{rawTelefones}</span>}
+      {assertivaPhones.map((ap) => (
+        <span
+          key={ap.id}
+          className="inline-flex items-center gap-1 text-[11px] text-indigo-700 font-mono"
+        >
+          <Badge
+            variant="outline"
+            className="text-[9px] px-1 py-0 h-4 bg-indigo-50 border-indigo-200 text-indigo-700"
+          >
+            Assertiva
+          </Badge>
+          {ap.valor}
+        </span>
+      ))}
+    </div>
+  )
 }
 
-function getEmails(c: ContribuinteWithContatos): string {
-  const fromContatos = (c.contatos || []).filter((ct) => ct.tipo === 'email').map((ct) => ct.valor)
-  if (fromContatos.length > 0) return fromContatos.join(', ')
-  return c.Email && c.Email.trim() !== '' ? c.Email : '-'
+function renderEmailCell(c: ContribuinteWithContatos) {
+  const assertivaEmails = (c.contatos || []).filter(
+    (ct) => ct.origem === 'Assertiva' && ct.tipo && ct.tipo.toLowerCase().includes('email'),
+  )
+
+  const otherEmails = (c.contatos || [])
+    .filter((ct) => ct.origem !== 'Assertiva' && ct.tipo && ct.tipo.toLowerCase().includes('email'))
+    .map((ct) => ct.valor)
+
+  const rawEmail =
+    otherEmails.length > 0
+      ? otherEmails.join(', ')
+      : c.Email && c.Email.trim() !== ''
+        ? c.Email
+        : null
+
+  if (!rawEmail && assertivaEmails.length === 0) {
+    return <span className="text-muted-foreground">-</span>
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5 max-w-[200px]">
+      {rawEmail && <span className="truncate">{rawEmail}</span>}
+      {assertivaEmails.map((ae) => (
+        <span
+          key={ae.id}
+          className="inline-flex items-center gap-1 text-[11px] text-indigo-700 truncate"
+        >
+          <Badge
+            variant="outline"
+            className="text-[9px] px-1 py-0 h-4 bg-indigo-50 border-indigo-200 text-indigo-700"
+          >
+            Assertiva
+          </Badge>
+          <span className="truncate">{ae.valor}</span>
+        </span>
+      ))}
+    </div>
+  )
 }
 
 const DEFAULT_FILTERS: EnriquecimentoFilterState = {
@@ -75,6 +153,7 @@ export default function Enriquecimento() {
   const [managerOpen, setManagerOpen] = useState(false)
   const [editing, setEditing] = useState<ContribuinteWithContatos | null>(null)
   const [searchInput, setSearchInput] = useState('')
+  const [assertivaOpen, setAssertivaOpen] = useState(false)
   const [carteirasOpts, setCarteirasOpts] = useState<{ id: string; nome: string }[]>([])
   const [filters, setFilters] = useState<EnriquecimentoFilterState>(DEFAULT_FILTERS)
 
@@ -207,11 +286,10 @@ export default function Enriquecimento() {
             <Button
               variant="default"
               size="sm"
-              onClick={() =>
-                toast.info('Funcionalidade será implementada com integração de API externa')
-              }
+              onClick={() => setAssertivaOpen(true)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold gap-1.5 shadow-sm"
             >
-              <Zap className="w-4 h-4 mr-1" /> Enriquecer selecionados
+              <Sparkles className="w-4 h-4" /> Enriquecer via Assertiva ({selectedCount})
             </Button>
           </>
         )}
@@ -297,12 +375,8 @@ export default function Enriquecimento() {
                     <TableCell className="text-xs py-1">
                       {c.CgcCpf && c.CgcCpf.trim() !== '' ? c.CgcCpf : 'N/I'}
                     </TableCell>
-                    <TableCell className="text-xs py-1 truncate max-w-[180px]">
-                      {getPhones(c)}
-                    </TableCell>
-                    <TableCell className="text-xs py-1 truncate max-w-[180px]">
-                      {getEmails(c)}
-                    </TableCell>
+                    <TableCell className="text-xs py-1">{renderPhoneCell(c)}</TableCell>
+                    <TableCell className="text-xs py-1">{renderEmailCell(c)}</TableCell>
                     <TableCell className="py-1">
                       <div className="flex gap-1 flex-wrap">
                         {(c.carteiras || []).slice(0, 2).map((cart) => (
@@ -391,6 +465,18 @@ export default function Enriquecimento() {
       </Sheet>
 
       <ContatoEditor contribuinte={editing} onClose={() => setEditing(null)} onSaved={loadData} />
+
+      {/* Modal de Enriquecimento Direto via API Assertiva */}
+      <EnriquecerAssertivaModal
+        open={assertivaOpen}
+        onOpenChange={setAssertivaOpen}
+        selectedContribuintes={allSelected ? data : data.filter((c) => selectedCrcs.has(c.CRC))}
+        onSuccess={() => {
+          loadData()
+          setSelectedCrcs(new Set())
+          setAllSelected(false)
+        }}
+      />
     </div>
   )
 }

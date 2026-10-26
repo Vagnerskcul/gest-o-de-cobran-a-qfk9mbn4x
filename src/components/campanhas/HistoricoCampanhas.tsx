@@ -25,7 +25,16 @@ import {
   Calendar,
   Layers,
   ShieldAlert,
+  Briefcase,
+  Megaphone,
 } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { fetchCampanhasList, unlockStuckCampanhas, type CampanhaRow } from '@/services/campanhas'
 import { CampanhaDetailsDialog } from './CampanhaDetailsDialog'
 
@@ -37,6 +46,10 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
   const [campanhas, setCampanhas] = useState<CampanhaRow[]>([])
   const [loading, setLoading] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
+  const [tipoRemessaFilter, setTipoRemessaFilter] = useState<
+    'all' | 'Campanha' | 'Cobranca_Carteira'
+  >('all')
+  const [canalFilter, setCanalFilter] = useState<'all' | 'WhatsApp' | 'Email'>('all')
   const [selectedCampanhaId, setSelectedCampanhaId] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [unlocking, setUnlocking] = useState(false)
@@ -60,13 +73,23 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
   }, [])
 
   const filteredList = useMemo(() => {
-    if (!searchFilter) return campanhas
-    return campanhas.filter(
-      (c) =>
-        c.nome.toLowerCase().includes(searchFilter.toLowerCase()) ||
-        (c.template_nome && c.template_nome.toLowerCase().includes(searchFilter.toLowerCase())),
-    )
-  }, [campanhas, searchFilter])
+    return campanhas.filter((c) => {
+      if (tipoRemessaFilter !== 'all') {
+        const isCobranca = c.tipo_remessa === 'Cobranca_Carteira'
+        if (tipoRemessaFilter === 'Cobranca_Carteira' && !isCobranca) return false
+        if (tipoRemessaFilter === 'Campanha' && isCobranca) return false
+      }
+      if (canalFilter !== 'all' && c.canal !== canalFilter) return false
+      if (searchFilter.trim()) {
+        const term = searchFilter.toLowerCase()
+        const matchNome = c.nome.toLowerCase().includes(term)
+        const matchTemplate = c.template_nome?.toLowerCase().includes(term)
+        const matchCarteira = c.carteiras?.nome?.toLowerCase().includes(term)
+        if (!matchNome && !matchTemplate && !matchCarteira) return false
+      }
+      return true
+    })
+  }, [campanhas, searchFilter, tipoRemessaFilter, canalFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize))
   const paginatedList = useMemo(() => {
@@ -162,18 +185,54 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
   return (
     <div className="flex flex-col h-full bg-white">
       {/* Barra superior com busca e refresh */}
-      <div className="p-4 border-b flex items-center justify-between gap-3 shrink-0">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por nome da campanha..."
-            value={searchFilter}
-            onChange={(e) => {
-              setSearchFilter(e.target.value)
+      <div className="p-4 border-b flex items-center justify-between gap-3 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-1 min-w-[280px]">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por nome, template ou carteira..."
+              value={searchFilter}
+              onChange={(e) => {
+                setSearchFilter(e.target.value)
+                setPage(1)
+              }}
+              className="pl-8 h-9 text-xs"
+            />
+          </div>
+
+          <Select
+            value={tipoRemessaFilter}
+            onValueChange={(val) => {
+              setTipoRemessaFilter(val as any)
               setPage(1)
             }}
-            className="pl-8 h-9 text-xs"
-          />
+          >
+            <SelectTrigger className="h-9 text-xs w-[170px] bg-white">
+              <SelectValue placeholder="Tipo de Remessa" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as remessas</SelectItem>
+              <SelectItem value="Campanha">📢 Campanhas</SelectItem>
+              <SelectItem value="Cobranca_Carteira">💼 Cobrança de Carteira</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={canalFilter}
+            onValueChange={(val) => {
+              setCanalFilter(val as any)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger className="h-9 text-xs w-[120px] bg-white">
+              <SelectValue placeholder="Canal" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos canais</SelectItem>
+              <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+              <SelectItem value="Email">E-mail</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex items-center gap-2">
           {hasStuckCampanhas && (
@@ -238,7 +297,8 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
           <Table>
             <TableHeader className="bg-slate-50 sticky top-0 z-10">
               <TableRow className="h-9">
-                <TableHead className="text-xs">Nome da Campanha</TableHead>
+                <TableHead className="text-xs">Nome / Remessa</TableHead>
+                <TableHead className="text-xs">Origem / Tipo</TableHead>
                 <TableHead className="text-xs">Canal</TableHead>
                 <TableHead className="text-xs">Modelo Utilizado</TableHead>
                 <TableHead className="text-xs text-center">Público</TableHead>
@@ -250,70 +310,94 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedList.map((c) => (
-                <TableRow key={c.id} className="h-10 hover:bg-slate-50 text-xs">
-                  <TableCell
-                    className="font-semibold text-slate-900 max-w-[200px] truncate"
-                    title={c.nome}
-                  >
-                    {c.nome}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1.5">
-                      {c.canal === 'WhatsApp' ? (
-                        <Badge
-                          variant="outline"
-                          className="bg-emerald-50 text-emerald-700 border-emerald-300 flex items-center gap-1"
-                        >
-                          <MessageSquare className="w-3 h-3 text-emerald-600" /> WhatsApp
+              {paginatedList.map((c) => {
+                const isCobranca = c.tipo_remessa === 'Cobranca_Carteira'
+                return (
+                  <TableRow key={c.id} className="h-10 hover:bg-slate-50 text-xs">
+                    <TableCell
+                      className="font-semibold text-slate-900 max-w-[220px]"
+                      title={c.nome}
+                    >
+                      <div className="flex flex-col truncate">
+                        <span className="truncate">{c.nome}</span>
+                        {isCobranca && c.carteiras?.nome && (
+                          <span className="text-[10px] text-indigo-600 font-normal truncate">
+                            💼 {c.carteiras.nome}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {isCobranca ? (
+                        <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-medium hover:bg-indigo-50">
+                          <Briefcase className="w-2.5 h-2.5 mr-1" /> Cobrança Carteira
                         </Badge>
                       ) : (
                         <Badge
                           variant="outline"
-                          className="bg-blue-50 text-blue-700 border-blue-300 flex items-center gap-1"
+                          className="bg-slate-50 text-slate-700 border-slate-200 text-[10px] hover:bg-slate-50"
                         >
-                          <Mail className="w-3 h-3 text-blue-600" /> E-mail
+                          <Megaphone className="w-2.5 h-2.5 mr-1 text-slate-500" /> Campanha
                         </Badge>
                       )}
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    className="text-muted-foreground font-mono text-[11px] max-w-[150px] truncate"
-                    title={c.template_nome || '-'}
-                  >
-                    {c.template_nome || '-'}
-                  </TableCell>
-                  <TableCell className="text-center font-semibold text-slate-700">
-                    {c.total_selecionados}
-                  </TableCell>
-                  <TableCell className="text-center font-bold text-emerald-600">
-                    {c.total_enviados}
-                  </TableCell>
-                  <TableCell className="text-center font-bold text-rose-600">
-                    {c.total_falhas + c.total_sem_contato}
-                  </TableCell>
-                  <TableCell>{getStatusBadge(c.status)}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    <div className="flex items-center gap-1 text-[11px]">
-                      <Calendar className="w-3 h-3 text-slate-400" />
-                      {new Date(c.created_at).toLocaleString('pt-BR', {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs px-2"
-                      onClick={() => openDetails(c.id)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1.5">
+                        {c.canal === 'WhatsApp' ? (
+                          <Badge
+                            variant="outline"
+                            className="bg-emerald-50 text-emerald-700 border-emerald-300 flex items-center gap-1"
+                          >
+                            <MessageSquare className="w-3 h-3 text-emerald-600" /> WhatsApp
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="bg-blue-50 text-blue-700 border-blue-300 flex items-center gap-1"
+                          >
+                            <Mail className="w-3 h-3 text-blue-600" /> E-mail
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className="text-muted-foreground font-mono text-[11px] max-w-[150px] truncate"
+                      title={c.template_nome || '-'}
                     >
-                      <Eye className="w-3.5 h-3.5 mr-1 text-slate-600" /> Detalhes
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
+                      {c.template_nome || '-'}
+                    </TableCell>
+                    <TableCell className="text-center font-semibold text-slate-700">
+                      {c.total_selecionados}
+                    </TableCell>
+                    <TableCell className="text-center font-bold text-emerald-600">
+                      {c.total_enviados}
+                    </TableCell>
+                    <TableCell className="text-center font-bold text-rose-600">
+                      {c.total_falhas + c.total_sem_contato}
+                    </TableCell>
+                    <TableCell>{getStatusBadge(c.status)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      <div className="flex items-center gap-1 text-[11px]">
+                        <Calendar className="w-3 h-3 text-slate-400" />
+                        {new Date(c.created_at).toLocaleString('pt-BR', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs px-2"
+                        onClick={() => openDetails(c.id)}
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1 text-slate-600" /> Detalhes
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}

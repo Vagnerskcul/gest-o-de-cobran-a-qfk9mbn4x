@@ -52,6 +52,9 @@ export interface CampanhaRow {
     | 'Interrompida'
   filtros_aplicados: any
   user_id: string | null
+  tipo_remessa?: 'Campanha' | 'Cobranca_Carteira' | string | null
+  carteira_id?: string | null
+  carteiras?: { id: string; nome: string } | null
   created_at: string
   completed_at: string | null
 }
@@ -298,6 +301,8 @@ export async function createAndStartCampanha(params: {
   selectedCrcs: number[]
   filtrosAplicados?: any
   userId?: string
+  tipoRemessa?: 'Campanha' | 'Cobranca_Carteira'
+  carteiraId?: string | null
 }): Promise<{ success: boolean; campanhaId?: string; error?: string }> {
   try {
     const {
@@ -309,6 +314,8 @@ export async function createAndStartCampanha(params: {
       selectedCrcs,
       filtrosAplicados,
       userId,
+      tipoRemessa = 'Campanha',
+      carteiraId = null,
     } = params
 
     if (!selectedCrcs || selectedCrcs.length === 0) {
@@ -332,7 +339,9 @@ export async function createAndStartCampanha(params: {
         status: 'Processando',
         filtros_aplicados: filtrosAplicados || {},
         user_id: userId || null,
-      })
+        tipo_remessa: tipoRemessa,
+        carteira_id: carteiraId,
+      } as any)
       .select()
       .single()
 
@@ -384,6 +393,23 @@ export async function createAndStartCampanha(params: {
       const { error: insErr } = await supabase.from('disparos_campanha').insert(chunk)
       if (insErr) {
         console.error('Erro ao inserir lote de disparos:', insErr)
+      }
+    }
+
+    // Registrar ação no histórico de ações da carteira se for remessa vinculada
+    if (tipoRemessa === 'Cobranca_Carteira' && carteiraId) {
+      try {
+        await (supabase as any).from('acoes_carteira').insert({
+          carteira_id: carteiraId,
+          tipo_acao: canal,
+          template_id: templateId,
+          mensagem: mensagemPreview,
+          status: 'Processando',
+          total_impactado: selectedCrcs.length,
+          usuario_id: userId || null,
+        })
+      } catch (errAcao) {
+        console.warn('Erro ao registrar em acoes_carteira (não crítico):', errAcao)
       }
     }
 
@@ -448,24 +474,41 @@ export async function testSmtpConnection(params: {
   })
 }
 
-export async function fetchCampanhasList(): Promise<CampanhaRow[]> {
-  const { data, error } = await supabase
+export async function fetchCampanhasList(filtros?: {
+  tipoRemessa?: 'all' | 'Campanha' | 'Cobranca_Carteira'
+  carteiraId?: string
+}): Promise<CampanhaRow[]> {
+  let query: any = (supabase as any)
     .from('campanhas')
-    .select('*')
+    .select('*, carteiras ( id, nome )')
     .order('created_at', { ascending: false })
+
+  if (filtros?.tipoRemessa && filtros.tipoRemessa !== 'all') {
+    query = query.eq('tipo_remessa', filtros.tipoRemessa)
+  }
+
+  if (filtros?.carteiraId) {
+    query = query.eq('carteira_id', filtros.carteiraId)
+  }
+
+  const { data, error } = await query
 
   if (error || !data) return []
   return data as CampanhaRow[]
 }
 
 export async function fetchCampanhaById(id: string): Promise<CampanhaRow | null> {
-  const { data, error } = await supabase.from('campanhas').select('*').eq('id', id).single()
+  const { data, error } = await (supabase as any)
+    .from('campanhas')
+    .select('*')
+    .eq('id', id)
+    .single()
   if (error || !data) return null
   return data as CampanhaRow
 }
 
 export async function fetchDisparosByCampanha(campanhaId: string): Promise<DisparoCampanhaRow[]> {
-  const { data, error } = await supabase
+  const { data, error } = await (supabase as any)
     .from('disparos_campanha')
     .select('*')
     .eq('campanha_id', campanhaId)

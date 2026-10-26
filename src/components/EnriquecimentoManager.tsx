@@ -11,8 +11,9 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Download, Upload, XCircle, Plus, Loader2 } from 'lucide-react'
+import { Download, Upload, XCircle, Plus, Loader2, Sparkles } from 'lucide-react'
 import { ImportDialog } from './ImportDialog'
+import { EnriquecerAssertivaModal } from './EnriquecerAssertivaModal'
 import {
   fetchContribuintesForExport,
   fetchContribuintesByCrcs,
@@ -42,6 +43,7 @@ export function EnriquecimentoManager({
   const [processos, setProcessos] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [importDialog, setImportDialog] = useState<any>(null)
+  const [assertivaOpen, setAssertivaOpen] = useState(false)
 
   const loadProcessos = async () => {
     const { data } = await supabase
@@ -209,21 +211,37 @@ export function EnriquecimentoManager({
           </p>
         )}
 
-        <div>
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             onClick={handleExportNew}
             disabled={loading || effectiveSelectedCount === 0}
+            variant="outline"
             className="w-full sm:w-auto"
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Gerando enriquecimento...
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Gerando planilha...
               </>
             ) : (
               <>
-                <Plus className="w-4 h-4 mr-2" /> Gerar novo enriquecimento
+                <Download className="w-4 h-4 mr-2" /> Exportar Planilha Enriquecimento
               </>
             )}
+          </Button>
+
+          <Button
+            onClick={() => {
+              if (effectiveSelectedCount === 0) {
+                toast.warning('Selecione ao menos um contribuinte para consultar na Assertiva.')
+                return
+              }
+              setAssertivaOpen(true)
+            }}
+            disabled={loading || effectiveSelectedCount === 0}
+            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold gap-2 shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Enriquecer via Assertiva (API) ({effectiveSelectedCount})
           </Button>
         </div>
       </div>
@@ -342,6 +360,19 @@ export function EnriquecimentoManager({
           onSuccess={handleImportSuccess}
         />
       )}
+
+      {/* Modal de Enriquecimento Automático via Assertiva */}
+      <EnriquecerAssertivaModal
+        open={assertivaOpen}
+        onOpenChange={setAssertivaOpen}
+        selectedContribuintes={
+          allSelected ? contribuintes : contribuintes.filter((c) => selectedCrcs.includes(c.CRC))
+        }
+        onSuccess={() => {
+          onLogAdded()
+          loadProcessos()
+        }}
+      />
     </div>
   )
 }

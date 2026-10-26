@@ -6,6 +6,7 @@
     "process-campanha": 33,
     "consulta-tributaria": 11,
     "sync-legacy-data": 2,
-    "test-legacy-connection": 2
+    "test-legacy-connection": 2,
+    "assertiva-client": 1
   }
 }

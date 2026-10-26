@@ -1,0 +1,257 @@
+{
+  "info": {
+    "_postman_id": "1a318a9a-a82a-4cb0-b1de-a56110bc4c6d",
+    "name": "API Assertiva",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "53166222",
+    "_collection_link": "https://go.postman.co/collection/53166222-1a318a9a-a82a-4cb0-b1de-a56110bc4c6d?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Localize",
+      "item": [
+        {
+          "name": "LocalizeCPF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Captura o protocolo do corpo da resposta (JSON) e salva como variável de coleção\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "if (jsonData.cabecalho && jsonData.cabecalho.protocolo) {\r",
+                  "    var protocolo = jsonData.cabecalho.protocolo;\r",
+                  "    pm.collectionVariables.set(\"protocolo\", protocolo);\r",
+                  "    console.log(\"✅ Protocolo salvo: \" + protocolo);\r",
+                  "} else {\r",
+                  "    console.log(\"⚠️ Protocolo não encontrado no JSON de resposta.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://api.assertivasolucoes.com.br/localize/v3/cpf?cpf=287.347.408-48&idFinalidade=1",
+              "protocol": "https",
+              "host": ["api", "assertivasolucoes", "com", "br"],
+              "path": ["localize", "v3", "cpf"],
+              "query": [
+                {
+                  "key": "cpf",
+                  "value": "287.347.408-48"
+                },
+                {
+                  "key": "idFinalidade",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "LocalizeCNPJ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Captura o protocolo do header da resposta e salva como variável de coleção\r",
+                  "var protocolo = pm.response.headers.get(\"protocolo\");\r",
+                  "\r",
+                  "if (protocolo) {\r",
+                  "    pm.collectionVariables.set(\"protocolo\", protocolo);\r",
+                  "    console.log(\"✅ Protocolo salvo: \" + protocolo);\r",
+                  "} else {\r",
+                  "    console.log(\"⚠️ Header 'protocolo' não encontrado na resposta.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://api.assertivasolucoes.com.br/localize/v3/cnpj?cnpj=01.234.567/0001-89&idFinalidade=1",
+              "protocol": "https",
+              "host": ["api", "assertivasolucoes", "com", "br"],
+              "path": ["localize", "v3", "cnpj"],
+              "query": [
+                {
+                  "key": "cnpj",
+                  "value": "01.234.567/0001-89"
+                },
+                {
+                  "key": "idFinalidade",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "MaisTelefones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://api.assertivasolucoes.com.br/localize/v3/mais-telefones?tipo=CPF&documento=105.540.039-70&protocolo={{protocolo}}",
+              "protocol": "https",
+              "host": ["api", "assertivasolucoes", "com", "br"],
+              "path": ["localize", "v3", "mais-telefones"],
+              "query": [
+                {
+                  "key": "tipo",
+                  "value": "CPF"
+                },
+                {
+                  "key": "documento",
+                  "value": "105.540.039-70"
+                },
+                {
+                  "key": "protocolo",
+                  "value": "{{protocolo}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Gestão de Cobrança",
+      "item": []
+    },
+    {
+      "name": "Gerar Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {\r\n    var jsonData = pm.response.json();\r\n    pm.collectionVariables.set(\"access_token\", jsonData.access_token);\r\n    pm.collectionVariables.set(\"token_expires_in\", jsonData.expires_in);\r\n    // Salva o timestamp atual para calcular expiração\r\n    pm.collectionVariables.set(\"token_created_at\", Date.now());\r\n    console.log(\"✅ Token salvo. Expira em \" + jsonData.expires_in + \"s\");\r\n} else {\r\n    console.log(\"❌ Erro: \" + pm.response.text());\r\n}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "{{client_id}}",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{client_secret}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/oauth2/v3/token?client_id&client_secret",
+          "host": ["{{base_url}}"],
+          "path": ["oauth2", "v3", "token"],
+          "query": [
+            {
+              "key": "client_id",
+              "value": ""
+            },
+            {
+              "key": "client_secret",
+              "value": ""
+            }
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [""]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [""]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "client_id",
+      "value": ""
+    },
+    {
+      "key": "client_secret",
+      "value": ""
+    },
+    {
+      "key": "base_url",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "token_expires_in",
+      "value": ""
+    },
+    {
+      "key": "token_created_at",
+      "value": ""
+    },
+    {
+      "key": "protocolo",
+      "value": ""
+    }
+  ]
+}

@@ -15,7 +15,9 @@ import {
   ArrowDown,
   RotateCcw,
   FileSpreadsheet,
+  Briefcase,
 } from 'lucide-react'
+import { GerarCarteiraModal } from '@/components/debitos/GerarCarteiraModal'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -89,6 +91,7 @@ export default function CarteiraDebitos() {
 
   // Seleção de linhas (usando Set de IdOrigem)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [gerarCarteiraOpen, setGerarCarteiraOpen] = useState(false)
 
   // Alternar ano
   const handleToggleExercicio = (ano: string) => {
@@ -661,18 +664,37 @@ export default function CarteiraDebitos() {
               </div>
 
               {totalRecords > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportCsv}
-                  className="gap-1.5 bg-white text-emerald-700 hover:bg-emerald-50 border-emerald-300"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                  <Download className="w-3.5 h-3.5" />
-                  {selectedIds.size > 0
-                    ? `Exportar Selecionados (${selectedIds.size})`
-                    : 'Exportar CSV / Excel'}
-                </Button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      if (selectedIds.size === 0) {
+                        toast.warning('Selecione ao menos um cadastro para gerar a carteira.')
+                        return
+                      }
+                      setGerarCarteiraOpen(true)
+                    }}
+                    disabled={selectedIds.size === 0}
+                    className="gap-1.5 bg-primary hover:bg-primary/90 text-white font-semibold"
+                  >
+                    <Briefcase className="w-4 h-4" />
+                    Gerar Carteira de Cobrança ({selectedIds.size})
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCsv}
+                    className="gap-1.5 bg-white text-emerald-700 hover:bg-emerald-50 border-emerald-300"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                    <Download className="w-3.5 h-3.5" />
+                    {selectedIds.size > 0
+                      ? `Exportar Selecionados (${selectedIds.size})`
+                      : 'Exportar CSV / Excel'}
+                  </Button>
+                </div>
               )}
             </div>
           </CardHeader>
@@ -830,6 +852,26 @@ export default function CarteiraDebitos() {
           </CardContent>
         </Card>
       )}
+
+      {/* Modal para gerar carteira a partir da seleção */}
+      <GerarCarteiraModal
+        open={gerarCarteiraOpen}
+        onOpenChange={setGerarCarteiraOpen}
+        selectedItens={dados.filter((d) => selectedIds.has(d.IdOrigem))}
+        filtros={{
+          setorOrigem,
+          exercicios: exerciciosSelecionados,
+          situacoes,
+          tributos,
+          idOrigemIni,
+          idOrigemFim,
+          valorMin,
+          valorMax,
+        }}
+        onSuccess={() => {
+          setSelectedIds(new Set())
+        }}
+      />
     </div>
   )
 }

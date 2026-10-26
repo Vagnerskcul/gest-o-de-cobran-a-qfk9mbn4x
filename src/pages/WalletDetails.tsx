@@ -155,6 +155,37 @@ export default function WalletDetails() {
       cdPage++
     }
 
+    // Também verificar se há itens em carteira_itens (vindos de /carteira-debitos)
+    const { data: carteiraItens } = await supabase
+      .from('carteira_itens' as any)
+      .select('*')
+      .eq('carteira_id', id!)
+
+    if (carteiraItens && (carteiraItens as any[]).length > 0 && allCDs.length === 0) {
+      const cItens = carteiraItens as any[]
+      const mappedFromItens = cItens.map((ci) => ({
+        debito_id: Number(ci.id_origem),
+        apenasTitularAtivoUnico: true,
+        valor: Number(ci.total_debito) || 0,
+        totalPago: 0,
+        qBaixas: 0,
+        rawStatus: 'Em Aberto',
+        labelStatus: 'Em Aberto',
+        inscricao: `${ci.setor_origem || 'Cad.'} #${ci.id_origem}`,
+        crc: Number(ci.id_origem),
+        nome: `Cadastro ${ci.setor_origem || ''} #${ci.id_origem}`,
+        cpfCnpj: '---',
+        exercicio: ci.exercicio_mais_recente
+          ? `${ci.exercicio_mais_antigo || ci.exercicio_mais_recente} a ${ci.exercicio_mais_recente}`
+          : 'N/I',
+        idFisico: String(ci.id_origem),
+        tributo: ci.setor_origem || 'Tributos',
+      }))
+      setDebitos(mappedFromItens)
+      setLoading(false)
+      return
+    }
+
     if (allCDs.length > 0) {
       const guiaIds = allCDs.map((cd: any) => cd.guia_id).filter(Boolean)
 
@@ -497,6 +528,10 @@ export default function WalletDetails() {
     setProcessing(true)
     await supabase.from('carteiras').update({ status: 'Excluída' }).eq('id', id!)
     await supabase.from('carteira_debitos').delete().eq('carteira_id', id!)
+    await supabase
+      .from('carteira_itens' as any)
+      .delete()
+      .eq('carteira_id', id!)
     toast.success('Carteira excluída. Os débitos foram liberados para novas carteiras.')
     navigate('/wallets')
   }

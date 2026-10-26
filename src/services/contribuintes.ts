@@ -5,6 +5,7 @@ export interface ContatoRow {
   tipo: string
   valor: string
   principal: boolean | null
+  origem?: string | null
 }
 
 export interface CarteiraInfo {
@@ -166,12 +167,97 @@ export async function fetchContribuintes(
   return { data: (data as ContribuinteWithContatos[]) || [], count: count || 0, error: null }
 }
 
-export async function addContato(crc: number, tipo: string, valor: string, principal = false) {
-  return supabase.from('contatos').insert({ contribuinte_crc: crc, tipo, valor, principal })
+export async function addContato(
+  crc: number,
+  tipo: string,
+  valor: string,
+  principal = false,
+  origem: string = 'Manual',
+) {
+  return supabase.from('contatos').insert({
+    contribuinte_crc: crc,
+    tipo,
+    valor,
+    principal,
+    origem,
+  } as any)
 }
 
 export async function deleteContato(id: string) {
   return supabase.from('contatos').delete().eq('id', id)
+}
+
+export interface AssertivaEnriquecerParams {
+  items: Array<{ crc?: number; documento: string; nome?: string }>
+}
+
+export interface AssertivaEnriquecerResponse {
+  sucesso: boolean
+  resumo?: {
+    totalConsultados: number
+    totalEnriquecidos: number
+    totalSemRetorno: number
+    totalErros: number
+  }
+  resultados?: Array<{
+    crc?: number
+    documento: string
+    sucesso: boolean
+    telefonesEncontrados: number
+    emailsEncontrados: number
+    novosTelefones: string[]
+    novosEmails: string[]
+    erro?: string
+  }>
+  error?: string
+  configPendente?: boolean
+}
+
+/**
+ * Consulta a Edge Function assertiva-client para verificar configuração
+ */
+export async function checkAssertivaConfig(): Promise<{ configured: boolean; message: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      'assertiva-client?action=check-config',
+      {
+        method: 'GET',
+      },
+    )
+    if (error) {
+      return { configured: false, message: error.message }
+    }
+    return data || { configured: false, message: 'Sem resposta da função' }
+  } catch (err: any) {
+    return { configured: false, message: err.message }
+  }
+}
+
+/**
+ * Executa o enriquecimento de lote de contribuintes via Assertiva
+ */
+export async function enriquecerViaAssertiva(
+  items: Array<{ crc?: number; documento: string; nome?: string }>,
+): Promise<AssertivaEnriquecerResponse> {
+  try {
+    const { data, error } = await supabase.functions.invoke('assertiva-client', {
+      body: { items },
+    })
+
+    if (error) {
+      return {
+        sucesso: false,
+        error: error.message || 'Erro ao chamar serviço da Assertiva.',
+      }
+    }
+
+    return data as AssertivaEnriquecerResponse
+  } catch (err: any) {
+    return {
+      sucesso: false,
+      error: err.message || 'Falha na comunicação com o backend da Assertiva.',
+    }
+  }
 }
 
 export async function logHigienizacao(

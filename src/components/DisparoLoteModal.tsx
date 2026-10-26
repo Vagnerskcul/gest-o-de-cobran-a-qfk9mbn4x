@@ -21,9 +21,10 @@ import {
 } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase/client'
-import { Loader2, Send, MessageSquare, Mail, Layers } from 'lucide-react'
+import { Loader2, Send, MessageSquare, Mail, Layers, Briefcase } from 'lucide-react'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
+import { createAndStartCampanha } from '@/services/campanhas'
 
 interface DisparoLoteModalProps {
   carteiraId: string
@@ -43,8 +44,22 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   const [selectedTemplate, setSelectedTemplate] = useState<string>('')
   const [isScheduled, setIsScheduled] = useState(false)
   const [scheduledDate, setScheduledDate] = useState('')
+  const [carteiraNome, setCarteiraNome] = useState('')
 
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (carteiraId) {
+      supabase
+        .from('carteiras')
+        .select('nome')
+        .eq('id', carteiraId)
+        .single()
+        .then(({ data }) => {
+          if (data?.nome) setCarteiraNome(data.nome)
+        })
+    }
+  }, [carteiraId])
 
   useEffect(() => {
     if (open) {
@@ -121,6 +136,41 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
         if (adError) console.error(adError)
       }
 
+      // Obter o template selecionado para detalhes
+      const tmplObj = templates.find((t) => t.id === selectedTemplate)
+      const templateNome = tmplObj?.nome || tmplObj?.nome_meta || 'Template'
+      const { data: userData } = await supabase.auth.getUser()
+
+      // Registrar também na auditoria de campanhas com tipo_remessa = 'Cobranca_Carteira'
+      // para manter o histórico unificado mas visualmente separado conforme pedido pelo usuário
+      const dateStr = new Date().toLocaleDateString('pt-BR')
+      await supabase.from('campanhas').insert({
+        nome: `Cobrança - ${carteiraNome || 'Carteira'} (${dateStr})`,
+        canal: tipoDisparo === 'Email' ? 'Email' : 'WhatsApp',
+        template_id: selectedTemplate,
+        template_nome: templateNome,
+        mensagem_preview:
+          tmplObj?.corpo_texto ||
+          tmplObj?.conteudo_html ||
+          `Cobrança de carteira - ${parcelasIds.length} débitos`,
+        total_selecionados: parcelasIds.length,
+        total_processados: 0,
+        total_enviados: 0,
+        total_falhas: 0,
+        total_sem_contato: 0,
+        status: isScheduled ? 'Agendada' : 'Processando',
+        filtros_aplicados: {
+          origem: 'Cobranca_Carteira',
+          carteira_id: carteiraId,
+          tipo_destinatario: destinatario,
+          filtro_contatos: filtroContatos,
+          agrupamento: agrupamento,
+        },
+        user_id: userData?.user?.id || null,
+        tipo_remessa: 'Cobranca_Carteira',
+        carteira_id: carteiraId,
+      } as any)
+
       if (!isScheduled) {
         const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
           body: {
@@ -131,12 +181,15 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
             destinatario: destinatario,
             filtroContatos: filtroContatos,
             agrupamento: agrupamento,
+            tipoRemessa: 'Cobranca_Carteira',
           },
         })
         if (funcError) throw funcError
       }
 
-      toast.success(`Disparo em lote agendado com sucesso! (${selectedIds.length} débitos)`)
+      toast.success(
+        `Cobrança de carteira ${isScheduled ? 'agendada' : 'iniciada'} com sucesso! (${selectedIds.length} débitos)`,
+      )
       setOpen(false)
       if (onSuccess) onSuccess()
       navigate(`/disparos?carteiraId=${carteiraId}`)
@@ -150,16 +203,22 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button disabled={selectedIds.length === 0} className="gap-2 bg-primary">
-          <Layers className="w-4 h-4" /> Disparo em Lote ({selectedIds.length})
+        <Button
+          disabled={selectedIds.length === 0}
+          className="gap-2 bg-primary hover:bg-primary/90 font-semibold"
+        >
+          <Briefcase className="w-4 h-4" /> Disparar Cobrança ({selectedIds.length})
         </Button>
       </SheetTrigger>
       <SheetContent className="sm:max-w-[500px] overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Disparo em Lote</SheetTitle>
+          <SheetTitle className="flex items-center gap-2">
+            <Briefcase className="w-5 h-5 text-indigo-600" />
+            Cobrança de Carteira
+          </SheetTitle>
           <SheetDescription>
-            Você selecionou <span className="font-bold text-foreground">{selectedIds.length}</span>{' '}
-            débitos para envio.
+            Disparo de mensagens direcionado aos contatos dos devedores vinculados à carteira{' '}
+            <strong>{carteiraNome || ''}</strong> ({selectedIds.length} débitos selecionados).
           </SheetDescription>
         </SheetHeader>
 
