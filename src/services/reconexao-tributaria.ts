@@ -148,6 +148,86 @@ export async function resolverDadosCadastrais(
     setorOrigem?.toLowerCase() === 'imobiliario' || setorOrigem?.toLowerCase() === 'imobiliário'
 
   if (isImobiliario) {
+    // 1. Verificar primeiro no banco local: Fisicos -> Fisico_outros -> Contribuintes
+    try {
+      const { data: fisLocal } = await supabase
+        .from('Fisicos')
+        .select(`
+          IdFisico,
+          Inscricao,
+          SituacaoFisico,
+          ImovelEndereco,
+          ImovelCep,
+          ImovelBairro,
+          Fisico_outros (
+            Crc,
+            EhPrincipal,
+            DtSaida,
+            Contribuintes (
+              CRC,
+              Nome,
+              CgcCpf,
+              Telefones,
+              Email
+            )
+          )
+        `)
+        .eq('IdFisico', idOrigem)
+        .maybeSingle()
+
+      if (fisLocal) {
+        const outros = (fisLocal.Fisico_outros as any[]) || []
+        // Priorizar o principal ativo (sem DtSaida ou DtSaida nula)
+        let principal = outros.find((o) => {
+          const ep = String(o.EhPrincipal || '')
+            .trim()
+            .toUpperCase()
+          return !o.DtSaida && ['S', 'SIM', '1', 'TRUE', 'P', 'PRINCIPAL'].includes(ep)
+        })
+        if (!principal) {
+          principal = outros.find((o) => !o.DtSaida) || outros[0]
+        }
+
+        const contrib = principal?.Contribuintes
+        const inscricao = fisLocal.Inscricao || `Imóvel #${idOrigem}`
+        const nome = contrib?.Nome || null
+        const cpfCnpj = contrib?.CgcCpf || null
+
+        // Se encontrou dados consistentes no banco local, retornar de imediato
+        if (nome && cpfCnpj) {
+          return {
+            crc: contrib.CRC ? Number(contrib.CRC) : principal?.Crc ? Number(principal.Crc) : null,
+            nome,
+            cpfCnpj,
+            inscricao,
+            endereco: fisLocal.ImovelEndereco || undefined,
+            bairro: fisLocal.ImovelBairro || undefined,
+            telefonesCadastrais: contrib.Telefones || undefined,
+            emailCadastral: contrib.Email || undefined,
+            contribuinte: {
+              CRC: contrib.CRC,
+              Nome: contrib.Nome,
+              CgcCpf: contrib.CgcCpf,
+              Telefones: contrib.Telefones,
+              Email: contrib.Email,
+            },
+            responsaveis: outros.map((o) => ({
+              tipo: (o.EhPrincipal === 'S' ? 'Proprietário' : 'Outro') as
+                | 'Proprietário'
+                | 'Outro'
+                | 'Compromissário'
+                | 'Posseiro',
+              crc: Number(o.Crc),
+              nome: o.Contribuintes?.Nome || `CRC ${o.Crc}`,
+              cpfCnpj: o.Contribuintes?.CgcCpf || '',
+            })),
+          }
+        }
+      }
+    } catch (e) {
+      console.warn(`Erro na leitura local de Fisicos para IdFisico ${idOrigem}:`, e)
+    }
+
     const imovel = await resolverImovelPorIdFisico(idOrigem)
     if (imovel) {
       const responsaveis: DebitoCadastralInfo['responsaveis'] = []

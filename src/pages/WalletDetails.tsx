@@ -74,7 +74,10 @@ import {
 } from '@/services/reconexao-tributaria'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { Wand2, Building, UserCheck } from 'lucide-react'
+import { Wand2, Building, UserCheck, RefreshCw, Sparkles } from 'lucide-react'
+import { BackfillCadastralModal } from '@/components/BackfillCadastralModal'
+import { EnriquecerAssertivaModal } from '@/components/EnriquecerAssertivaModal'
+import { checkAssertivaConfig } from '@/services/contribuintes'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
@@ -94,6 +97,12 @@ export default function WalletDetails() {
   const [detalhesDebitosProprios, setDetalhesDebitosProprios] = useState<any[]>([])
   const [detalhesDebitosImovel, setDetalhesDebitosImovel] = useState<any[]>([])
   const [higienizandoLote, setHigienizandoLote] = useState(false)
+
+  // Modais de Backfill e Assertiva
+  const [backfillModalOpen, setBackfillModalOpen] = useState(false)
+  const [itensParaBackfill, setItensParaBackfill] = useState<any[]>([])
+  const [assertivaModalOpen, setAssertivaModalOpen] = useState(false)
+  const [contribuintesParaAssertiva, setContribuintesParaAssertiva] = useState<any[]>([])
 
   // Filters State
   const [statusFilter, setStatusFilter] = useState<string | null>(null)
@@ -208,7 +217,7 @@ export default function WalletDetails() {
       setTimeout(async () => {
         try {
           const resolvedMap = new Map<string, any>()
-          for (const item of cItens.slice(0, 50)) {
+          for (const item of cItens) {
             const key = `${item.setor_origem}:${item.id_origem}`
             if (!resolvedMap.has(key)) {
               const info = await resolverDadosCadastrais(item.setor_origem, Number(item.id_origem))
@@ -388,6 +397,8 @@ export default function WalletDetails() {
 
         return {
           debito_id: guiaId,
+          idOrigem: Number(idFisico) || guiaId,
+          setorOrigem: 'Imobiliario',
           apenasTitularAtivoUnico,
           valor: valorGuia,
           totalPago,
@@ -597,6 +608,143 @@ export default function WalletDetails() {
     setDetalhesCadastraisOpen(true)
   }
 
+  const handleAbrirBackfillCadastral = () => {
+    // Se há linhas selecionadas, processar as selecionadas
+    // Se nada estiver selecionado, processar todas da carteira que estejam sem Inscrição/Contribuinte/CPF
+    let alvos: any[] = []
+    if (selectedDebitos.length > 0) {
+      alvos = debitos.filter((d) => selectedDebitos.includes(d.debito_id))
+    } else {
+      alvos = debitos.filter((d) => {
+        const semInscricao =
+          !d.inscricao ||
+          d.inscricao === 'N/I' ||
+          d.inscricao.startsWith('Cad. #') ||
+          d.inscricao.startsWith('Imóvel #')
+        const semContribuinte =
+          !d.nome ||
+          d.nome.startsWith('Carregando') ||
+          d.nome === 'Contribuinte Não Identificado' ||
+          d.nome.startsWith('Contribuinte #') ||
+          d.nome.startsWith('Imóvel #')
+        const semCpf = !d.cpfCnpj || d.cpfCnpj === '---' || d.cpfCnpj.trim() === ''
+        return semInscricao || semContribuinte || semCpf
+      })
+    }
+
+    if (alvos.length === 0) {
+      toast.info('Nenhum débito pendente de atualização cadastral encontrado.')
+      return
+    }
+
+    const formatados = alvos.map((d) => ({
+      debito_id: d.debito_id,
+      idOrigem: Number(d.idOrigem || d.idFisico || d.debito_id),
+      setorOrigem: String(d.setorOrigem || 'Imobiliario'),
+      inscricao: d.inscricao,
+      nome: d.nome,
+      cpfCnpj: d.cpfCnpj,
+      crc: d.crc,
+    }))
+
+    setItensParaBackfill(formatados)
+    setBackfillModalOpen(true)
+  }
+
+  const handleAbrirEnriquecerAssertiva = async () => {
+    if (selectedDebitos.length === 0) {
+      toast.info('Selecione ao menos um débito na grade para enriquecer via Assertiva.')
+      return
+    }
+
+    // Verificar se as credenciais Assertiva estão configuradas
+    try {
+      const cfg = await checkAssertivaConfig()
+      if (!cfg.configured) {
+        toast.error('Assertiva não configurada', {
+          description:
+            'As chaves ASSERTIVA_CLIENT_ID e ASSERTIVA_CLIENT_SECRET não estão cadastradas no cofre de segredos da aplicação.',
+        })
+        return
+      }
+    } catch (e) {
+      console.warn('Erro ao verificar config Assertiva:', e)
+    }
+
+    const selectedRows = debitos.filter((d) => selectedDebitos.includes(d.debito_id))
+
+    // Resolver contribuintes vinculados via Fisico_outros -> Contribuintes (ou direto por CRC)
+    const crcsSet = new Set<number>()
+    const origensFisicoSet = new Set<number>()
+
+    for (const row of selectedRows) {
+      if (row.crc && typeof row.crc === 'number' && row.crc > 0) {
+        crcsSet.add(row.crc)
+      } else if (row.idOrigem && Number(row.idOrigem) > 0) {
+        origensFisicoSet.add(Number(row.idOrigem))
+      } else if (row.idFisico && !isNaN(Number(row.idFisico))) {
+        origensFisicoSet.add(Number(row.idFisico))
+      }
+    }
+
+    if (origensFisicoSet.size > 0) {
+      try {
+        const { data: fos } = await supabase
+          .from('Fisico_outros')
+          .select('Crc')
+          .in('IdFisico', Array.from(origensFisicoSet))
+        if (fos) {
+          fos.forEach((fo: any) => {
+            if (fo.Crc && Number(fo.Crc) > 0) {
+              crcsSet.add(Number(fo.Crc))
+            }
+          })
+        }
+      } catch (e) {
+        console.warn('Erro ao buscar CRCs vinculados em Fisico_outros:', e)
+      }
+    }
+
+    const allCrcs = Array.from(crcsSet)
+    let contribuintesEncontrados: any[] = []
+
+    if (allCrcs.length > 0) {
+      try {
+        const { data: cList } = await supabase
+          .from('Contribuintes')
+          .select('CRC, Nome, CgcCpf, Telefones, Email, contatos(*)')
+          .in('CRC', allCrcs)
+        if (cList) {
+          contribuintesEncontrados = cList
+        }
+      } catch (e) {
+        console.warn('Erro ao carregar detalhes dos contribuintes:', e)
+      }
+    }
+
+    // Se ainda não achou nada pelo banco, mas as linhas selecionadas têm CPF/Nome no state
+    if (contribuintesEncontrados.length === 0) {
+      contribuintesEncontrados = selectedRows
+        .filter((r) => r.cpfCnpj && r.cpfCnpj !== '---')
+        .map((r) => ({
+          CRC: r.crc || r.debito_id,
+          Nome: r.nome,
+          CgcCpf: r.cpfCnpj,
+          Telefones: '',
+          Email: '',
+          contatos: [],
+        }))
+    }
+
+    if (contribuintesEncontrados.length === 0) {
+      toast.error('Nenhum contribuinte com CPF/CNPJ localizado para os débitos selecionados.')
+      return
+    }
+
+    setContribuintesParaAssertiva(contribuintesEncontrados)
+    setAssertivaModalOpen(true)
+  }
+
   const handleHigienizarCarteiraSelecionados = async () => {
     // Coleta os CRCs selecionados na carteira
     const selectedRows = debitos.filter((d) => selectedDebitos.includes(d.debito_id))
@@ -705,6 +853,26 @@ export default function WalletDetails() {
               </Button>
             </>
           )}
+          <Button
+            variant="outline"
+            className="bg-white text-slate-700 hover:text-primary hover:border-primary/50"
+            onClick={handleAbrirBackfillCadastral}
+            title="Preencher dados cadastrais faltantes (Inscrição, Contribuinte, CPF) consultando a API tributária"
+          >
+            <RefreshCw className="w-4 h-4 mr-2 text-primary" />
+            Atualizar Cadastros
+            {selectedDebitos.length > 0 ? ` (${selectedDebitos.length})` : ''}
+          </Button>
+          <Button
+            variant="outline"
+            className="bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+            onClick={handleAbrirEnriquecerAssertiva}
+            disabled={selectedDebitos.length === 0}
+            title="Enriquecer contatos (telefones e e-mails) dos débitos selecionados via API Assertiva"
+          >
+            <Sparkles className="w-4 h-4 mr-2 text-indigo-600" />
+            Enriquecer Selecionados ({selectedDebitos.length})
+          </Button>
           <Button
             variant="outline"
             className="bg-white"
@@ -1226,6 +1394,28 @@ export default function WalletDetails() {
         debitoId={timelineDebitoId}
         open={!!timelineDebitoId}
         onOpenChange={(o) => !o && setTimelineDebitoId(null)}
+      />
+
+      {/* Modal de Backfill Cadastral em Lote */}
+      <BackfillCadastralModal
+        open={backfillModalOpen}
+        onOpenChange={setBackfillModalOpen}
+        itens={itensParaBackfill}
+        onSuccess={() => {
+          loadData()
+          setSelectedDebitos([])
+        }}
+      />
+
+      {/* Modal de Enriquecimento via Assertiva em Lote */}
+      <EnriquecerAssertivaModal
+        open={assertivaModalOpen}
+        onOpenChange={setAssertivaModalOpen}
+        selectedContribuintes={contribuintesParaAssertiva}
+        onSuccess={() => {
+          loadData()
+          setSelectedDebitos([])
+        }}
       />
 
       {/* Painel lateral de Detalhes Cadastrais tributários (Imóvel / Contribuinte) */}

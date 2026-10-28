@@ -773,7 +773,7 @@ export default function CarteiraDebitos() {
               <>
                 <div className="rounded-md border overflow-x-auto bg-white">
                   <Table>
-                    <TableHeader className="bg-slate-50">
+                    <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                       <TableRow>
                         <TableHead className="w-12 text-center">
                           <Checkbox
