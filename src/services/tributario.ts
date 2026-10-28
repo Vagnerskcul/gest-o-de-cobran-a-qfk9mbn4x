@@ -33,6 +33,115 @@ export interface CarteiraDebitoResponse {
   } | null
 }
 
+/**
+ * Interface do registro de Contribuinte retornado pela consulta "Contribuintes"
+ */
+export interface ContribuinteTributario {
+  CRC: number
+  Nome?: string | null
+  NomeFantasia?: string | null
+  CgcCpf?: string | null
+  TpPessoa?: 'F' | 'J' | string | null
+  RgInscrEstadual?: string | null
+  DtNascimento?: string | null
+  DtFalecimento?: string | null
+  Email?: string | null
+  Telefones?: string | null
+  Situacao?: string | null
+  Status?: string | null
+  DtCadastro?: string | null
+  EnderecoCompleto?: string | null
+  Logradouro?: string | null
+  Numero?: string | null
+  Complemento?: string | null
+  Bairro?: string | null
+  Cidade?: string | null
+  Estado?: string | null
+  Cep?: string | null
+}
+
+export interface ConsultaContribuintesFiltros {
+  crc?: string | number
+  cgcCpf?: string
+  nome?: string
+}
+
+export interface ConsultaContribuintesResponse {
+  dados: ContribuinteTributario[]
+  sucesso: boolean
+  erro: {
+    codigo?: string | number
+    mensagem?: string
+    detalhes?: any
+  } | null
+}
+
+/**
+ * Interface do registro de Imóvel retornado pela consulta "Imoveis"
+ */
+export interface ImovelTributario {
+  IdFisico: number
+  InscrFisico?: string | null
+  InscrAnterior?: string | null
+  NovaInscricao?: string | null
+  Ctm?: string | null
+  Matricula?: string | null
+  Transcricao?: string | null
+  idCartorio?: string | number | null
+  SituacaoFisico?: string | null
+  EnderecoCompleto?: string | null
+  TipoLogradouro?: string | null
+  Logradouro?: string | null
+  Numero?: string | null
+  Complemento?: string | null
+  Bairro?: string | null
+  Cep?: string | null
+  Loteamento?: string | null
+  QuadraLoteamento?: string | null
+  LoteLoteamento?: string | null
+  IdFacedaQuadra?: string | number | null
+  Zoneamento?: string | null
+  CrcProprietario?: number | null
+  NomeProprietario?: string | null
+  CpfCnpjProprietario?: string | null
+  CrcCompromissario?: number | null
+  NomeCompromissario?: string | null
+  CpfCnpjCompromissario?: string | null
+  CrcPosseiro?: number | null
+  NomePosseiro?: string | null
+  CpfCnpjPosseiro?: string | null
+  TipoImovel?: string | null
+  AreaTerrenoTotal?: number | null
+  AreaEdificada?: number | null
+  AreaTotalConstruida?: number | null
+  AreaTotalUnificadaAtual?: number | null
+  AreaTotalUnificadaIPTU?: number | null
+  FracaoIdeal?: number | null
+  AreaTerrenoUnidade?: number | null
+  Testada?: number | null
+  TpConstrucao?: string | null
+  DescrTpConstrucao?: string | null
+  AnoConstrucao?: number | null
+  QtdPavimentos?: number | null
+}
+
+export interface ConsultaImoveisFiltros {
+  idFisico?: string | number
+  inscricao?: string
+  cpfCnpj?: string
+  crc?: string | number
+}
+
+export interface ConsultaImoveisResponse {
+  dados: ImovelTributario[]
+  sucesso: boolean
+  erro: {
+    codigo?: string | number
+    mensagem?: string
+    detalhes?: any
+  } | null
+}
+
 export interface CriarCarteiraResultado {
   success: boolean
   carteiraId?: string
@@ -197,6 +306,112 @@ export async function consultarCarteiraDebitos(
       dados: [],
       sucesso: false,
       erro: { mensagem: 'Nenhum dado retornado da função.' },
+    }
+  )
+}
+
+/**
+ * Consulta Contribuintes no sistema tributário municipal via consulta "Contribuintes"
+ * Pelo menos um filtro é obrigatório: @Crc, @CgcCpf ou @Nome (min 3 chars).
+ */
+export async function consultarContribuintesTributario(
+  filtros: ConsultaContribuintesFiltros,
+): Promise<ConsultaContribuintesResponse> {
+  const crcStr = filtros.crc ? String(filtros.crc).trim() : ''
+  const cgcCpfStr = (filtros.cgcCpf || '').replace(/[.\-/]/g, '').trim()
+  const nomeStr = (filtros.nome || '').trim()
+
+  if (!crcStr && !cgcCpfStr && (!nomeStr || nomeStr.length < 3)) {
+    return {
+      dados: [],
+      sucesso: false,
+      erro: {
+        mensagem:
+          'Informe ao menos um parâmetro para consulta de contribuintes: CRC, CPF/CNPJ ou Nome (mínimo 3 letras).',
+      },
+    }
+  }
+
+  const parameters = [
+    { name: '@Crc', value: crcStr },
+    { name: '@CgcCpf', value: cgcCpfStr },
+    { name: '@Nome', value: nomeStr },
+  ]
+
+  const { data, error } = await supabase.functions.invoke('consulta-tributaria', {
+    body: {
+      nomeQuery: 'Contribuintes',
+      parameters,
+    },
+  })
+
+  if (error) {
+    return {
+      dados: [],
+      sucesso: false,
+      erro: { mensagem: error.message || 'Falha ao consultar contribuintes tributários.' },
+    }
+  }
+
+  return (
+    data || {
+      dados: [],
+      sucesso: false,
+      erro: { mensagem: 'Sem resposta da consulta de contribuintes.' },
+    }
+  )
+}
+
+/**
+ * Consulta Imóveis no sistema tributário municipal via consulta "Imoveis"
+ * Parâmetros: @IdFisico, @Inscricao, @CpfCnpj, @Crc. Exige ao menos um parâmetro.
+ */
+export async function consultarImoveisTributario(
+  filtros: ConsultaImoveisFiltros,
+): Promise<ConsultaImoveisResponse> {
+  const idFisicoStr = filtros.idFisico ? String(filtros.idFisico).trim() : ''
+  const inscrStr = (filtros.inscricao || '').trim()
+  const cpfCnpjStr = (filtros.cpfCnpj || '').replace(/[.\-/]/g, '').trim()
+  const crcStr = filtros.crc ? String(filtros.crc).trim() : ''
+
+  if (!idFisicoStr && !inscrStr && !cpfCnpjStr && !crcStr) {
+    return {
+      dados: [],
+      sucesso: false,
+      erro: {
+        mensagem:
+          'Informe ao menos um parâmetro para consulta de imóveis: ID do Imóvel, Inscrição, CPF/CNPJ ou CRC.',
+      },
+    }
+  }
+
+  const parameters = [
+    { name: '@IdFisico', value: idFisicoStr },
+    { name: '@Inscricao', value: inscrStr },
+    { name: '@CpfCnpj', value: cpfCnpjStr },
+    { name: '@Crc', value: crcStr },
+  ]
+
+  const { data, error } = await supabase.functions.invoke('consulta-tributaria', {
+    body: {
+      nomeQuery: 'Imoveis',
+      parameters,
+    },
+  })
+
+  if (error) {
+    return {
+      dados: [],
+      sucesso: false,
+      erro: { mensagem: error.message || 'Falha ao consultar imóveis tributários.' },
+    }
+  }
+
+  return (
+    data || {
+      dados: [],
+      sucesso: false,
+      erro: { mensagem: 'Sem resposta da consulta de imóveis.' },
     }
   )
 }

@@ -19,9 +19,20 @@ import {
   User,
   Receipt,
   AlertCircle,
+  Wand2,
+  Sparkles,
+  Edit2,
+  Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DisparoManualModal } from './DisparoManualModal'
+import { ContatoEditor } from './ContatoEditor'
+import { EnriquecerAssertivaModal } from './EnriquecerAssertivaModal'
+import { higienizarContatosContribuintes } from '@/services/higienizacao'
+import {
+  resolverDadosCadastrais,
+  resolverContribuintePorCrc,
+} from '@/services/reconexao-tributaria'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
 import { formatCurrency } from '@/lib/utils'
@@ -62,6 +73,11 @@ export function DebitDetailsSheet({
   const [newContactTipo, setNewContactTipo] = useState('telefone_celular')
   const [newContactValor, setNewContactValor] = useState('')
   const [savingContact, setSavingContact] = useState(false)
+
+  // Enriquecimento e Higienização dentro do painel de detalhes do débito
+  const [assertivaContrib, setAssertivaContrib] = useState<any>(null)
+  const [editorContrib, setEditorContrib] = useState<any>(null)
+  const [higienizandoCrc, setHigienizandoCrc] = useState<number | null>(null)
 
   useEffect(() => {
     if (open && debitoId) {
@@ -179,12 +195,35 @@ export function DebitDetailsSheet({
     setLoading(false)
   }
 
-  const handleEnriquecer = async (crc: number) => {
-    toast.success('Solicitação de enriquecimento enviada!')
-    await supabase.from('logs_higienizacao').insert({
-      contribuinte_crc: crc,
-      acao: 'Solicitação de Enriquecimento',
-      detalhes: { origem: 'Detalhes do Débito' },
+  const handleEnriquecer = async (contrib: any) => {
+    // Abrir o modal com o cliente Assertiva real integrado
+    setAssertivaContrib({
+      CRC: contrib.CRC,
+      Nome: contrib.Nome,
+      CgcCpf: contrib.CgcCpf,
+      contatos: contrib.contatos || [],
+    })
+  }
+
+  const handleHigienizarContribuinte = async (crc: number) => {
+    setHigienizandoCrc(crc)
+    try {
+      const res = await higienizarContatosContribuintes([crc], 'Detalhes do Débito')
+      toast.success(res.mensagem)
+      loadDetails()
+    } catch (e: any) {
+      toast.error(e.message || 'Erro ao higienizar contatos.')
+    } finally {
+      setHigienizandoCrc(null)
+    }
+  }
+
+  const handleOpenContatoEditor = (contrib: any) => {
+    setEditorContrib({
+      CRC: contrib.CRC,
+      Nome: contrib.Nome,
+      CgcCpf: contrib.CgcCpf,
+      contatos: contrib.contatos || [],
     })
   }
 
@@ -486,14 +525,43 @@ export function DebitDetailsSheet({
                             }
                             defaultTab="SMS"
                           />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 text-xs ml-auto text-slate-600"
-                            onClick={() => handleEnriquecer(contrib.CRC)}
-                          >
-                            <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Enriquecer
-                          </Button>
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs text-slate-700 hover:bg-slate-100"
+                              onClick={() => handleHigienizarContribuinte(contrib.CRC)}
+                              disabled={higienizandoCrc === contrib.CRC}
+                              title="Normaliza telefones e remove contatos inválidos/duplicados"
+                            >
+                              {higienizandoCrc === contrib.CRC ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1 text-primary" />
+                              ) : (
+                                <Wand2 className="w-3.5 h-3.5 mr-1 text-primary" />
+                              )}
+                              Higienizar
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                              onClick={() => handleEnriquecer(contrib)}
+                              title="Localiza novos telefones e dados via API Assertiva"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                              Assertiva
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs text-slate-600"
+                              onClick={() => handleOpenContatoEditor(contrib)}
+                              title="Gerenciar contatos"
+                            >
+                              <Edit2 className="w-3.5 h-3.5 mr-1" />
+                              Contatos
+                            </Button>
+                          </div>
                         </div>
                       ) : (
                         <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 p-3 rounded-md mt-2 flex items-center gap-2">
@@ -563,6 +631,32 @@ export function DebitDetailsSheet({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Editor de Contatos completo */}
+      {editorContrib && (
+        <ContatoEditor
+          contribuinte={editorContrib}
+          onClose={() => setEditorContrib(null)}
+          onSaved={() => {
+            setEditorContrib(null)
+            loadDetails()
+          }}
+          origemAudit="Detalhes do Débito"
+        />
+      )}
+
+      {/* Modal de Enriquecimento Assertiva */}
+      {assertivaContrib && (
+        <EnriquecerAssertivaModal
+          open={!!assertivaContrib}
+          onOpenChange={(o) => !o && setAssertivaContrib(null)}
+          contribuinte={assertivaContrib}
+          onSuccess={() => {
+            setAssertivaContrib(null)
+            loadDetails()
+          }}
+        />
+      )}
     </Sheet>
   )
 }

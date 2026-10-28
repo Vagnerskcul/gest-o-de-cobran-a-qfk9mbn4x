@@ -45,6 +45,11 @@ import { CampanhaFilters } from '@/components/campanhas/CampanhaFilters'
 import { DisparoCampanhaModal } from '@/components/campanhas/DisparoCampanhaModal'
 import { HistoricoCampanhas } from '@/components/campanhas/HistoricoCampanhas'
 import { UploadTxtCrcModal } from '@/components/campanhas/UploadTxtCrcModal'
+import { ContatoEditor } from '@/components/ContatoEditor'
+import { higienizarContatosContribuintes } from '@/services/higienizacao'
+import { fetchContribuinteWithContatos } from '@/services/contribuintes'
+import { Wand2, Edit, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
 
 export default function Campanhas() {
   const [activeTab, setActiveTab] = useState<'envio' | 'historico'>('envio')
@@ -68,6 +73,10 @@ export default function Campanhas() {
   // Selection state
   const [selectedCrcs, setSelectedCrcs] = useState<number[]>([])
   const [selectAllMode, setSelectAllMode] = useState<'none' | 'page' | 'all'>('none')
+
+  // ContatoEditor e Higienização em lote
+  const [editingContribuinte, setEditingContribuinte] = useState<any>(null)
+  const [higienizandoLote, setHigienizandoLote] = useState(false)
 
   // Disparo modal state
   const [disparoModalOpen, setDisparoModalOpen] = useState(false)
@@ -136,6 +145,46 @@ export default function Campanhas() {
     setSelectAllMode('none')
   }
 
+  const handleEditContatos = async (c: ContribuinteCampanha) => {
+    try {
+      const full = await fetchContribuinteWithContatos(c.CRC)
+      setEditingContribuinte(
+        full || {
+          CRC: c.CRC,
+          Nome: c.Nome || '',
+          CgcCpf: c.CgcCpf || '',
+          contatos: [],
+        },
+      )
+    } catch {
+      setEditingContribuinte({
+        CRC: c.CRC,
+        Nome: c.Nome || '',
+        CgcCpf: c.CgcCpf || '',
+        contatos: [],
+      })
+    }
+  }
+
+  const handleHigienizarSelecionados = async () => {
+    const alvo = selectAllMode === 'all' ? pageCrcs : selectedCrcs
+    if (alvo.length === 0) {
+      toast.error('Selecione pelo menos um contribuinte para higienizar.')
+      return
+    }
+
+    setHigienizandoLote(true)
+    try {
+      const res = await higienizarContatosContribuintes(alvo, 'Campanhas')
+      toast.success(res.mensagem)
+      loadData()
+    } catch (e: any) {
+      toast.error(e.message || 'Erro na higienização de contatos.')
+    } finally {
+      setHigienizandoLote(false)
+    }
+  }
+
   const handleApplyTxtFilter = (
     crcs: number[],
     mode: 'filter_and_select' | 'filter_only' | 'select_only',
@@ -192,18 +241,41 @@ export default function Campanhas() {
 
         <div className="flex items-center gap-2">
           {activeTab === 'envio' && (
-            <Button
-              onClick={() => setDisparoModalOpen(true)}
-              className="bg-primary hover:bg-primary/90 text-white shadow-sm flex items-center gap-2"
-              disabled={loading || (selectAllMode !== 'all' && selectedCrcs.length === 0)}
-            >
-              <Send className="w-4 h-4" />
-              <span>
-                {selectAllMode === 'all'
-                  ? `Disparar para Todos (${totalCount})`
-                  : `Disparar Campanha (${selectedCrcs.length})`}
-              </span>
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleHigienizarSelecionados}
+                disabled={
+                  higienizandoLote ||
+                  loading ||
+                  (selectAllMode !== 'all' && selectedCrcs.length === 0)
+                }
+                className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+                title="Normaliza telefones e remove contatos duplicados/inválidos dos selecionados"
+              >
+                {higienizandoLote ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                ) : (
+                  <Wand2 className="w-4 h-4 text-primary" />
+                )}
+                <span>
+                  Higienizar ({selectAllMode === 'all' ? pageCrcs.length : selectedCrcs.length})
+                </span>
+              </Button>
+              <Button
+                onClick={() => setDisparoModalOpen(true)}
+                className="bg-primary hover:bg-primary/90 text-white shadow-sm flex items-center gap-2"
+                disabled={loading || (selectAllMode !== 'all' && selectedCrcs.length === 0)}
+              >
+                <Send className="w-4 h-4" />
+                <span>
+                  {selectAllMode === 'all'
+                    ? `Disparar para Todos (${totalCount})`
+                    : `Disparar Campanha (${selectedCrcs.length})`}
+                </span>
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -421,6 +493,9 @@ export default function Campanhas() {
                       <TableHead className="text-xs font-bold text-slate-700 text-center">
                         Status Contato
                       </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700 text-right w-20">
+                        Ações
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -542,6 +617,18 @@ export default function Campanhas() {
                                 ) : null}
                               </div>
                             </TableCell>
+
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0 text-slate-600 hover:text-primary"
+                                onClick={() => handleEditContatos(c)}
+                                title="Editar contatos / Enriquecer Assertiva / Higienizar"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         )
                       })
@@ -622,6 +709,19 @@ export default function Campanhas() {
           handleClearSelection()
         }}
       />
+
+      {/* Editor de Contatos + Higienização + Assertiva individual */}
+      {editingContribuinte && (
+        <ContatoEditor
+          contribuinte={editingContribuinte}
+          onClose={() => setEditingContribuinte(null)}
+          onSaved={() => {
+            setEditingContribuinte(null)
+            loadData()
+          }}
+          origemAudit="Campanhas"
+        />
+      )}
     </div>
   )
 }

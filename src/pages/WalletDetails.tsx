@@ -16,6 +16,7 @@ import {
   ArrowDown,
   Eye,
   GitCommitHorizontal,
+  Building,
 } from 'lucide-react'
 import {
   Table,
@@ -65,8 +66,16 @@ import { WalletDisparosTabs } from '@/components/WalletDisparosTabs'
 import { DebitDetailsSheet } from '@/components/DebitDetailsSheet'
 import { TimelineModal } from '@/components/TimelineModal'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { DetalhesCadastraisSheet } from '@/components/DetalhesCadastraisSheet'
+import { higienizarContatosContribuintes } from '@/services/higienizacao'
+import {
+  resolverDadosCadastrais,
+  resolverContribuintePorCrc,
+  resolverImovelPorIdFisico,
+} from '@/services/reconexao-tributaria'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { Wand2, Building, UserCheck } from 'lucide-react'
 
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
@@ -78,6 +87,14 @@ export default function WalletDetails() {
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
+
+  // Painel lateral de Detalhes Cadastrais (Imóvel / Contribuinte)
+  const [detalhesCadastraisOpen, setDetalhesCadastraisOpen] = useState(false)
+  const [detalhesContribuinte, setDetalhesContribuinte] = useState<any>(null)
+  const [detalhesImovel, setDetalhesImovel] = useState<any>(null)
+  const [detalhesDebitosProprios, setDetalhesDebitosProprios] = useState<any[]>([])
+  const [detalhesDebitosImovel, setDetalhesDebitosImovel] = useState<any[]>([])
+  const [higienizandoLote, setHigienizandoLote] = useState(false)
 
   // Filters State
   const [statusFilter, setStatusFilter] = useState<string | null>(null)
@@ -163,8 +180,12 @@ export default function WalletDetails() {
 
     if (carteiraItens && (carteiraItens as any[]).length > 0 && allCDs.length === 0) {
       const cItens = carteiraItens as any[]
+
+      // Mapear itens imediatamente para exibição rápida
       const mappedFromItens = cItens.map((ci) => ({
         debito_id: Number(ci.id_origem),
+        idOrigem: Number(ci.id_origem),
+        setorOrigem: String(ci.setor_origem || 'Imobiliario'),
         apenasTitularAtivoUnico: true,
         valor: Number(ci.total_debito) || 0,
         totalPago: 0,
@@ -172,8 +193,8 @@ export default function WalletDetails() {
         rawStatus: 'Em Aberto',
         labelStatus: 'Em Aberto',
         inscricao: `${ci.setor_origem || 'Cad.'} #${ci.id_origem}`,
-        crc: Number(ci.id_origem),
-        nome: `Cadastro ${ci.setor_origem || ''} #${ci.id_origem}`,
+        crc: ci.setor_origem === 'Contribuinte' ? Number(ci.id_origem) : null,
+        nome: `Carregando dados (#${ci.id_origem})...`,
         cpfCnpj: '---',
         exercicio: ci.exercicio_mais_recente
           ? `${ci.exercicio_mais_antigo || ci.exercicio_mais_recente} a ${ci.exercicio_mais_recente}`
@@ -183,6 +204,40 @@ export default function WalletDetails() {
       }))
       setDebitos(mappedFromItens)
       setLoading(false)
+
+      // Resolver em background nomes/CPFs/Inscrições reais via novas queries tributárias
+      setTimeout(async () => {
+        try {
+          const resolvedMap = new Map<string, any>()
+          for (const item of cItens.slice(0, 50)) {
+            const key = `${item.setor_origem}:${item.id_origem}`
+            if (!resolvedMap.has(key)) {
+              const info = await resolverDadosCadastrais(item.setor_origem, Number(item.id_origem))
+              resolvedMap.set(key, info)
+            }
+          }
+
+          setDebitos((current) =>
+            current.map((d) => {
+              const key = `${d.setorOrigem}:${d.idOrigem}`
+              const resolved = resolvedMap.get(key)
+              if (resolved) {
+                return {
+                  ...d,
+                  nome: resolved.nome || d.nome,
+                  cpfCnpj: resolved.cpfCnpj || d.cpfCnpj,
+                  inscricao: resolved.inscricao || d.inscricao,
+                  crc: resolved.crc || d.crc,
+                }
+              }
+              return d
+            }),
+          )
+        } catch (e) {
+          console.warn('Erro ao resolver itens em background:', e)
+        }
+      }, 50)
+
       return
     }
 
@@ -506,6 +561,69 @@ export default function WalletDetails() {
     else setSelectedDebitos((prev) => prev.filter((x) => x !== debitoId))
   }
 
+  // Abertura do painel lateral de Detalhes Cadastrais tributários (sem modal)
+  const handleAbrirDetalhesCadastrais = async (d: any) => {
+    const idOrigem = d.idOrigem || Number(d.idFisico) || d.debito_id
+    const setor = d.setorOrigem || (d.idFisico ? 'Imobiliario' : 'Contribuinte')
+
+    const info = await resolverDadosCadastrais(setor, idOrigem)
+    setDetalhesImovel(info.imovel || null)
+    setDetalhesContribuinte(info.contribuinte || null)
+
+    // Agrupar débitos próprios vs do imóvel
+    if (info.imovel) {
+      setDetalhesDebitosImovel([
+        {
+          idGuia: d.debito_id,
+          exercicio: d.exercicio,
+          tributo: d.tributo,
+          valor: d.valor,
+          status: d.labelStatus,
+        },
+      ])
+      setDetalhesDebitosProprios([])
+    } else {
+      setDetalhesDebitosProprios([
+        {
+          idGuia: d.debito_id,
+          exercicio: d.exercicio,
+          tributo: d.tributo,
+          valor: d.valor,
+          status: d.labelStatus,
+        },
+      ])
+      setDetalhesDebitosImovel([])
+    }
+
+    setDetalhesCadastraisOpen(true)
+  }
+
+  const handleHigienizarCarteiraSelecionados = async () => {
+    // Coleta os CRCs selecionados na carteira
+    const selectedRows = debitos.filter((d) => selectedDebitos.includes(d.debito_id))
+    const crcs = Array.from(
+      new Set(
+        selectedRows.map((d) => d.crc).filter((c): c is number => typeof c === 'number' && c > 0),
+      ),
+    )
+
+    if (crcs.length === 0) {
+      toast.error('Nenhum contribuinte com CRC identificado entre os itens selecionados.')
+      return
+    }
+
+    setHigienizandoLote(true)
+    try {
+      const res = await higienizarContatosContribuintes(crcs, 'Carteira')
+      toast.success(res.mensagem)
+      loadData()
+    } catch (e: any) {
+      toast.error(e.message || 'Erro ao higienizar contatos da carteira.')
+    } finally {
+      setHigienizandoLote(false)
+    }
+  }
+
   const handleUpdateWallet = async () => {
     if (!editData.nome) return toast.error('Nome é obrigatório')
     setProcessing(true)
@@ -588,13 +706,27 @@ export default function WalletDetails() {
               </Button>
             </>
           )}
+          <Button
+            variant="outline"
+            className="bg-white"
+            onClick={handleHigienizarCarteiraSelecionados}
+            disabled={higienizandoLote || selectedDebitos.length === 0}
+            title="Higieniza telefones e contatos dos devedores selecionados na carteira"
+          >
+            {higienizandoLote ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin text-primary" />
+            ) : (
+              <Wand2 className="w-4 h-4 mr-2 text-primary" />
+            )}
+            Higienizar ({selectedDebitos.length})
+          </Button>
           <DisparoLoteModal
             carteiraId={id!}
             selectedIds={selectedDebitos}
             onSuccess={() => setSelectedDebitos([])}
           />
           <Link to={`/disparos?carteiraId=${id}`}>
-            <Button variant="secondary" className="bg-white">
+            <Button variant="secondary" className="bg-white border">
               <Send className="w-4 h-4 mr-2" /> Histórico
             </Button>
           </Link>
@@ -1016,15 +1148,24 @@ export default function WalletDetails() {
                             variant="outline"
                             size="sm"
                             className="h-8 bg-white"
+                            onClick={() => handleAbrirDetalhesCadastrais(d)}
+                            title="Ver Cadastro Tributário (Imóvel / Contribuinte)"
+                          >
+                            <Building className="w-3.5 h-3.5 text-slate-700" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 bg-white ml-1.5"
                             onClick={() => setSelectedDebitId(d.debito_id)}
-                            title="Detalhes do Débito"
+                            title="Detalhes do Débito e Contatos"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 bg-white ml-2"
+                            className="h-8 bg-white ml-1.5"
                             onClick={() => setTimelineDebitoId(d.debito_id)}
                             title="Régua de Cobrança"
                           >
@@ -1088,6 +1229,30 @@ export default function WalletDetails() {
         debitoId={timelineDebitoId}
         open={!!timelineDebitoId}
         onOpenChange={(o) => !o && setTimelineDebitoId(null)}
+      />
+
+      {/* Painel lateral de Detalhes Cadastrais tributários (Imóvel / Contribuinte) */}
+      <DetalhesCadastraisSheet
+        open={detalhesCadastraisOpen}
+        onOpenChange={setDetalhesCadastraisOpen}
+        imovel={detalhesImovel}
+        contribuinte={detalhesContribuinte}
+        debitosImovel={detalhesDebitosImovel}
+        debitosProprios={detalhesDebitosProprios}
+        onSelectCrc={async (crc) => {
+          const c = await resolverContribuintePorCrc(crc)
+          if (c) {
+            setDetalhesContribuinte(c)
+            setDetalhesImovel(null)
+          }
+        }}
+        onSelectIdFisico={async (idFisico) => {
+          const im = await resolverImovelPorIdFisico(idFisico)
+          if (im) {
+            setDetalhesImovel(im)
+            setDetalhesContribuinte(null)
+          }
+        }}
       />
 
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>

@@ -6,8 +6,6 @@ import Wallets from './pages/Wallets'
 import WalletDetails from './pages/WalletDetails'
 
 import Disparos from './pages/Disparos'
-import Higienizacao from './pages/Higienizacao'
-import Enriquecimento from './pages/Enriquecimento'
 import Configuracoes from './pages/Configuracoes'
 import EmailTemplates from './pages/EmailTemplates'
 import WhatsAppTemplates from './pages/WhatsAppTemplates'
@@ -41,8 +39,8 @@ const AppRoutes = () => {
         <Route path="/wallets" element={<Wallets />} />
         <Route path="/wallets/:id" element={<WalletDetails />} />
         <Route path="/disparos" element={<Disparos />} />
-        <Route path="/higienizacao" element={<Higienizacao />} />
-        <Route path="/enriquecimento" element={<Enriquecimento />} />
+        <Route path="/higienizacao" element={<Navigate to="/wallets" replace />} />
+        <Route path="/enriquecimento" element={<Navigate to="/wallets" replace />} />
         <Route path="/configuracoes" element={<Configuracoes />} />
         <Route path="/templates/email" element={<EmailTemplates />} />
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />

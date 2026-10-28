@@ -30,23 +30,26 @@ import {
 interface EnriquecerAssertivaModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  selectedContribuintes: ContribuinteWithContatos[]
+  selectedContribuintes?: ContribuinteWithContatos[]
+  contribuinte?: ContribuinteWithContatos | null
   onSuccess: () => void
 }
 
 export function EnriquecerAssertivaModal({
   open,
   onOpenChange,
-  selectedContribuintes,
+  selectedContribuintes = [],
+  contribuinte,
   onSuccess,
 }: EnriquecerAssertivaModalProps) {
+  const listaAlvo = contribuinte ? [contribuinte] : selectedContribuintes
   const [running, setRunning] = useState(false)
   const [currentProgress, setCurrentProgress] = useState(0)
   const [result, setResult] = useState<AssertivaEnriquecerResponse | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // Filtrar contribuintes que realmente não possuem telefone ou e-mail válido
-  const semContato = selectedContribuintes.filter((c) => {
+  const semContato = listaAlvo.filter((c) => {
     const hasPhoneInContatos = c.contatos?.some(
       (ct) =>
         ct.tipo &&

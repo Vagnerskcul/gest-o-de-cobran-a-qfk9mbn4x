@@ -18,7 +18,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { Plus, Trash2, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Loader2, Sparkles, Wand2 } from 'lucide-react'
 import {
   addContato,
   deleteContato,
@@ -27,12 +27,15 @@ import {
 } from '@/services/contribuintes'
 import { formatContactLabel } from '@/lib/parse-contacts'
 import { useToast } from '@/hooks/use-toast'
+import { higienizarContatosContribuintes } from '@/services/higienizacao'
+import { EnriquecerAssertivaModal } from './EnriquecerAssertivaModal'
 
 interface ContatoEditorProps {
   contribuinte: ContribuinteWithContatos | null
   onClose: () => void
   onSaved: () => void
   logDeletions?: boolean
+  origemAudit?: string
 }
 
 export function ContatoEditor({
@@ -40,15 +43,38 @@ export function ContatoEditor({
   onClose,
   onSaved,
   logDeletions = false,
+  origemAudit = 'Carteira',
 }: ContatoEditorProps) {
   const { toast } = useToast()
   const [newTipo, setNewTipo] = useState('telefone_celular')
   const [newValor, setNewValor] = useState('')
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [higienizando, setHigienizando] = useState(false)
+  const [assertivaOpen, setAssertivaOpen] = useState(false)
 
   if (!contribuinte) return null
   const contatos = contribuinte.contatos || []
+
+  const handleHigienizarIndividual = async () => {
+    setHigienizando(true)
+    try {
+      const res = await higienizarContatosContribuintes([contribuinte.CRC], origemAudit)
+      toast({
+        title: 'Higienização concluída',
+        description: res.mensagem,
+      })
+      onSaved()
+    } catch (e: any) {
+      toast({
+        title: 'Erro na higienização',
+        description: e.message || 'Falha ao higienizar contatos.',
+        variant: 'destructive',
+      })
+    } finally {
+      setHigienizando(false)
+    }
+  }
 
   const handleAdd = async () => {
     if (!newValor.trim()) return
@@ -162,11 +188,54 @@ export function ContatoEditor({
           </Button>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Fechar
-          </Button>
-        </DialogFooter>
+        <div className="flex items-center justify-between pt-3 border-t">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleHigienizarIndividual}
+              disabled={higienizando}
+              className="text-xs"
+              title="Valida telefones, remove duplicados e normaliza contatos"
+            >
+              {higienizando ? (
+                <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+              ) : (
+                <Wand2 className="w-3.5 h-3.5 mr-1 text-primary" />
+              )}
+              Higienizar
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAssertivaOpen(true)}
+              className="text-xs bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+              title="Localiza telefones e contatos adicionais via Assertiva"
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+              Enriquecer Assertiva
+            </Button>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </div>
+
+        {/* Modal de Enriquecimento Assertiva para este contribuinte */}
+        {assertivaOpen && (
+          <EnriquecerAssertivaModal
+            open={assertivaOpen}
+            onOpenChange={setAssertivaOpen}
+            contribuinte={contribuinte}
+            onSuccess={() => {
+              setAssertivaOpen(false)
+              onSaved()
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

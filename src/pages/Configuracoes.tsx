@@ -41,6 +41,8 @@ import {
   Send,
   CheckCircle2,
   AlertCircle,
+  Edit,
+  Key,
 } from 'lucide-react'
 import { testSmtpConnection } from '@/services/campanhas'
 import { toast } from 'sonner'
@@ -120,6 +122,7 @@ function UsuariosTab() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
+  // Novo usuário
   const [formData, setFormData] = useState({
     nome: '',
     cpf: '',
@@ -127,6 +130,20 @@ function UsuariosTab() {
     senha: '',
     role: 'Operador',
   })
+
+  // Edição de usuário existente
+  const [editingUser, setEditingUser] = useState<any | null>(null)
+  const [editFormData, setEditFormData] = useState({
+    nome: '',
+    role: 'Operador',
+    ativo: true,
+  })
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  // Reset de senha
+  const [resetUser, setResetUser] = useState<any | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
 
   useEffect(() => {
     loadUsers()
@@ -157,7 +174,7 @@ function UsuariosTab() {
       p_password: formData.senha,
       p_nome: formData.nome,
       p_cpf: formData.cpf,
-      p_role: formData.role,
+      p_role: formData.role === 'Gestor' ? 'Administrador' : formData.role,
     })
 
     const res = data as any
@@ -169,6 +186,67 @@ function UsuariosTab() {
       loadUsers()
     }
     setSaving(false)
+  }
+
+  const openEditModal = (u: any) => {
+    setEditingUser(u)
+    setEditFormData({
+      nome: u.nome || '',
+      role: u.role === 'Gestor' ? 'Administrador' : u.role || 'Operador',
+      ativo: u.ativo !== false,
+    })
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingUser) return
+    setSavingEdit(true)
+    try {
+      const { data, error } = await supabase.rpc('update_user_by_admin', {
+        p_user_id: editingUser.id,
+        p_nome: editFormData.nome,
+        p_role: editFormData.role,
+        p_ativo: editFormData.ativo,
+      })
+
+      if (error) {
+        toast.error('Erro ao atualizar usuário: ' + error.message)
+      } else {
+        toast.success('Usuário atualizado com sucesso!')
+        setEditingUser(null)
+        loadUsers()
+      }
+    } catch (e: any) {
+      toast.error('Erro inesperado: ' + e.message)
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleResetPassword = async () => {
+    if (!resetUser) return
+    if (!newPassword || newPassword.length < 6) {
+      toast.error('A nova senha deve ter no mínimo 6 caracteres.')
+      return
+    }
+    setSavingPassword(true)
+    try {
+      const { error } = await supabase.rpc('reset_user_password_by_admin', {
+        p_user_id: resetUser.id,
+        p_new_password: newPassword,
+      })
+
+      if (error) {
+        toast.error('Erro ao redefinir senha: ' + error.message)
+      } else {
+        toast.success('Senha atualizada com sucesso!')
+        setResetUser(null)
+        setNewPassword('')
+      }
+    } catch (e: any) {
+      toast.error('Erro inesperado: ' + e.message)
+    } finally {
+      setSavingPassword(false)
+    }
   }
 
   if (loading) {
@@ -183,7 +261,9 @@ function UsuariosTab() {
     <div className="space-y-6 max-w-4xl">
       <div>
         <h3 className="text-lg font-medium">Gestão de Usuários</h3>
-        <p className="text-sm text-muted-foreground">Cadastre e gerencie o acesso da sua equipe.</p>
+        <p className="text-sm text-muted-foreground">
+          Cadastre, edite e gerencie o acesso e senhas da sua equipe.
+        </p>
       </div>
 
       <Card>
@@ -240,8 +320,9 @@ function UsuariosTab() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Gestor">Gestor (Acesso Total)</SelectItem>
+                    <SelectItem value="Administrador">Administrador (Acesso Total)</SelectItem>
                     <SelectItem value="Operador">Operador de Carteira</SelectItem>
+                    <SelectItem value="Visualizador">Visualizador (Somente Leitura)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -275,7 +356,9 @@ function UsuariosTab() {
                 <TableHead>E-mail / Login</TableHead>
                 <TableHead>CPF</TableHead>
                 <TableHead>Perfil</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead>Criado em</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -288,7 +371,7 @@ function UsuariosTab() {
                     <span
                       className={cn(
                         'px-2 py-1 text-xs font-medium rounded-full',
-                        u.role === 'Gestor'
+                        u.role === 'Gestor' || u.role === 'Administrador'
                           ? 'bg-primary/10 text-primary'
                           : 'bg-slate-100 text-slate-700',
                       )}
@@ -296,8 +379,44 @@ function UsuariosTab() {
                       {u.role}
                     </span>
                   </TableCell>
+                  <TableCell>
+                    {u.ativo === false ? (
+                      <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-700">
+                        Inativo
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 text-emerald-700">
+                        Ativo
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-muted-foreground text-sm">
                     {new Date(u.created_at).toLocaleDateString('pt-BR')}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap space-x-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs bg-white"
+                      onClick={() => openEditModal(u)}
+                      title="Editar usuário (nome, perfil, status)"
+                    >
+                      <Edit className="w-3.5 h-3.5 mr-1" />
+                      Editar
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs bg-white text-slate-600"
+                      onClick={() => {
+                        setResetUser(u)
+                        setNewPassword('')
+                      }}
+                      title="Redefinir senha de acesso"
+                    >
+                      <Key className="w-3.5 h-3.5 mr-1" />
+                      Senha
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -305,6 +424,108 @@ function UsuariosTab() {
           </Table>
         </CardContent>
       </Card>
+
+      {/* DIALOG DE EDIÇÃO DO USUÁRIO */}
+      <Dialog open={!!editingUser} onOpenChange={(o) => !o && setEditingUser(null)}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Editar Usuário</DialogTitle>
+            <DialogDescription>
+              {editingUser?.email} (CPF: {editingUser?.cpf || 'N/I'})
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-3">
+            <div className="space-y-2">
+              <Label>Nome Completo</Label>
+              <Input
+                value={editFormData.nome}
+                onChange={(e) => setEditFormData({ ...editFormData, nome: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Perfil de Acesso</Label>
+              <Select
+                value={editFormData.role}
+                onValueChange={(v) => setEditFormData({ ...editFormData, role: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Administrador">Administrador (Acesso Total)</SelectItem>
+                  <SelectItem value="Operador">Operador de Carteira</SelectItem>
+                  <SelectItem value="Visualizador">Visualizador (Somente Leitura)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Status do Usuário</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Usuários inativos não conseguem realizar login no sistema.
+                  </p>
+                </div>
+                <Switch
+                  checked={editFormData.ativo}
+                  onCheckedChange={(c) => setEditFormData({ ...editFormData, ativo: c })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingUser(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={savingEdit || !editFormData.nome.trim()}>
+              {savingEdit ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              Salvar Alterações
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG DE RESET DE SENHA */}
+      <Dialog open={!!resetUser} onOpenChange={(o) => !o && setResetUser(null)}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Redefinir Senha</DialogTitle>
+            <DialogDescription>
+              Defina uma nova senha para o usuário <strong>{resetUser?.nome}</strong> (
+              {resetUser?.email}).
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-3">
+            <div className="space-y-2">
+              <Label>Nova Senha</Label>
+              <Input
+                type="password"
+                placeholder="Mínimo 6 caracteres"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setResetUser(null)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleResetPassword}
+              disabled={savingPassword || newPassword.length < 6}
+            >
+              {savingPassword ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              Atualizar Senha
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
