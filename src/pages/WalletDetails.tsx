@@ -1088,7 +1088,6 @@ export default function WalletDetails() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableHead>
-                  <SortableHead sortKey="debito_id" label="ID Guia" className="w-[100px]" />
                   <SortableHead sortKey="idFisico" label="Cadastro" className="w-[110px]" />
                   <SortableHead sortKey="exercicio" label="Exercício" className="w-[110px]" />
                   <SortableHead sortKey="tributo" label="Tributo" className="w-[120px]" />
@@ -1103,7 +1102,7 @@ export default function WalletDetails() {
               <TableBody>
                 {paginatedDebitos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="h-32 text-center text-muted-foreground">
+                    <TableCell colSpan={10} className="h-32 text-center text-muted-foreground">
                       {carteira?.status === 'Excluída'
                         ? 'Os débitos desta carteira foram liberados após a exclusão.'
                         : 'Nenhum débito encontrado.'}
@@ -1124,7 +1123,6 @@ export default function WalletDetails() {
                             onCheckedChange={(c) => handleSelectOne(d.debito_id, !!c)}
                           />
                         </TableCell>
-                        <TableCell className="font-mono text-[14px]">{d.debito_id}</TableCell>
                         <TableCell className="font-mono text-[14px]">{d.idFisico}</TableCell>
                         <TableCell className="text-[14px]">{d.exercicio}</TableCell>
                         <TableCell className="text-[14px]">{d.tributo}</TableCell>
