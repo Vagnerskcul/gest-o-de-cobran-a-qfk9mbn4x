@@ -16,7 +16,6 @@ import {
   ArrowDown,
   Eye,
   GitCommitHorizontal,
-  Building,
 } from 'lucide-react'
 import {
   Table,

@@ -94,6 +94,30 @@ export async function fetchContribuintesForExport(
   return data
 }
 
+export async function fetchContribuinteWithContatos(
+  crc: number,
+): Promise<ContribuinteWithContatos | null> {
+  const { data, error } = await supabase
+    .from('Contribuintes')
+    .select(
+      'CRC, Nome, CgcCpf, Email, Telefones, TpPessoa, contatos(id, tipo, valor, principal, origem)',
+    )
+    .eq('CRC', crc)
+    .maybeSingle()
+
+  if (error || !data) return null
+
+  return {
+    CRC: Number(data.CRC),
+    Nome: data.Nome || null,
+    CgcCpf: data.CgcCpf || null,
+    Email: data.Email || null,
+    Telefones: data.Telefones || null,
+    TpPessoa: data.TpPessoa || null,
+    contatos: (data.contatos as any[]) || [],
+  }
+}
+
 export async function fetchContribuintesByCrcs(
   crcs: number[],
 ): Promise<{ crc: number; cgccpf: string | null; nome: string | null }[]> {

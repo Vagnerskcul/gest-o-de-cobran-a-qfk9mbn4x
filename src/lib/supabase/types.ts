@@ -1008,6 +1008,7 @@ export type Database = {
       }
       perfis: {
         Row: {
+          ativo: boolean | null
           cpf: string | null
           created_at: string
           email: string | null
@@ -1016,6 +1017,7 @@ export type Database = {
           role: string
         }
         Insert: {
+          ativo?: boolean | null
           cpf?: string | null
           created_at?: string
           email?: string | null
@@ -1024,6 +1026,7 @@ export type Database = {
           role?: string
         }
         Update: {
+          ativo?: boolean | null
           cpf?: string | null
           created_at?: string
           email?: string | null
@@ -1548,10 +1551,34 @@ export type Database = {
       }
       refresh_mat_view_debitos: { Args: never; Returns: undefined }
       reset_debt_data: { Args: never; Returns: undefined }
+      reset_user_password_by_admin: {
+        Args: { p_new_password: string; p_user_id: string }
+        Returns: Json
+      }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { '': string }; Returns: string[] }
+      sync_contribuinte_tributario: {
+        Args: {
+          p_cgccpf: string
+          p_crc: number
+          p_email?: string
+          p_nome: string
+          p_telefones?: string
+          p_tppessoa?: string
+        }
+        Returns: Json
+      }
       unlock_stuck_campanhas: {
         Args: { stuck_minutes?: number }
+        Returns: Json
+      }
+      update_user_by_admin: {
+        Args: {
+          p_ativo?: boolean
+          p_nome: string
+          p_role: string
+          p_user_id: string
+        }
         Returns: Json
       }
     }
