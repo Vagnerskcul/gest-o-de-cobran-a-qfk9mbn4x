@@ -65,7 +65,7 @@ export default function Disparos() {
       const acaoIds = acoesData.map((a) => a.id)
       const [carteiraRes, dispRes] = await Promise.all([
         supabase.from('carteiras').select('*').eq('id', carteiraId).single(),
-        supabase
+        (supabase as any)
           .from('disparos_meta')
           .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia, IdOrigem )`)
           .in('acao_id', acaoIds)

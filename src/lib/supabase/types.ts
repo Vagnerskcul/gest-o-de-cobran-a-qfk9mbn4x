@@ -9,36 +9,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      acao_debitos: {
-        Row: {
-          acao_id: string
-          debito_id: number
-        }
-        Insert: {
-          acao_id: string
-          debito_id: number
-        }
-        Update: {
-          acao_id?: string
-          debito_id?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'acao_debitos_acao_id_fkey'
-            columns: ['acao_id']
-            isOneToOne: false
-            referencedRelation: 'acoes_carteira'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'acao_debitos_debito_id_fkey'
-            columns: ['debito_id']
-            isOneToOne: false
-            referencedRelation: 'Debitos'
-            referencedColumns: ['IdParcela']
-          },
-        ]
-      }
       acoes_carteira: {
         Row: {
           carteira_id: string | null
@@ -77,38 +47,41 @@ export type Database = {
           },
         ]
       }
-      baixas_debitos: {
+      baixas_carteira_itens: {
         Row: {
+          carteira_item_id: string
           created_at: string
-          data_pagamento: string | null
-          debito_id: number
+          data_pagamento: string
           id: string
-          numero_parcela: number | null
+          observacao: string | null
+          origem_baixa: string | null
           valor_pago: number
         }
         Insert: {
+          carteira_item_id: string
           created_at?: string
-          data_pagamento?: string | null
-          debito_id: number
+          data_pagamento?: string
           id?: string
-          numero_parcela?: number | null
-          valor_pago: number
+          observacao?: string | null
+          origem_baixa?: string | null
+          valor_pago?: number
         }
         Update: {
+          carteira_item_id?: string
           created_at?: string
-          data_pagamento?: string | null
-          debito_id?: number
+          data_pagamento?: string
           id?: string
-          numero_parcela?: number | null
+          observacao?: string | null
+          origem_baixa?: string | null
           valor_pago?: number
         }
         Relationships: [
           {
-            foreignKeyName: 'fk_baixas_debitos_debito'
-            columns: ['debito_id']
+            foreignKeyName: 'baixas_carteira_itens_carteira_item_id_fkey'
+            columns: ['carteira_item_id']
             isOneToOne: false
-            referencedRelation: 'Debitos'
-            referencedColumns: ['IdParcela']
+            referencedRelation: 'carteira_itens'
+            referencedColumns: ['id']
           },
         ]
       }
@@ -180,36 +153,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'carteiras'
             referencedColumns: ['id']
-          },
-        ]
-      }
-      carteira_debitos: {
-        Row: {
-          carteira_id: string
-          guia_id: number
-        }
-        Insert: {
-          carteira_id: string
-          guia_id: number
-        }
-        Update: {
-          carteira_id?: string
-          guia_id?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
-            columns: ['carteira_id']
-            isOneToOne: false
-            referencedRelation: 'carteiras'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'carteira_debitos_guia_id_fkey'
-            columns: ['guia_id']
-            isOneToOne: false
-            referencedRelation: 'Guias'
-            referencedColumns: ['IdGuia']
           },
         ]
       }
@@ -439,110 +382,6 @@ export type Database = {
         }
         Relationships: []
       }
-      Debitos: {
-        Row: {
-          CodTributo: number | null
-          created_at: string
-          Desconto: number | null
-          DtCorrecao: string | null
-          ExercicioLancto: number | null
-          IdDevedor: number | null
-          IdGuia: number
-          IdOrigem: number | null
-          IdParcela: number
-          in_active_wallet: boolean | null
-          parcelamento_id: string | null
-          SetorDevedor: string | null
-          SetorOrigem: string | null
-          status: string | null
-          Vencto: string | null
-          VlrCorrecao: number | null
-          VlrHonorarios: number | null
-          VlrJuros: number | null
-          VlrMulta: number | null
-          VlrOriginal: number | null
-          VlrParcela: number | null
-          VlrTotalGuia: number | null
-        }
-        Insert: {
-          CodTributo?: number | null
-          created_at?: string
-          Desconto?: number | null
-          DtCorrecao?: string | null
-          ExercicioLancto?: number | null
-          IdDevedor?: number | null
-          IdGuia?: number
-          IdOrigem?: number | null
-          IdParcela: number
-          in_active_wallet?: boolean | null
-          parcelamento_id?: string | null
-          SetorDevedor?: string | null
-          SetorOrigem?: string | null
-          status?: string | null
-          Vencto?: string | null
-          VlrCorrecao?: number | null
-          VlrHonorarios?: number | null
-          VlrJuros?: number | null
-          VlrMulta?: number | null
-          VlrOriginal?: number | null
-          VlrParcela?: number | null
-          VlrTotalGuia?: number | null
-        }
-        Update: {
-          CodTributo?: number | null
-          created_at?: string
-          Desconto?: number | null
-          DtCorrecao?: string | null
-          ExercicioLancto?: number | null
-          IdDevedor?: number | null
-          IdGuia?: number
-          IdOrigem?: number | null
-          IdParcela?: number
-          in_active_wallet?: boolean | null
-          parcelamento_id?: string | null
-          SetorDevedor?: string | null
-          SetorOrigem?: string | null
-          status?: string | null
-          Vencto?: string | null
-          VlrCorrecao?: number | null
-          VlrHonorarios?: number | null
-          VlrJuros?: number | null
-          VlrMulta?: number | null
-          VlrOriginal?: number | null
-          VlrParcela?: number | null
-          VlrTotalGuia?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'Debitos_IdGuia_fkey'
-            columns: ['IdGuia']
-            isOneToOne: false
-            referencedRelation: 'Guias'
-            referencedColumns: ['IdGuia']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
-          {
-            foreignKeyName: 'Debitos_parcelamento_id_fkey'
-            columns: ['parcelamento_id']
-            isOneToOne: false
-            referencedRelation: 'parcelamentos'
-            referencedColumns: ['id']
-          },
-        ]
-      }
       disparos_campanha: {
         Row: {
           campanha_id: string
@@ -600,77 +439,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'Contribuintes'
             referencedColumns: ['CRC']
-          },
-        ]
-      }
-      disparos_meta: {
-        Row: {
-          acao_id: string | null
-          carteira_id: string | null
-          contribuinte_crc: number | null
-          created_at: string
-          debito_id: number | null
-          id: string
-          mensagem_erro: string | null
-          meta_message_id: string | null
-          payload_enviado: Json | null
-          status: string
-          telefone_destino: string | null
-        }
-        Insert: {
-          acao_id?: string | null
-          carteira_id?: string | null
-          contribuinte_crc?: number | null
-          created_at?: string
-          debito_id?: number | null
-          id?: string
-          mensagem_erro?: string | null
-          meta_message_id?: string | null
-          payload_enviado?: Json | null
-          status?: string
-          telefone_destino?: string | null
-        }
-        Update: {
-          acao_id?: string | null
-          carteira_id?: string | null
-          contribuinte_crc?: number | null
-          created_at?: string
-          debito_id?: number | null
-          id?: string
-          mensagem_erro?: string | null
-          meta_message_id?: string | null
-          payload_enviado?: Json | null
-          status?: string
-          telefone_destino?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'disparos_meta_acao_id_fkey'
-            columns: ['acao_id']
-            isOneToOne: false
-            referencedRelation: 'acoes_carteira'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'disparos_meta_carteira_id_fkey'
-            columns: ['carteira_id']
-            isOneToOne: false
-            referencedRelation: 'carteiras'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'disparos_meta_contribuinte_crc_fkey'
-            columns: ['contribuinte_crc']
-            isOneToOne: false
-            referencedRelation: 'Contribuintes'
-            referencedColumns: ['CRC']
-          },
-          {
-            foreignKeyName: 'disparos_meta_debito_id_fkey'
-            columns: ['debito_id']
-            isOneToOne: false
-            referencedRelation: 'Debitos'
-            referencedColumns: ['IdParcela']
           },
         ]
       }
@@ -827,21 +595,6 @@ export type Database = {
         }
         Relationships: []
       }
-      Guias: {
-        Row: {
-          created_at: string
-          IdGuia: number
-        }
-        Insert: {
-          created_at?: string
-          IdGuia: number
-        }
-        Update: {
-          created_at?: string
-          IdGuia?: number
-        }
-        Relationships: []
-      }
       historico_importacoes: {
         Row: {
           data_importacao: string
@@ -907,51 +660,6 @@ export type Database = {
           },
         ]
       }
-      ocorrencias_debito: {
-        Row: {
-          carteira_id: string | null
-          created_at: string
-          debito_id: number
-          descricao: string
-          etapa: string
-          id: string
-          user_id: string | null
-        }
-        Insert: {
-          carteira_id?: string | null
-          created_at?: string
-          debito_id: number
-          descricao: string
-          etapa: string
-          id?: string
-          user_id?: string | null
-        }
-        Update: {
-          carteira_id?: string | null
-          created_at?: string
-          debito_id?: number
-          descricao?: string
-          etapa?: string
-          id?: string
-          user_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'ocorrencias_debito_carteira_id_fkey'
-            columns: ['carteira_id']
-            isOneToOne: false
-            referencedRelation: 'carteiras'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'ocorrencias_debito_debito_id_fkey'
-            columns: ['debito_id']
-            isOneToOne: false
-            referencedRelation: 'Debitos'
-            referencedColumns: ['IdParcela']
-          },
-        ]
-      }
       parcelamentos: {
         Row: {
           carteira_id: string | null
@@ -959,8 +667,12 @@ export type Database = {
           contribuinte_nome: string | null
           created_at: string
           data_contrato: string
+          detalhes: Json | null
           id: string
+          id_origem: number | null
+          numero_acordo: string | null
           numero_parcelas: number
+          setor_origem: string | null
           status: string
           updated_at: string
           valor_total: number
@@ -971,8 +683,12 @@ export type Database = {
           contribuinte_nome?: string | null
           created_at?: string
           data_contrato?: string
+          detalhes?: Json | null
           id?: string
+          id_origem?: number | null
+          numero_acordo?: string | null
           numero_parcelas?: number
+          setor_origem?: string | null
           status?: string
           updated_at?: string
           valor_total?: number
@@ -983,8 +699,12 @@ export type Database = {
           contribuinte_nome?: string | null
           created_at?: string
           data_contrato?: string
+          detalhes?: Json | null
           id?: string
+          id_origem?: number | null
+          numero_acordo?: string | null
           numero_parcelas?: number
+          setor_origem?: string | null
           status?: string
           updated_at?: string
           valor_total?: number
@@ -1219,183 +939,7 @@ export type Database = {
       }
     }
     Views: {
-      mat_view_debitos_agrupados: {
-        Row: {
-          CgcCpf: string | null
-          CodTributo: number | null
-          CRC: number | null
-          ExercicioLancto: number | null
-          has_active_wallet: boolean | null
-          has_available: boolean | null
-          has_dt_saida_null: boolean | null
-          has_principal: boolean | null
-          IdDevedor: number | null
-          IdGuia: number | null
-          IdOrigem: number | null
-          ImovelBairro: string | null
-          ImovelCep: string | null
-          ImovelEndereco: string | null
-          ImovelLoteamento: string | null
-          ImovelLotes: string | null
-          ImovelQuadra: string | null
-          Inscricao: string | null
-          Matricula: string | null
-          Nome: string | null
-          num_parcelas: number | null
-          tributo_abreviacao: string | null
-          tributo_descricao: string | null
-          vlr_correcao: number | null
-          vlr_honorarios: number | null
-          vlr_juros: number | null
-          vlr_multa: number | null
-          vlr_original: number | null
-          vlr_total: number | null
-          vlr_total_guia: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'Debitos_IdGuia_fkey'
-            columns: ['IdGuia']
-            isOneToOne: false
-            referencedRelation: 'Guias'
-            referencedColumns: ['IdGuia']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
-        ]
-      }
-      view_debitos_agrupados: {
-        Row: {
-          carteira_id: string | null
-          CgcCpf: string | null
-          CodTributo: number | null
-          CRC: number | null
-          ExercicioLancto: number | null
-          has_active_wallet: boolean | null
-          has_available: boolean | null
-          has_dt_saida_null: boolean | null
-          has_principal: boolean | null
-          IdDevedor: number | null
-          IdGuia: number | null
-          IdOrigem: number | null
-          ImovelBairro: string | null
-          ImovelCep: string | null
-          ImovelEndereco: string | null
-          ImovelLoteamento: string | null
-          ImovelLotes: string | null
-          ImovelQuadra: string | null
-          Inscricao: string | null
-          Matricula: string | null
-          Nome: string | null
-          num_parcelas: number | null
-          tributo_abreviacao: string | null
-          tributo_descricao: string | null
-          vlr_correcao: number | null
-          vlr_honorarios: number | null
-          vlr_juros: number | null
-          vlr_multa: number | null
-          vlr_original: number | null
-          vlr_total: number | null
-          vlr_total_guia: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
-            columns: ['carteira_id']
-            isOneToOne: false
-            referencedRelation: 'carteiras'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'Debitos_IdGuia_fkey'
-            columns: ['IdGuia']
-            isOneToOne: false
-            referencedRelation: 'Guias'
-            referencedColumns: ['IdGuia']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_CodTributo_fkey'
-            columns: ['CodTributo']
-            isOneToOne: false
-            referencedRelation: 'Tributos'
-            referencedColumns: ['IdTributo']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
-        ]
-      }
-      view_debitos_consolidado_cadastro: {
-        Row: {
-          carteira_id: string | null
-          IdOrigem: number | null
-          vlr_correcao: number | null
-          vlr_honorarios: number | null
-          vlr_juros: number | null
-          vlr_multa: number | null
-          vlr_original: number | null
-          vlr_total: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'carteira_debitos_carteira_id_fkey'
-            columns: ['carteira_id']
-            isOneToOne: false
-            referencedRelation: 'carteiras'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'Debitos_imoveis_IdOrigem_fkey'
-            columns: ['IdOrigem']
-            isOneToOne: false
-            referencedRelation: 'Fisicos'
-            referencedColumns: ['IdFisico']
-          },
-        ]
-      }
-      view_guias_detalhes: {
-        Row: {
-          CgcCpf: string | null
-          CodTributo: number | null
-          CRC: number | null
-          ExercicioLancto: number | null
-          has_dt_saida_null: boolean | null
-          has_principal: boolean | null
-          IdDevedor: number | null
-          IdGuia: number | null
-          IdOrigem: number | null
-          Inscricao: string | null
-          Nome: string | null
-          tributo_abreviacao: string | null
-          tributo_descricao: string | null
-          vlr_total: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'Debitos_IdGuia_fkey'
-            columns: ['IdGuia']
-            isOneToOne: false
-            referencedRelation: 'Guias'
-            referencedColumns: ['IdGuia']
-          },
-        ]
-      }
+      [_ in never]: never
     }
     Functions: {
       bulk_associate_debitos: {

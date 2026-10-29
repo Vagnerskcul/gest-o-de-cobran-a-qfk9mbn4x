@@ -75,49 +75,41 @@ export default function ReguaCobranca() {
 
   useEffect(() => {
     if (carteiraId) {
-      supabase
-        .from('carteira_debitos')
+      ;(supabase as any)
+        .from('carteira_itens')
         .select(`
-          debito_id,
-          Debitos_imoveis:Debitos (
-            IdGuia,
-            VlrTotalGuia,
-            Fisicos (
-              Fisico_outros (
-                EhPrincipal,
-                Contribuintes (
-                  Nome
-                )
-              )
-            )
-          )
+          id,
+          id_origem,
+          setor_origem,
+          total_debito
         `)
         .eq('carteira_id', carteiraId)
-        .then(({ data }) => {
-          if (data) {
-            const mapped = data.map((item: any) => {
-              const debito = item.Debitos_imoveis
-              const fisico = Array.isArray(debito?.Fisicos) ? debito?.Fisicos[0] : debito?.Fisicos
-              const fisicoOutros = Array.isArray(fisico?.Fisico_outros)
-                ? fisico?.Fisico_outros
-                : fisico?.Fisico_outros
-                  ? [fisico?.Fisico_outros]
-                  : []
-              const principal =
-                fisicoOutros.find((fo: any) => fo.EhPrincipal === 'SIM') || fisicoOutros[0]
-              const contribuinte = Array.isArray(principal?.Contribuintes)
-                ? principal?.Contribuintes[0]
-                : principal?.Contribuintes
-
-              return {
-                id: debito?.IdGuia?.toString(),
-                nome: contribuinte?.Nome || 'N/I',
-                valor: debito?.VlrTotalGuia || 0,
-              }
-            })
+        .then(async ({ data }: any) => {
+          if (data && data.length > 0) {
+            const mapped = data.map((item: any) => ({
+              id: item.id_origem?.toString() || item.id,
+              nome: `${item.setor_origem || 'Item'} #${item.id_origem}`,
+              valor: Number(item.total_debito) || 0,
+            }))
             setDebitos(mapped)
           } else {
-            setDebitos([])
+            // Fallback caso a carteira ainda use carteira_debitos
+            const { data: legacyData } = await (supabase as any)
+              .from('carteira_debitos')
+              .select('debito_id')
+              .eq('carteira_id', carteiraId)
+
+            if (legacyData) {
+              setDebitos(
+                legacyData.map((d: any) => ({
+                  id: d.debito_id?.toString(),
+                  nome: `Guia #${d.debito_id}`,
+                  valor: 0,
+                })),
+              )
+            } else {
+              setDebitos([])
+            }
           }
         })
     } else {
@@ -133,13 +125,13 @@ export default function ReguaCobranca() {
 
     setLoadingTimeline(true)
 
-    const { data: ocs } = await supabase
-      .from('ocorrencias_debito' as any)
+    const { data: ocs } = await (supabase as any)
+      .from('ocorrencias_debito')
       .select('*')
       .eq('debito_id', Number(debitoId))
       .order('created_at', { ascending: true })
 
-    const { data: disp } = await supabase
+    const { data: disp } = await (supabase as any)
       .from('disparos_meta')
       .select('*, acoes_carteira(tipo_acao)')
       .eq('debito_id', Number(debitoId))
@@ -160,7 +152,7 @@ export default function ReguaCobranca() {
       }
     })
 
-    disp?.forEach((d) => {
+    disp?.forEach((d: any) => {
       const tipoAcao = (d.acoes_carteira as any)?.tipo_acao?.toLowerCase()
       const etapaId = tipoAcao === 'email' ? 'email' : tipoAcao === 'sms' ? 'sms' : 'whatsapp'
       if (grouped[etapaId]) {

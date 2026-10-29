@@ -95,7 +95,7 @@ export async function loadCarteiraDisparos(carteiraId: string) {
 
   const acaoIds = acoesData.map((a) => a.id)
 
-  const { data: disparosData } = await supabase
+  const { data: disparosData } = await (supabase as any)
     .from('disparos_meta')
     .select(`
       *,

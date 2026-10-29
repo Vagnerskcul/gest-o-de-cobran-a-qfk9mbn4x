@@ -32,7 +32,7 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
     const result = await loadCarteiraDisparos(carteiraId)
     setAcoes(result.acoes)
     setDisparos(result.disparos)
-    const { data: ocorr } = await supabase
+    const { data: ocorr } = await (supabase as any)
       .from('ocorrencias_debito')
       .select('*')
       .eq('carteira_id', carteiraId)

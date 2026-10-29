@@ -20,6 +20,9 @@ export interface DebitoCadastralInfo {
   bairro?: string
   telefonesCadastrais?: string
   emailCadastral?: string
+  telefones?: string | null
+  email?: string | null
+  areaEdificada?: number | null
   imovel?: ImovelTributario | null
   contribuinte?: ContribuinteTributario | null
   responsaveis?: Array<{
@@ -196,21 +199,25 @@ export async function resolverDadosCadastrais(
         // Se encontrou dados consistentes no banco local, retornar de imediato
         if (nome && cpfCnpj) {
           return {
-            crc: contrib.CRC ? Number(contrib.CRC) : principal?.Crc ? Number(principal.Crc) : null,
+            crc: contrib?.CRC ? Number(contrib.CRC) : principal?.Crc ? Number(principal.Crc) : null,
             nome,
             cpfCnpj,
             inscricao,
             endereco: fisLocal.ImovelEndereco || undefined,
             bairro: fisLocal.ImovelBairro || undefined,
-            telefonesCadastrais: contrib.Telefones || undefined,
-            emailCadastral: contrib.Email || undefined,
-            contribuinte: {
-              CRC: contrib.CRC,
-              Nome: contrib.Nome,
-              CgcCpf: contrib.CgcCpf,
-              Telefones: contrib.Telefones,
-              Email: contrib.Email,
-            },
+            telefonesCadastrais: contrib?.Telefones || undefined,
+            emailCadastral: contrib?.Email || undefined,
+            telefones: contrib?.Telefones || null,
+            email: contrib?.Email || null,
+            contribuinte: contrib
+              ? {
+                  CRC: contrib.CRC,
+                  Nome: contrib.Nome,
+                  CgcCpf: contrib.CgcCpf,
+                  Telefones: contrib.Telefones,
+                  Email: contrib.Email,
+                }
+              : null,
             responsaveis: outros.map((o) => ({
               tipo: (o.EhPrincipal === 'S' ? 'Proprietário' : 'Outro') as
                 | 'Proprietário'
@@ -285,6 +292,8 @@ export async function resolverDadosCadastrais(
         bairro: imovel.Bairro || '',
         telefonesCadastrais: contrib?.Telefones || undefined,
         emailCadastral: contrib?.Email || undefined,
+        telefones: contrib?.Telefones || null,
+        email: contrib?.Email || null,
         imovel,
         contribuinte: contrib,
         responsaveis,
@@ -296,6 +305,8 @@ export async function resolverDadosCadastrais(
       nome: `Imóvel #${idOrigem}`,
       cpfCnpj: '---',
       inscricao: `Imóvel #${idOrigem}`,
+      telefones: null,
+      email: null,
     }
   }
 
@@ -311,6 +322,8 @@ export async function resolverDadosCadastrais(
       bairro: contrib.Bairro || '',
       telefonesCadastrais: contrib.Telefones || undefined,
       emailCadastral: contrib.Email || undefined,
+      telefones: contrib.Telefones || null,
+      email: contrib.Email || null,
       contribuinte: contrib,
       responsaveis: [
         {
@@ -328,6 +341,8 @@ export async function resolverDadosCadastrais(
     nome: `Contribuinte #${idOrigem}`,
     cpfCnpj: '---',
     inscricao: `CRC ${idOrigem}`,
+    telefones: null,
+    email: null,
   }
 }
 

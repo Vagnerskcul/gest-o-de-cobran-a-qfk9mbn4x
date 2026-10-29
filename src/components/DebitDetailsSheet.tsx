@@ -146,8 +146,8 @@ export function DebitDetailsSheet({
           CRC: dadosCadastrais.crc || debitoId,
           Nome: dadosCadastrais.nome,
           CgcCpf: dadosCadastrais.cpfCnpj,
-          Telefones: dadosCadastrais.telefones || null,
-          Email: dadosCadastrais.email || null,
+          Telefones: dadosCadastrais.telefonesCadastrais || dadosCadastrais.telefones || null,
+          Email: dadosCadastrais.emailCadastral || dadosCadastrais.email || null,
           contatos: [],
         },
       })

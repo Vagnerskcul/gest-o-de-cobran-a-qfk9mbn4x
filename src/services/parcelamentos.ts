@@ -185,6 +185,38 @@ export async function updateParcelamentoStatus(id: string, status: string) {
   if (error) throw error
 }
 
+/**
+ * Dispara ação de cobrança para parcelas de um parcelamento/acordo.
+ */
+export async function triggerParcelamentoCobranca(
+  parcelaIds: number[],
+  carteiraId: string,
+  channel: 'WhatsApp' | 'Email' | 'SMS',
+  templateId: string,
+) {
+  // Registra a intenção de disparo em acoes_carteira ou log de disparos
+  if (carteiraId) {
+    await supabase.from('acoes_carteira').insert({
+      carteira_id: carteiraId,
+      tipo_acao:
+        channel === 'WhatsApp'
+          ? 'DISPARO_WHATSAPP'
+          : channel === 'Email'
+            ? 'DISPARO_EMAIL'
+            : 'DISPARO_SMS',
+      detalhes: {
+        parcelaIds,
+        templateId,
+        canal: channel,
+        origem: 'parcelamentos',
+        timestamp: new Date().toISOString(),
+      },
+    })
+  }
+
+  return { sucesso: true, parcelas: parcelaIds.length }
+}
+
 // -------------------------------------------------------------
 // Baixas e Pagamentos sobre Carteira Itens
 // -------------------------------------------------------------
