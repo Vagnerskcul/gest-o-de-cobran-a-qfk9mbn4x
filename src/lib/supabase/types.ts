@@ -1568,6 +1568,26 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_fisico_tributario: {
+        Args: {
+          p_area_edificada?: number
+          p_area_terreno?: number
+          p_cod_zona?: string
+          p_id_fisico: number
+          p_id_loteamento?: string
+          p_imovel_bairro?: string
+          p_imovel_cep?: string
+          p_imovel_endereco?: string
+          p_imovel_loteamento?: string
+          p_imovel_lotes?: string
+          p_imovel_quadra?: string
+          p_inscricao?: string
+          p_matricula?: string
+          p_situacao_fisico?: string
+          p_tp_construcao?: string
+        }
+        Returns: Json
+      }
       unlock_stuck_campanhas: {
         Args: { stuck_minutes?: number }
         Returns: Json

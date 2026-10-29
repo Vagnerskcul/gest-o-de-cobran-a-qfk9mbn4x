@@ -232,23 +232,28 @@ function UsuariosTab() {
 
   const handleResetPassword = async () => {
     if (!resetUser) return
-    if (!newPassword || newPassword.length < 6) {
+    if (!newPassword || newPassword.trim().length < 6) {
       toast.error('A nova senha deve ter no mínimo 6 caracteres.')
       return
     }
     setSavingPassword(true)
     try {
-      const { error } = await supabase.rpc('reset_user_password_by_admin', {
+      const { data, error } = await supabase.rpc('reset_user_password_by_admin', {
         p_user_id: resetUser.id,
-        p_new_password: newPassword,
+        p_new_password: newPassword.trim(),
       })
 
       if (error) {
         toast.error('Erro ao redefinir senha: ' + error.message)
       } else {
-        toast.success('Senha atualizada com sucesso!')
-        setResetUser(null)
-        setNewPassword('')
+        const res = data as any
+        if (res && res.sucesso === false) {
+          toast.error('Erro ao redefinir senha: ' + (res.mensagem || 'Falha na operação.'))
+        } else {
+          toast.success('Senha atualizada com sucesso!')
+          setResetUser(null)
+          setNewPassword('')
+        }
       }
     } catch (e: any) {
       toast.error('Erro inesperado: ' + e.message)
