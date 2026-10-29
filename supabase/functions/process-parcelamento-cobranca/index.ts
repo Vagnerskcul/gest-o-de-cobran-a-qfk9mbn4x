@@ -66,27 +66,16 @@ Deno.serve(async (req: Request) => {
       const targetDate =
         trigger.key === 'due_date' ? trigger.dateFilter() : trigger.dateFilter(tConfig.days || 3)
 
+      // Consulta parcelamentos_parcelas pelo modelo moderno
       const { data: portions } = await sb
-        .from('Debitos')
-        .select('IdParcela, parcelamento_id, Vencto')
-        .not('parcelamento_id', 'is', null)
-        .eq('Vencto', targetDate)
+        .from('parcelamentos_parcelas')
+        .select('id, parcelamento_id, data_vencimento, status')
+        .eq('data_vencimento', targetDate)
+        .neq('status', 'paga')
 
       if (!portions || portions.length === 0) continue
 
-      const paidPortions = new Set<number>()
-      const { data: baixas } = await sb
-        .from('baixas_debitos')
-        .select('debito_id')
-        .in(
-          'debito_id',
-          portions.map((p) => p.IdParcela),
-        )
-
-      baixas?.forEach((b) => paidPortions.add(b.debito_id))
-
-      const unpaidPortions = portions.filter((p) => !paidPortions.has(p.IdParcela))
-      if (unpaidPortions.length === 0) continue
+      const unpaidPortions = portions
 
       const parcelamentoIds = [...new Set(unpaidPortions.map((p) => p.parcelamento_id))]
       const { data: parcelamentos } = await sb
@@ -106,7 +95,7 @@ Deno.serve(async (req: Request) => {
           const cartId = parcelamentoMap.get(p.parcelamento_id)
           if (!cartId) return
           const arr = byCarteira.get(cartId) || []
-          arr.push(p.IdParcela)
+          arr.push(p.id)
           byCarteira.set(cartId, arr)
         })
 

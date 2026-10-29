@@ -160,6 +160,7 @@ export function DebitDetailsSheet({
 
     setDebito({
       IdGuia: debitoId,
+      carteiraItemId: ciItem?.id,
       status: totalPago >= totalVal && totalVal > 0 ? 'Quitado' : 'Aberto',
       VlrOriginal: totalVal,
       VlrJuros: 0,
@@ -502,6 +503,7 @@ export function DebitDetailsSheet({
                           <DisparoManualModal
                             debitoId={debitoId!}
                             carteiraId={carteiraId}
+                            carteiraItemId={debito.carteiraItemId}
                             contribuinteCrc={contrib.CRC}
                             contribuinteNome={contrib.Nome}
                             trigger={
@@ -518,6 +520,7 @@ export function DebitDetailsSheet({
                           <DisparoManualModal
                             debitoId={debitoId!}
                             carteiraId={carteiraId}
+                            carteiraItemId={debito.carteiraItemId}
                             contribuinteCrc={contrib.CRC}
                             contribuinteNome={contrib.Nome}
                             trigger={
@@ -534,6 +537,7 @@ export function DebitDetailsSheet({
                           <DisparoManualModal
                             debitoId={debitoId!}
                             carteiraId={carteiraId}
+                            carteiraItemId={debito.carteiraItemId}
                             contribuinteCrc={contrib.CRC}
                             contribuinteNome={contrib.Nome}
                             trigger={

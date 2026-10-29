@@ -101,10 +101,32 @@ export async function loadCarteiraDisparos(carteiraId: string) {
       *,
       Contribuintes ( Nome, CgcCpf ),
       acoes_carteira ( tipo_acao ),
-      Debitos ( IdGuia, IdOrigem )
+      carteira_itens ( id, id_origem, setor_origem, total_debito )
     `)
     .in('acao_id', acaoIds)
     .order('created_at', { ascending: false })
 
-  return { acoes: acoesData, disparos: disparosData || [] }
+  let disparos = disparosData || []
+
+  // Também buscar por carteira_id direto se houver disparos associados
+  const { data: dispByCarteira } = await (supabase as any)
+    .from('disparos_meta')
+    .select(`
+      *,
+      Contribuintes ( Nome, CgcCpf ),
+      acoes_carteira ( tipo_acao ),
+      carteira_itens ( id, id_origem, setor_origem, total_debito )
+    `)
+    .eq('carteira_id', carteiraId)
+    .order('created_at', { ascending: false })
+
+  if (dispByCarteira) {
+    for (const d of dispByCarteira) {
+      if (!disparos.some((existing: any) => existing.id === d.id)) {
+        disparos.push(d)
+      }
+    }
+  }
+
+  return { acoes: acoesData, disparos }
 }

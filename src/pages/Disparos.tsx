@@ -67,12 +67,34 @@ export default function Disparos() {
         supabase.from('carteiras').select('*').eq('id', carteiraId).single(),
         (supabase as any)
           .from('disparos_meta')
-          .select(`*, Contribuintes ( Nome, CgcCpf ), Debitos ( IdGuia, IdOrigem )`)
+          .select(`
+            *,
+            Contribuintes ( Nome, CgcCpf ),
+            carteira_itens ( id, id_origem, setor_origem, total_debito )
+          `)
           .in('acao_id', acaoIds)
           .order('created_at', { ascending: false }),
       ])
       if (carteiraRes.data) setCarteira(carteiraRes.data)
-      setDisparos(dispRes.data || [])
+      let list = dispRes.data || []
+      // Se houver disparos vinculados diretamente à carteira
+      const { data: dispCarteira } = await (supabase as any)
+        .from('disparos_meta')
+        .select(`
+          *,
+          Contribuintes ( Nome, CgcCpf ),
+          carteira_itens ( id, id_origem, setor_origem, total_debito )
+        `)
+        .eq('carteira_id', carteiraId)
+        .order('created_at', { ascending: false })
+      if (dispCarteira) {
+        for (const d of dispCarteira) {
+          if (!list.some((existing: any) => existing.id === d.id)) {
+            list.push(d)
+          }
+        }
+      }
+      setDisparos(list)
       setLoading(false)
       setIsRefreshing(false)
     },

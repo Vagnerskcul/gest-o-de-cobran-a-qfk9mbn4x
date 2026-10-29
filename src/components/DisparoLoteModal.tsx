@@ -154,7 +154,8 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
               destinatario: destinatario,
               filtroContatos: filtroContatos,
               agrupamento: agrupamento,
-              tipoRemessa: 'Cobranca_Carteira',
+              templateId: selectedTemplate,
+              tipoRemessa: 'Cobrança de Carteira',
             },
           })
           .catch((e) => console.warn('Disparo assíncrono iniciado:', e))

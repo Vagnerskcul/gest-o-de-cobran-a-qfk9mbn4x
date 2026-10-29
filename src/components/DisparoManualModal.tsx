@@ -28,6 +28,7 @@ import { useNavigate } from 'react-router-dom'
 interface DisparoManualModalProps {
   debitoId: number
   carteiraId: string
+  carteiraItemId?: string
   contribuinteCrc: number
   contribuinteNome: string
   trigger?: React.ReactNode
@@ -37,6 +38,7 @@ interface DisparoManualModalProps {
 export function DisparoManualModal({
   debitoId,
   carteiraId,
+  carteiraItemId,
   contribuinteCrc,
   contribuinteNome,
   trigger,
@@ -157,13 +159,14 @@ export function DisparoManualModal({
             body: {
               actionId: acao.id,
               carteiraId,
-              selectedIds: [debitoId],
+              selectedIds: carteiraItemId ? [carteiraItemId] : [debitoId],
               tipoAcao: defaultTab,
               destinatario: [contribuinteCrc],
               contribuinteCrc,
               contatosSelecionados: selectedContatos,
               templateId: selectedTemplate,
               isManual: true,
+              tipoRemessa: 'Cobrança de Carteira',
               agrupamento: 'cadastro',
             },
           })

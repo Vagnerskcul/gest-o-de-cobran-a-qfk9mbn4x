@@ -97,14 +97,16 @@ export function DisparosDebtHistory({ disparos, tipoAgrupamento }: DisparosDebtH
     const isContribuinte = tipoAgrupamento === 'contribuinte' || tipoAgrupamento === 'cadastro'
     const grouped: Record<string, any> = {}
     disparos.forEach((d) => {
-      const keyId = isContribuinte ? d.contribuinte_crc : d.Debitos?.IdGuia || d.debito_id
-      const groupKey = isContribuinte ? `crc-${keyId}` : `guia-${keyId}`
+      const keyId = isContribuinte
+        ? d.contribuinte_crc || d.debito_id
+        : d.carteira_itens?.id_origem || d.debito_id || d.carteira_item_id || 'avulso'
+      const groupKey = isContribuinte ? `crc-${keyId}` : `item-${keyId}`
       if (!grouped[groupKey]) {
         grouped[groupKey] = {
           groupKey,
           id: keyId,
-          idFisico: d.Debitos?.IdOrigem || null,
-          contribuinteNome: d.Contribuintes?.Nome || 'N/I',
+          idFisico: d.carteira_itens?.id_origem || d.debito_id || null,
+          contribuinteNome: d.Contribuintes?.Nome || 'Contribuinte',
           cpfCnpj: d.Contribuintes?.CgcCpf || '---',
           disparos: [],
         }

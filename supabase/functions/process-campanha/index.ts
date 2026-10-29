@@ -7,6 +7,7 @@ import {
   renderCtaButtonsHtml,
   EmailCtaButton,
 } from '../_shared/email-formatter.ts'
+import { sendWhatsAppTemplateWithFallback } from '../_shared/whatsapp-sender.ts'
 
 function formatPhone(phone: string): string {
   if (!phone) return ''
@@ -453,76 +454,55 @@ Deno.serve(async (req: Request) => {
           })
         }
 
-        // Variáveis declaradas no template (derivadas do texto {{...}} ou do array salvo)
-        const varNames = resolveTemplateVariableNames(template)
-        const customTestVars = body.testVariables || {}
-
-        if (varNames.length > 0) {
-          const isNamedFormat =
-            template.parameter_format === 'named' ||
-            (template.parameter_format !== 'positional' &&
-              template.nome_meta === 'refis_2026_cadastro')
-
-          const bodyParameters = varNames.map((vName) => {
-            const rawVal =
-              customTestVars[vName] ??
-              (vName.toLowerCase() === 'contribuinte' ? contribuinteNome : contribuinteNome)
-            const paramObj: any = {
-              type: 'text',
-              text: sanitizeMetaParam(rawVal),
-            }
-            if (isNamedFormat) {
-              paramObj.parameter_name = vName
-            }
-            return paramObj
-          })
-
-          components.push({
-            type: 'body',
-            parameters: bodyParameters,
-          })
-        }
-
-        const templatePayload: any = {
-          name: template.nome_meta || 'refis_2026_geral',
-          language: { code: 'pt_BR' },
-        }
-
-        if (components.length > 0) {
-          templatePayload.components = components
-        }
-
-        const payload = {
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: formattedPhone,
-          type: 'template',
-          template: templatePayload,
-        }
-
         const token = Deno.env.get('WHATSAPP_API_TOKEN')
         const phoneId = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
 
-        if (!token || !phoneId) {
-          return new Response(
-            JSON.stringify({
-              success: true,
-              simulated: true,
-              message:
-                'Simulação de envio (WHATSAPP_API_TOKEN ou PHONE_ID não configurados no servidor)',
-              payload,
-            }),
-            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-          )
+        // Variáveis declaradas no template WhatsApp (derivadas do texto {{...}} ou do array salvo)
+        const varNames = resolveTemplateVariableNames(template)
+        const customTestVars = body.testVariables || {}
+
+        // Montar valores das variáveis
+        const variableValues: Record<string, string> = {}
+        for (const vName of varNames) {
+          const vLower = vName.toLowerCase()
+          if (customTestVars[vName] !== undefined && customTestVars[vName] !== '') {
+            variableValues[vName] = String(customTestVars[vName])
+          } else if (vLower.includes('contribuinte') || vLower.includes('nome')) {
+            variableValues[vName] = contribuinteNome
+          } else if (vLower.includes('cadastro') || vLower.includes('inscricao')) {
+            variableValues[vName] = '12345'
+          } else if (vLower.includes('endereco')) {
+            variableValues[vName] = 'Rua Teste, 100'
+          } else if (vLower.includes('tributo')) {
+            variableValues[vName] = 'IPTU/REFIS'
+          } else if (vLower.includes('valor')) {
+            variableValues[vName] = 'R$ 1.500,00'
+          } else {
+            variableValues[vName] = contribuinteNome
+          }
         }
 
-        const sendRes = await sendWhatsAppMessage(token, phoneId, payload)
+        // Usar envio compartilhado com suporte a named, positional e auto-fallback
+        const sendRes = await sendWhatsAppTemplateWithFallback({
+          token: token || '',
+          phoneId: phoneId || '',
+          to: formattedPhone,
+          templateName: template.nome_meta || 'refis_2026_geral',
+          configuredFormat: template.parameter_format,
+          headerMediaUrl,
+          headerType: template.header_type,
+          variableNames: varNames,
+          variableValues,
+        })
+
         return new Response(
           JSON.stringify({
             success: sendRes.ok,
             error: sendRes.error,
             metaData: sendRes.metaData,
-            payload,
+            payload: sendRes.finalPayload,
+            usedFormat: sendRes.usedFormat,
+            retried: sendRes.retried,
           }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         )
@@ -747,113 +727,54 @@ Deno.serve(async (req: Request) => {
               return
             }
 
-            const components: any[] = []
-            const headerType = String(templateWhatsApp?.header_type || '').toUpperCase()
             const headerMediaUrl =
               campanha.filtros_aplicados?.header_media_url || templateWhatsApp?.header_media_url
 
-            if (headerType === 'IMAGE' && headerMediaUrl) {
-              components.push({
-                type: 'header',
-                parameters: [
-                  {
-                    type: 'image',
-                    image: { link: String(headerMediaUrl).trim() },
-                  },
-                ],
-              })
-            }
-
             // Variáveis declaradas no template WhatsApp
             const varNames = resolveTemplateVariableNames(templateWhatsApp)
-
-            if (varNames.length > 0) {
-              const isNamedFormat =
-                templateWhatsApp?.parameter_format === 'named' ||
-                (templateWhatsApp?.parameter_format !== 'positional' &&
-                  templateWhatsApp?.nome_meta === 'refis_2026_cadastro')
-
-              const bodyParameters = varNames.map((vName) => {
-                // Se a variável for contribuinte/nome ou se for a única variável, usa o nome do contribuinte
-                const isContribuinte =
-                  vName.toLowerCase() === 'contribuinte' ||
-                  vName.toLowerCase() === 'nome' ||
-                  varNames.length === 1
-                const textVal = isContribuinte ? nome : 'Contribuinte'
-
-                const paramObj: any = {
-                  type: 'text',
-                  text: sanitizeMetaParam(textVal),
-                }
-                if (isNamedFormat) {
-                  paramObj.parameter_name = vName
-                }
-                return paramObj
-              })
-
-              components.push({
-                type: 'body',
-                parameters: bodyParameters,
-              })
+            const variableValues: Record<string, string> = {}
+            for (const vName of varNames) {
+              const isContribuinte =
+                vName.toLowerCase() === 'contribuinte' ||
+                vName.toLowerCase() === 'nome' ||
+                varNames.length === 1
+              variableValues[vName] = isContribuinte ? nome : 'Contribuinte'
             }
 
-            const templatePayload: any = {
-              name: templateWhatsApp?.nome_meta || 'refis_2026_geral',
-              language: { code: 'pt_BR' },
-            }
-
-            if (components.length > 0) {
-              templatePayload.components = components
-            }
-
-            const payload = {
-              messaging_product: 'whatsapp',
-              recipient_type: 'individual',
+            const sendRes = await sendWhatsAppTemplateWithFallback({
+              token: WHATSAPP_API_TOKEN || '',
+              phoneId: WHATSAPP_PHONE_NUMBER_ID || '',
               to: formatted,
-              type: 'template',
-              template: templatePayload,
-            }
+              templateName: templateWhatsApp?.nome_meta || 'refis_2026_geral',
+              configuredFormat: templateWhatsApp?.parameter_format,
+              headerMediaUrl,
+              headerType: templateWhatsApp?.header_type,
+              variableNames: varNames,
+              variableValues,
+            })
 
-            if (!WHATSAPP_API_TOKEN || !WHATSAPP_PHONE_NUMBER_ID) {
-              // Simulação
+            if (sendRes.ok) {
               totalEnviados++
+              const metaId = sendRes.metaData?.messages?.[0]?.id || null
               await supabase
                 .from('disparos_campanha')
                 .update({
                   status: 'Enviado',
-                  payload_enviado: payload,
-                  mensagem_erro: 'Simulado (Credenciais da Meta não configuradas no servidor)',
+                  payload_enviado: sendRes.finalPayload,
+                  meta_message_id: metaId,
+                  mensagem_erro: null,
                 })
                 .eq('id', item.id)
             } else {
-              const res = await sendWhatsAppMessage(
-                WHATSAPP_API_TOKEN,
-                WHATSAPP_PHONE_NUMBER_ID,
-                payload,
-              )
-              if (res.ok) {
-                totalEnviados++
-                const metaId = res.metaData?.messages?.[0]?.id || null
-                await supabase
-                  .from('disparos_campanha')
-                  .update({
-                    status: 'Enviado',
-                    payload_enviado: payload,
-                    meta_message_id: metaId,
-                    mensagem_erro: null,
-                  })
-                  .eq('id', item.id)
-              } else {
-                totalFalhas++
-                await supabase
-                  .from('disparos_campanha')
-                  .update({
-                    status: 'Falha',
-                    payload_enviado: payload,
-                    mensagem_erro: res.error || 'Erro ao enviar via API da Meta',
-                  })
-                  .eq('id', item.id)
-              }
+              totalFalhas++
+              await supabase
+                .from('disparos_campanha')
+                .update({
+                  status: 'Falha',
+                  payload_enviado: sendRes.finalPayload,
+                  mensagem_erro: sendRes.error || 'Erro ao enviar via API da Meta',
+                })
+                .eq('id', item.id)
             }
           } else if (channel === 'Email') {
             const emailDest = destino.trim()

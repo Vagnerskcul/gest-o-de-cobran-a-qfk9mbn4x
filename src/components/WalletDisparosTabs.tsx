@@ -23,7 +23,7 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
   const [disparos, setDisparos] = useState<any[]>([])
   const [ocorrencias, setOcorrencias] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [expandedDebit, setExpandedDebit] = useState<number | null>(null)
+  const [expandedDebit, setExpandedDebit] = useState<string | null>(null)
   const [payloadView, setPayloadView] = useState<any>(null)
   const [resumingId, setResumingId] = useState<string | null>(null)
 
@@ -53,18 +53,17 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
   }
 
   const debitoGroups = useMemo(() => {
-    const groups: Record<number, any[]> = {}
+    const groups: Record<string, any[]> = {}
     disparos.forEach((d) => {
-      const guiaId = d.Debitos?.IdGuia || d.debito_id
-      if (guiaId == null) return
-      if (!groups[guiaId]) groups[guiaId] = []
-      groups[guiaId].push(d)
+      const idKey = d.carteira_itens?.id_origem || d.debito_id || d.carteira_item_id || 'avulso'
+      if (!groups[idKey]) groups[idKey] = []
+      groups[idKey].push(d)
     })
     return Object.entries(groups).map(([id, items]) => ({
-      debitoId: Number(id),
+      debitoId: id,
       disparos: items,
       ocorr: ocorrencias.filter((o) => items.some((i) => i.debito_id === o.debito_id)),
-      contribuinte: items[0]?.Contribuintes?.Nome || 'N/I',
+      contribuinte: items[0]?.Contribuintes?.Nome || 'Contribuinte',
       cpfCnpj: items[0]?.Contribuintes?.CgcCpf || '---',
     }))
   }, [disparos, ocorrencias])
@@ -206,7 +205,7 @@ export function WalletDisparosTabs({ carteiraId }: { carteiraId: string }) {
               <TableHeader className="bg-slate-50 sticky top-0 z-10">
                 <TableRow className="h-7">
                   <TableHead className="py-0.5 px-3 text-[11px] w-8"></TableHead>
-                  <TableHead className="py-0.5 px-3 text-[11px]">ID Guia</TableHead>
+                  <TableHead className="py-0.5 px-3 text-[11px]">Cadastro / Guia</TableHead>
                   <TableHead className="py-0.5 px-3 text-[11px]">Contribuinte</TableHead>
                   <TableHead className="py-0.5 px-3 text-[11px]">CPF/CNPJ</TableHead>
                   <TableHead className="py-0.5 px-3 text-[11px] w-16">Disparos</TableHead>
