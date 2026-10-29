@@ -458,14 +458,23 @@ Deno.serve(async (req: Request) => {
         const customTestVars = body.testVariables || {}
 
         if (varNames.length > 0) {
+          const isNamedFormat =
+            template.parameter_format === 'named' ||
+            (template.parameter_format !== 'positional' &&
+              template.nome_meta === 'refis_2026_cadastro')
+
           const bodyParameters = varNames.map((vName) => {
             const rawVal =
               customTestVars[vName] ??
               (vName.toLowerCase() === 'contribuinte' ? contribuinteNome : contribuinteNome)
-            return {
+            const paramObj: any = {
               type: 'text',
               text: sanitizeMetaParam(rawVal),
             }
+            if (isNamedFormat) {
+              paramObj.parameter_name = vName
+            }
+            return paramObj
           })
 
           components.push({
@@ -759,6 +768,11 @@ Deno.serve(async (req: Request) => {
             const varNames = resolveTemplateVariableNames(templateWhatsApp)
 
             if (varNames.length > 0) {
+              const isNamedFormat =
+                templateWhatsApp?.parameter_format === 'named' ||
+                (templateWhatsApp?.parameter_format !== 'positional' &&
+                  templateWhatsApp?.nome_meta === 'refis_2026_cadastro')
+
               const bodyParameters = varNames.map((vName) => {
                 // Se a variável for contribuinte/nome ou se for a única variável, usa o nome do contribuinte
                 const isContribuinte =
@@ -767,10 +781,14 @@ Deno.serve(async (req: Request) => {
                   varNames.length === 1
                 const textVal = isContribuinte ? nome : 'Contribuinte'
 
-                return {
+                const paramObj: any = {
                   type: 'text',
                   text: sanitizeMetaParam(textVal),
                 }
+                if (isNamedFormat) {
+                  paramObj.parameter_name = vName
+                }
+                return paramObj
               })
 
               components.push({

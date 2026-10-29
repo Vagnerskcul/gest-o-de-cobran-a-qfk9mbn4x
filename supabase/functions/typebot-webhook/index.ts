@@ -122,10 +122,21 @@ Deno.serve(async (req: Request) => {
 
       // Só adiciona body parameters se o template tiver variáveis
       if (varNames.length > 0) {
-        const testParameters = varNames.map((v: string) => ({
-          type: 'text',
-          text: sanitizeMetaParameter(String(testVars[v] ?? 'Teste')),
-        }))
+        const isNamedFormat =
+          template.parameter_format === 'named' ||
+          (template.parameter_format !== 'positional' &&
+            template.nome_meta === 'refis_2026_cadastro')
+
+        const testParameters = varNames.map((v: string) => {
+          const paramObj: any = {
+            type: 'text',
+            text: sanitizeMetaParameter(String(testVars[v] ?? 'Teste')),
+          }
+          if (isNamedFormat) {
+            paramObj.parameter_name = v
+          }
+          return paramObj
+        })
         components.push({ type: 'body', parameters: testParameters })
       }
 
@@ -658,14 +669,25 @@ Deno.serve(async (req: Request) => {
         }
 
         if (varNames.length > 0) {
+          const isNamedFormat =
+            template.parameter_format === 'named' ||
+            (template.parameter_format !== 'positional' &&
+              template.nome_meta === 'refis_2026_cadastro')
+
           components.push({
             type: 'body',
-            parameters: varNames.map((v: string) => ({
-              type: 'text',
-              text: sanitizeMetaParameter(
-                String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
-              ),
-            })),
+            parameters: varNames.map((v: string) => {
+              const paramObj: any = {
+                type: 'text',
+                text: sanitizeMetaParameter(
+                  String(resolveVariableConsolidated(mapping, v, viewRow, debitoFallback)),
+                ),
+              }
+              if (isNamedFormat) {
+                paramObj.parameter_name = v
+              }
+              return paramObj
+            }),
           })
         }
 

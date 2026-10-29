@@ -314,33 +314,60 @@ export type Database = {
       contatos: {
         Row: {
           atualizado_em: string | null
+          classificacao: string | null
           contribuinte_crc: number
           created_at: string
+          hotphone: boolean | null
           id: string
+          nao_perturbe: boolean | null
+          operadora: string | null
           origem: string | null
           principal: boolean | null
+          raw_detalhes: Json | null
           tipo: string
+          tipo_vinculo: string | null
+          ultimo_contato: string | null
+          valido: boolean | null
           valor: string
+          whatsapp: boolean | null
         }
         Insert: {
           atualizado_em?: string | null
+          classificacao?: string | null
           contribuinte_crc: number
           created_at?: string
+          hotphone?: boolean | null
           id?: string
+          nao_perturbe?: boolean | null
+          operadora?: string | null
           origem?: string | null
           principal?: boolean | null
+          raw_detalhes?: Json | null
           tipo: string
+          tipo_vinculo?: string | null
+          ultimo_contato?: string | null
+          valido?: boolean | null
           valor: string
+          whatsapp?: boolean | null
         }
         Update: {
           atualizado_em?: string | null
+          classificacao?: string | null
           contribuinte_crc?: number
           created_at?: string
+          hotphone?: boolean | null
           id?: string
+          nao_perturbe?: boolean | null
+          operadora?: string | null
           origem?: string | null
           principal?: boolean | null
+          raw_detalhes?: Json | null
           tipo?: string
+          tipo_vinculo?: string | null
+          ultimo_contato?: string | null
+          valido?: boolean | null
           valor?: string
+          whatsapp?: boolean | null
         }
         Relationships: [
           {
@@ -354,29 +381,50 @@ export type Database = {
       }
       Contribuintes: {
         Row: {
+          assertiva_consultado_em: string | null
+          assertiva_dados_cadastrais: Json | null
+          assertiva_divergencia_nome: string | null
+          assertiva_ultimo_protocolo: string | null
           CgcCpf: string | null
           CRC: number
           created_at: string
+          data_situacao_cadastral: string | null
           Email: string | null
           Nome: string | null
+          obito_provavel: boolean | null
+          situacao_cadastral: string | null
           Telefones: string | null
           TpPessoa: string | null
         }
         Insert: {
+          assertiva_consultado_em?: string | null
+          assertiva_dados_cadastrais?: Json | null
+          assertiva_divergencia_nome?: string | null
+          assertiva_ultimo_protocolo?: string | null
           CgcCpf?: string | null
           CRC?: number
           created_at?: string
+          data_situacao_cadastral?: string | null
           Email?: string | null
           Nome?: string | null
+          obito_provavel?: boolean | null
+          situacao_cadastral?: string | null
           Telefones?: string | null
           TpPessoa?: string | null
         }
         Update: {
+          assertiva_consultado_em?: string | null
+          assertiva_dados_cadastrais?: Json | null
+          assertiva_divergencia_nome?: string | null
+          assertiva_ultimo_protocolo?: string | null
           CgcCpf?: string | null
           CRC?: number
           created_at?: string
+          data_situacao_cadastral?: string | null
           Email?: string | null
           Nome?: string | null
+          obito_provavel?: boolean | null
+          situacao_cadastral?: string | null
           Telefones?: string | null
           TpPessoa?: string | null
         }
@@ -901,6 +949,7 @@ export type Database = {
           id: string
           mapeamento_variaveis: Json | null
           nome_meta: string
+          parameter_format: string | null
           texto_completo: string | null
           tipo_id: string | null
           variaveis: Json | null
@@ -912,6 +961,7 @@ export type Database = {
           id?: string
           mapeamento_variaveis?: Json | null
           nome_meta: string
+          parameter_format?: string | null
           texto_completo?: string | null
           tipo_id?: string | null
           variaveis?: Json | null
@@ -923,6 +973,7 @@ export type Database = {
           id?: string
           mapeamento_variaveis?: Json | null
           nome_meta?: string
+          parameter_format?: string | null
           texto_completo?: string | null
           tipo_id?: string | null
           variaveis?: Json | null
@@ -1022,17 +1073,6 @@ export type Database = {
             }
             Returns: Json
           }
-      get_contribuintes_enriquecimento: {
-        Args: {
-          p_carteira_ids?: string[]
-          p_contact_filter?: string
-          p_cpf?: string
-          p_limit?: number
-          p_offset?: number
-          p_search?: string
-        }
-        Returns: Json
-      }
       get_crcs_by_carteira: {
         Args: { p_carteira_id: string }
         Returns: {
