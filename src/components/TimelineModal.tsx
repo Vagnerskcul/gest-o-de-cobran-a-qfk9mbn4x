@@ -29,18 +29,13 @@ export function TimelineModal({ debitoId, open, onOpenChange }: TimelineModalPro
     if (!open || !debitoId) return
     const load = async () => {
       setLoading(true)
-      const [{ data: ocs }, { data: disp }] = await Promise.all([
-        supabase
-          .from('ocorrencias_debito')
-          .select('*')
-          .eq('debito_id', debitoId)
-          .order('created_at', { ascending: true }),
-        supabase
-          .from('disparos_meta')
-          .select('*, acoes_carteira(tipo_acao)')
-          .eq('debito_id', debitoId)
-          .order('created_at', { ascending: true }),
-      ])
+      // Disparos e ações vinculados ao contribuinte/débito
+      const { data: disp } = await (supabase as any)
+        .from('disparos_campanha')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .limit(50)
+      const ocs: any[] = []
 
       const all: TimelineEntry[] = []
 

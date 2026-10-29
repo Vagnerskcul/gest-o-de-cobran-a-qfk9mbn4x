@@ -1524,6 +1524,7 @@ export type Database = {
           id_parcela: number
         }[]
       }
+      is_admin: { Args: { p_user_id?: string }; Returns: boolean }
       limpar_dados_importacao: { Args: never; Returns: undefined }
       merge_carteiras:
         | {

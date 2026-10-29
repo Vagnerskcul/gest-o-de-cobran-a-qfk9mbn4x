@@ -166,54 +166,75 @@ export default function WalletDetails() {
       .order('nome')
     if (opData) setOperadores(opData)
 
-    let allCDs: any[] = []
-    let cdPage = 0
-    while (true) {
-      const { data: chunk } = await supabase
-        .from('carteira_debitos')
-        .select('guia_id')
-        .eq('carteira_id', id!)
-        .range(cdPage * 1000, (cdPage + 1) * 1000 - 1)
-      if (!chunk || chunk.length === 0) break
-      allCDs.push(...chunk)
-      if (chunk.length < 1000) break
-      cdPage++
-    }
-
-    // Também verificar se há itens em carteira_itens (vindos de /carteira-debitos)
-    const { data: carteiraItens } = await supabase
-      .from('carteira_itens' as any)
+    // Carregar itens diretamente da tabela carteira_itens
+    const { data: carteiraItens } = await (supabase as any)
+      .from('carteira_itens')
       .select('*')
       .eq('carteira_id', id!)
 
-    if (carteiraItens && (carteiraItens as any[]).length > 0 && allCDs.length === 0) {
+    if (carteiraItens && (carteiraItens as any[]).length > 0) {
       const cItens = carteiraItens as any[]
+      const itemIds = cItens.map((ci) => ci.id)
+
+      // Carregar baixas registradas para esses itens
+      const { data: baixas } = await (supabase as any)
+        .from('baixas_carteira_itens')
+        .select('*')
+        .in('carteira_item_id', itemIds)
+
+      const baixasPorItem = new Map<string, any[]>()
+      if (baixas) {
+        baixas.forEach((b: any) => {
+          const arr = baixasPorItem.get(b.carteira_item_id) || []
+          arr.push(b)
+          baixasPorItem.set(b.carteira_item_id, arr)
+        })
+      }
 
       // Mapear itens imediatamente para exibição rápida
-      const mappedFromItens = cItens.map((ci) => ({
-        debito_id: Number(ci.id_origem),
-        idOrigem: Number(ci.id_origem),
-        setorOrigem: String(ci.setor_origem || 'Imobiliario'),
-        apenasTitularAtivoUnico: true,
-        valor: Number(ci.total_debito) || 0,
-        totalPago: 0,
-        qBaixas: 0,
-        rawStatus: 'Em Aberto',
-        labelStatus: 'Em Aberto',
-        inscricao: `${ci.setor_origem || 'Cad.'} #${ci.id_origem}`,
-        crc: ci.setor_origem === 'Contribuinte' ? Number(ci.id_origem) : null,
-        nome: `Carregando dados (#${ci.id_origem})...`,
-        cpfCnpj: '---',
-        exercicio: ci.exercicio_mais_recente
-          ? `${ci.exercicio_mais_antigo || ci.exercicio_mais_recente} a ${ci.exercicio_mais_recente}`
-          : 'N/I',
-        idFisico: String(ci.id_origem),
-        tributo: ci.setor_origem || 'Tributos',
-      }))
+      const mappedFromItens = cItens.map((ci) => {
+        const itemBaixas = baixasPorItem.get(ci.id) || []
+        const totalPago = itemBaixas.reduce(
+          (acc: number, b: any) => acc + (Number(b.valor_pago) || 0),
+          0,
+        )
+        const valorTotal = Number(ci.total_debito) || 0
+        let status = 'Em Aberto'
+        if (totalPago >= valorTotal && valorTotal > 0) {
+          status = 'Quitado'
+        } else if (itemBaixas.length > 0) {
+          status = 'Parcelado'
+        }
+
+        return {
+          debito_id: Number(ci.id_origem),
+          itemId: ci.id,
+          idOrigem: Number(ci.id_origem),
+          setorOrigem: String(ci.setor_origem || 'Imobiliario'),
+          apenasTitularAtivoUnico: true,
+          valor: valorTotal,
+          totalPago,
+          qBaixas: itemBaixas.length,
+          rawStatus: status,
+          labelStatus: status,
+          inscricao: `${ci.setor_origem || 'Cad.'} #${ci.id_origem}`,
+          crc:
+            ci.setor_origem === 'Contribuinte' || ci.setor_origem === 'Contribuintes'
+              ? Number(ci.id_origem)
+              : null,
+          nome: `Carregando dados (#${ci.id_origem})...`,
+          cpfCnpj: '---',
+          exercicio: ci.exercicio_mais_recente
+            ? `${ci.exercicio_mais_antigo || ci.exercicio_mais_recente} a ${ci.exercicio_mais_recente}`
+            : 'N/I',
+          idFisico: String(ci.id_origem),
+          tributo: ci.setor_origem || 'Tributos',
+        }
+      })
       setDebitos(mappedFromItens)
       setLoading(false)
 
-      // Resolver em background nomes/CPFs/Inscrições reais via novas queries tributárias
+      // Resolver em background nomes/CPFs/Inscrições reais via queries tributárias
       setTimeout(async () => {
         try {
           const resolvedMap = new Map<string, any>()
@@ -249,174 +270,7 @@ export default function WalletDetails() {
       return
     }
 
-    if (allCDs.length > 0) {
-      const guiaIds = allCDs.map((cd: any) => cd.guia_id).filter(Boolean)
-
-      const matViewData: any[] = []
-      const debitosData: any[] = []
-      const chunkSize = 500
-      for (let i = 0; i < guiaIds.length; i += chunkSize) {
-        const chunk = guiaIds.slice(i, i + chunkSize)
-
-        const { data: matChunk } = await (supabase as any)
-          .from('view_guias_detalhes')
-          .select('*')
-          .in('IdGuia', chunk)
-        if (matChunk) matViewData.push(...matChunk)
-
-        const { data: debChunk } = await supabase
-          .from('Debitos')
-          .select(
-            'IdGuia, VlrTotalGuia, VlrParcela, status, IdDevedor, IdOrigem, baixas_debitos(valor_pago)',
-          )
-          .in('IdGuia', chunk)
-        if (debChunk) debitosData.push(...debChunk)
-      }
-
-      // Fallback: Collect any missing CRCs or missing IdOrigem to guarantee taxpayer resolution
-      const crcsToFetch = new Set<number>()
-      const origemsToFetch = new Set<number>()
-
-      matViewData.forEach((m: any) => {
-        if (m.CRC) crcsToFetch.add(m.CRC)
-        if (m.IdDevedor) crcsToFetch.add(m.IdDevedor)
-        if ((!m.Nome || m.Nome === 'Contribuinte Não Identificado') && m.IdOrigem) {
-          origemsToFetch.add(m.IdOrigem)
-        }
-      })
-
-      debitosData.forEach((d: any) => {
-        if (d.IdDevedor) crcsToFetch.add(d.IdDevedor)
-        if (d.IdOrigem && !d.IdDevedor) origemsToFetch.add(d.IdOrigem)
-      })
-
-      // Query Fisico_outros for any unresolved IdOrigem entries
-      const origemToCrcMap = new Map<number, number>()
-      if (origemsToFetch.size > 0) {
-        const origemsArray = Array.from(origemsToFetch)
-        for (let i = 0; i < origemsArray.length; i += chunkSize) {
-          const chunk = origemsArray.slice(i, i + chunkSize)
-          const { data: foChunk } = await supabase
-            .from('Fisico_outros')
-            .select('IdFisico, Crc, EhPrincipal, DtSaida')
-            .in('IdFisico', chunk)
-
-          if (foChunk) {
-            foChunk.forEach((fo: any) => {
-              if (fo.Crc && !fo.DtSaida && fo.IdFisico) {
-                const isPrincipal = ['S', 'SIM', '1', 'TRUE', 'P', 'PRINCIPAL'].includes(
-                  String(fo.EhPrincipal || '')
-                    .trim()
-                    .toUpperCase(),
-                )
-                if (isPrincipal || !origemToCrcMap.has(fo.IdFisico)) {
-                  origemToCrcMap.set(fo.IdFisico, fo.Crc)
-                  crcsToFetch.add(fo.Crc)
-                }
-              }
-            })
-          }
-        }
-      }
-
-      // Query Contribuintes for all collected CRCs
-      const contribMap = new Map<number, { Nome: string; CgcCpf: string }>()
-      if (crcsToFetch.size > 0) {
-        const crcsArray = Array.from(crcsToFetch)
-        for (let i = 0; i < crcsArray.length; i += chunkSize) {
-          const chunk = crcsArray.slice(i, i + chunkSize)
-          const { data: contribChunk } = await supabase
-            .from('Contribuintes')
-            .select('CRC, Nome, CgcCpf')
-            .in('CRC', chunk)
-
-          if (contribChunk) {
-            contribChunk.forEach((c: any) => contribMap.set(c.CRC, c))
-          }
-        }
-      }
-
-      const mapped = guiaIds.map((guiaId: number) => {
-        const mat = matViewData.find((m) => m.IdGuia === guiaId)
-        const debitos = debitosData.filter((d) => d.IdGuia === guiaId) || []
-
-        let rawStatus = 'Em Aberto'
-        let labelStatus = 'Em Aberto'
-        let qBaixas = 0
-        let totalPago = 0
-
-        let allQuitado = true
-        if (debitos.length === 0) allQuitado = false
-
-        debitos.forEach((d: any) => {
-          if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
-            allQuitado = false
-          }
-          const baixas = d.baixas_debitos || []
-          qBaixas += baixas.length
-          totalPago += baixas.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0)
-        })
-
-        if (allQuitado && debitos.length > 0) {
-          labelStatus = 'Quitado'
-          rawStatus = 'Quitado'
-        } else if (qBaixas > 0) {
-          labelStatus = 'Parcelado'
-          rawStatus = 'Parcelado'
-        }
-
-        const apenasTitularAtivoUnico = mat?.has_principal && mat?.has_dt_saida_null
-
-        let valorGuia = mat?.vlr_total
-        if (valorGuia == null) {
-          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
-          let sumParcelas = 0
-          let hasParcelasValue = false
-          debitos.forEach((d: any) => {
-            if (d.VlrParcela != null && d.VlrParcela > 0) {
-              sumParcelas += d.VlrParcela
-              hasParcelasValue = true
-            }
-          })
-          valorGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
-        }
-
-        const idFisico = mat?.IdOrigem || debitos.find((d: any) => d.IdOrigem)?.IdOrigem || null
-        const resolvedCrc =
-          mat?.CRC ||
-          mat?.IdDevedor ||
-          debitos.find((d: any) => d.IdDevedor)?.IdDevedor ||
-          (idFisico ? origemToCrcMap.get(idFisico) : null)
-        const contrib = resolvedCrc ? contribMap.get(resolvedCrc) : null
-
-        const nome =
-          (mat?.Nome && mat.Nome !== 'Contribuinte Não Identificado' ? mat.Nome : null) ||
-          contrib?.Nome ||
-          'Contribuinte Não Identificado'
-        const cpfCnpj = mat?.CgcCpf || contrib?.CgcCpf || '---'
-
-        return {
-          debito_id: guiaId,
-          idOrigem: Number(idFisico) || guiaId,
-          setorOrigem: 'Imobiliario',
-          apenasTitularAtivoUnico,
-          valor: valorGuia,
-          totalPago,
-          qBaixas,
-          rawStatus,
-          labelStatus,
-          inscricao: mat?.Inscricao || 'N/I',
-          crc: resolvedCrc,
-          nome,
-          cpfCnpj,
-          exercicio: mat?.ExercicioLancto || 'N/I',
-          idFisico: idFisico || 'N/I',
-          tributo: mat?.tributo_abreviacao || mat?.tributo_descricao || 'N/I',
-        }
-      })
-      setDebitos(mapped)
-    }
-
+    setDebitos([])
     setLoading(false)
   }, [id])
 
@@ -792,12 +646,8 @@ export default function WalletDetails() {
   const handleDeleteWallet = async () => {
     setProcessing(true)
     await supabase.from('carteiras').update({ status: 'Excluída' }).eq('id', id!)
-    await supabase.from('carteira_debitos').delete().eq('carteira_id', id!)
-    await supabase
-      .from('carteira_itens' as any)
-      .delete()
-      .eq('carteira_id', id!)
-    toast.success('Carteira excluída. Os débitos foram liberados para novas carteiras.')
+    await (supabase as any).from('carteira_itens').delete().eq('carteira_id', id!)
+    toast.success('Carteira excluída com sucesso.')
     navigate('/wallets')
   }
 

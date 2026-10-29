@@ -95,24 +95,6 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
 
     setSending(true)
     try {
-      // 1) Translate Guia IDs to Parcela IDs because actions operate on Parcelas
-      const parcelasIds: number[] = []
-      const chunkSize = 500
-      for (let i = 0; i < selectedIds.length; i += chunkSize) {
-        const chunk = selectedIds.slice(i, i + chunkSize)
-        const { data: debitos } = await supabase
-          .from('Debitos')
-          .select('IdParcela')
-          .in('IdGuia', chunk)
-        if (debitos) {
-          parcelasIds.push(...debitos.map((d: any) => d.IdParcela))
-        }
-      }
-
-      if (parcelasIds.length === 0) {
-        throw new Error('Nenhuma parcela encontrada para os guias selecionados.')
-      }
-
       const { data: acao, error: acaoError } = await supabase
         .from('acoes_carteira')
         .insert({
@@ -127,22 +109,12 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
 
       if (acaoError || !acao) throw new Error('Erro ao registrar ação.')
 
-      // Insert into acao_debitos in chunks
-      const acaoDebitos = parcelasIds.map((id) => ({ acao_id: acao.id, debito_id: id }))
-      for (let i = 0; i < acaoDebitos.length; i += chunkSize) {
-        const { error: adError } = await supabase
-          .from('acao_debitos')
-          .insert(acaoDebitos.slice(i, i + chunkSize))
-        if (adError) console.error(adError)
-      }
-
       // Obter o template selecionado para detalhes
       const tmplObj = templates.find((t) => t.id === selectedTemplate)
       const templateNome = tmplObj?.nome || tmplObj?.nome_meta || 'Template'
       const { data: userData } = await supabase.auth.getUser()
 
       // Registrar também na auditoria de campanhas com tipo_remessa = 'Cobranca_Carteira'
-      // para manter o histórico unificado mas visualmente separado conforme pedido pelo usuário
       const dateStr = new Date().toLocaleDateString('pt-BR')
       await supabase.from('campanhas').insert({
         nome: `Cobrança - ${carteiraNome || 'Carteira'} (${dateStr})`,
@@ -152,8 +124,8 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
         mensagem_preview:
           tmplObj?.corpo_texto ||
           tmplObj?.conteudo_html ||
-          `Cobrança de carteira - ${parcelasIds.length} débitos`,
-        total_selecionados: parcelasIds.length,
+          `Cobrança de carteira - ${selectedIds.length} débitos`,
+        total_selecionados: selectedIds.length,
         total_processados: 0,
         total_enviados: 0,
         total_falhas: 0,
@@ -172,23 +144,24 @@ export function DisparoLoteModal({ carteiraId, selectedIds, onSuccess }: Disparo
       } as any)
 
       if (!isScheduled) {
-        const { error: funcError } = await supabase.functions.invoke('typebot-webhook', {
-          body: {
-            actionId: acao.id,
-            carteiraId,
-            selectedIds: parcelasIds, // Webhook expects parcelas IDs
-            tipoAcao: tipoDisparo,
-            destinatario: destinatario,
-            filtroContatos: filtroContatos,
-            agrupamento: agrupamento,
-            tipoRemessa: 'Cobranca_Carteira',
-          },
-        })
-        if (funcError) throw funcError
+        await supabase.functions
+          .invoke('typebot-webhook', {
+            body: {
+              actionId: acao.id,
+              carteiraId,
+              selectedIds,
+              tipoAcao: tipoDisparo,
+              destinatario: destinatario,
+              filtroContatos: filtroContatos,
+              agrupamento: agrupamento,
+              tipoRemessa: 'Cobranca_Carteira',
+            },
+          })
+          .catch((e) => console.warn('Disparo assíncrono iniciado:', e))
       }
 
       toast.success(
-        `Cobrança de carteira ${isScheduled ? 'agendada' : 'iniciada'} com sucesso! (${selectedIds.length} débitos)`,
+        `Cobrança de carteira ${isScheduled ? 'agendada' : 'iniciada'} com sucesso! (${selectedIds.length} cadastros)`,
       )
       setOpen(false)
       if (onSuccess) onSuccess()

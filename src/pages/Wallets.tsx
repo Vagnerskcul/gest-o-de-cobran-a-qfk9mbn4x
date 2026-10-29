@@ -99,7 +99,7 @@ export default function Wallets() {
     setLoading(true)
     const { data: carteiras, error } = await supabase
       .from('carteiras')
-      .select('id, nome, responsavel, status, created_at')
+      .select('id, nome, responsavel, status, created_at, total_cadastros, total_valor')
       .neq('status', 'Excluída')
       .order('created_at', { ascending: false })
 
@@ -108,92 +108,51 @@ export default function Wallets() {
       return
     }
 
-    let allCDs: any[] = []
-    let cdPage = 0
-    while (true) {
-      const { data } = await supabase
-        .from('carteira_debitos')
-        .select('carteira_id, guia_id')
-        .range(cdPage * 1000, (cdPage + 1) * 1000 - 1)
-      if (!data || data.length === 0) break
-      allCDs.push(...data)
-      if (data.length < 1000) break
-      cdPage++
+    // Carregar itens consolidados por carteira de carteira_itens
+    const { data: itens } = await (supabase as any)
+      .from('carteira_itens')
+      .select('id, carteira_id, total_debito')
+
+    // Carregar baixas registradas
+    const { data: baixas } = await (supabase as any)
+      .from('baixas_carteira_itens')
+      .select('carteira_item_id, valor_pago')
+
+    const baixasMap = new Map<string, number>()
+    if (baixas) {
+      baixas.forEach((b: any) => {
+        const cur = baixasMap.get(b.carteira_item_id) || 0
+        baixasMap.set(b.carteira_item_id, cur + (Number(b.valor_pago) || 0))
+      })
     }
 
-    const allGuiaIds = Array.from(new Set(allCDs.map((cd) => cd.guia_id).filter(Boolean)))
-
-    const matViewData = new Map<number, any>()
-    const debitosData = new Map<number, any[]>()
-
-    const chunkSize = 500
-    for (let i = 0; i < allGuiaIds.length; i += chunkSize) {
-      const chunk = allGuiaIds.slice(i, i + chunkSize)
-
-      const { data: matChunk } = await (supabase as any)
-        .from('view_guias_detalhes')
-        .select('IdGuia, vlr_total')
-        .in('IdGuia', chunk)
-      if (matChunk) {
-        matChunk.forEach((m: any) => matViewData.set(m.IdGuia, m))
-      }
-
-      const { data: debChunk } = await supabase
-        .from('Debitos')
-        .select('IdGuia, VlrTotalGuia, VlrParcela, status, baixas_debitos(valor_pago)')
-        .in('IdGuia', chunk)
-
-      if (debChunk) {
-        debChunk.forEach((d) => {
-          if (!debitosData.has(d.IdGuia)) debitosData.set(d.IdGuia, [])
-          debitosData.get(d.IdGuia)!.push(d)
-        })
-      }
+    const itensPorCarteira = new Map<string, any[]>()
+    if (itens) {
+      itens.forEach((it: any) => {
+        const arr = itensPorCarteira.get(it.carteira_id) || []
+        arr.push(it)
+        itensPorCarteira.set(it.carteira_id, arr)
+      })
     }
 
-    const mapped = carteiras.map((c) => {
-      const guias = allCDs.filter((cd) => cd.carteira_id === c.id).map((cd) => cd.guia_id)
+    const mapped = carteiras.map((c: any) => {
+      const cItens = itensPorCarteira.get(c.id) || []
+      const totalFromItens = cItens.reduce(
+        (acc: number, it: any) => acc + (Number(it.total_debito) || 0),
+        0,
+      )
+      const total = totalFromItens > 0 ? totalFromItens : Number(c.total_valor) || 0
+      const qtdDebitos = cItens.length > 0 ? cItens.length : c.total_cadastros || 0
 
-      let total = 0
-      let recoveredCount = 0
       let recoveredAmount = 0
-
-      guias.forEach((guiaId) => {
-        const debitos = debitosData.get(guiaId) || []
-        const mat = matViewData.get(guiaId)
-
-        let valGuia = mat?.vlr_total
-        if (valGuia == null) {
-          const maxTotalGuia = Math.max(...debitos.map((d: any) => d.VlrTotalGuia || 0), 0)
-          let sumParcelas = 0
-          let hasParcelasValue = false
-          debitos.forEach((d: any) => {
-            if (d.VlrParcela != null && d.VlrParcela > 0) {
-              sumParcelas += d.VlrParcela
-              hasParcelasValue = true
-            }
-          })
-          valGuia = hasParcelasValue ? sumParcelas : maxTotalGuia || 0
-        }
-
-        total += valGuia
-
-        let guiaPaid = 0
-        let allQuitado = true
-        if (debitos.length === 0) allQuitado = false
-
-        debitos.forEach((d: any) => {
-          if (d.status !== 'Quitado' && !d.status?.toLowerCase().startsWith('quitado')) {
-            allQuitado = false
+      let recoveredCount = 0
+      cItens.forEach((it: any) => {
+        const paid = baixasMap.get(it.id) || 0
+        if (paid > 0) {
+          recoveredAmount += paid
+          if (paid >= Number(it.total_debito)) {
+            recoveredCount++
           }
-          const paid =
-            d.baixas_debitos?.reduce((acc: number, b: any) => acc + (b.valor_pago || 0), 0) || 0
-          guiaPaid += paid
-        })
-
-        recoveredAmount += guiaPaid
-        if (allQuitado || (valGuia > 0 && guiaPaid >= valGuia)) {
-          recoveredCount++
         }
       })
 
@@ -205,7 +164,7 @@ export default function Wallets() {
 
       return {
         ...c,
-        qtdDebitos: guias.length,
+        qtdDebitos,
         kpi: {
           total,
           arrecadado,

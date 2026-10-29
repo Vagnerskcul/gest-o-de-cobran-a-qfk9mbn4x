@@ -90,108 +90,93 @@ export function DebitDetailsSheet({
   const loadDetails = async () => {
     setLoading(true)
 
-    let { data: groupedData } = await supabase
-      .from('view_debitos_agrupados')
+    // Buscar cadastro pelo modelo novo: carteira_itens ou direto de Fisico/Contribuintes
+    let ciItem: any = null
+    const { data: ciRows } = await (supabase as any)
+      .from('carteira_itens')
       .select('*')
-      .eq('IdGuia', debitoId)
-      .maybeSingle()
+      .eq('id_origem', debitoId)
+      .limit(1)
 
-    if (!groupedData) {
-      const { data: matData } = await (supabase as any)
-        .from('mat_view_debitos_agrupados')
+    if (ciRows && ciRows.length > 0) {
+      ciItem = ciRows[0]
+    }
+
+    // Carregar baixas registradas para o item
+    let itemBaixas: any[] = []
+    if (ciItem?.id) {
+      const { data: bData } = await (supabase as any)
+        .from('baixas_carteira_itens')
         .select('*')
-        .eq('IdGuia', debitoId)
+        .eq('carteira_item_id', ciItem.id)
+      if (bData) itemBaixas = bData
+    }
+
+    // Resolver dados cadastrais reais
+    const dadosCadastrais = await resolverDadosCadastrais(
+      ciItem?.setor_origem || 'Imobiliario',
+      debitoId,
+    )
+
+    // Se tiver contribuinte identificado ou CRC, buscar contatos enriquecidos
+    let contribuintesList: any[] = []
+    if (dadosCadastrais.crc) {
+      const { data: cData } = await supabase
+        .from('Contribuintes')
+        .select('*, contatos(*)')
+        .eq('CRC', dadosCadastrais.crc)
         .maybeSingle()
-      if (matData) groupedData = matData
+
+      if (cData) {
+        contribuintesList.push({
+          IdFisicoOutro: debitoId,
+          EhPrincipal: 'SIM',
+          DtSaida: null,
+          Contribuintes: cData,
+        })
+      }
     }
 
-    const { data, error } = await supabase
-      .from('Debitos' as any)
-      .select(`
-        *,
-        Tributos (Descricao),
-        baixas_debitos (*),
-        Fisicos (
-          *,
-          Fisico_outros (
-            *,
-            Contribuintes (
-              *,
-              contatos (*)
-            )
-          )
-        )
-      `)
-      .eq('IdGuia', debitoId)
-
-    if (!error && data && data.length > 0) {
-      const first = data[0]
-      const VlrOriginal =
-        groupedData?.vlr_original ??
-        data.reduce((acc: number, d: any) => acc + (d.VlrOriginal || 0), 0)
-      const VlrJuros =
-        groupedData?.vlr_juros ?? data.reduce((acc: number, d: any) => acc + (d.VlrJuros || 0), 0)
-      const VlrMulta =
-        groupedData?.vlr_multa ?? data.reduce((acc: number, d: any) => acc + (d.VlrMulta || 0), 0)
-      const VlrCorrecao =
-        groupedData?.vlr_correcao ??
-        data.reduce((acc: number, d: any) => acc + (d.VlrCorrecao || 0), 0)
-      const VlrHonorarios =
-        groupedData?.vlr_honorarios ??
-        data.reduce((acc: number, d: any) => acc + (d.VlrHonorarios || 0), 0)
-
-      let sumParcelas = 0
-      let hasParcelasValue = false
-      data.forEach((d: any) => {
-        if (d.VlrParcela != null && d.VlrParcela > 0) {
-          sumParcelas += d.VlrParcela
-          hasParcelasValue = true
-        }
-      })
-      const maxTotalGuia = Math.max(...data.map((d: any) => d.VlrTotalGuia || 0), 0)
-      const VlrTotalGuia = groupedData?.vlr_total ?? (hasParcelasValue ? sumParcelas : maxTotalGuia)
-
-      const allBaixas = data.flatMap((d: any) => d.baixas_debitos || [])
-      const hasAberto = data.some((d: any) => d.status === 'Aberto' || !d.status)
-
-      setDebito({
-        ...(first as any),
-        status: hasAberto ? 'Aberto' : 'Quitado',
-        VlrOriginal,
-        VlrJuros,
-        VlrMulta,
-        VlrCorrecao,
-        VlrHonorarios,
-        VlrTotalGuia,
-        baixas_debitos: allBaixas,
-        parcelas: data,
-        Tributos: (first as any).Tributos || { Descricao: (groupedData as any)?.tributo_descricao },
-      })
-    } else if (groupedData) {
-      setDebito({
-        IdGuia: groupedData.IdGuia,
-        Fisicos: {
-          Inscricao: groupedData.Inscricao,
-          ImovelEndereco: groupedData.ImovelEndereco,
-          ImovelBairro: groupedData.ImovelBairro,
-          AreaEdificada: null,
-          Fisico_outros: [],
+    if (dadosCadastrais.nome && contribuintesList.length === 0) {
+      contribuintesList.push({
+        IdFisicoOutro: debitoId,
+        EhPrincipal: 'SIM',
+        DtSaida: null,
+        Contribuintes: {
+          CRC: dadosCadastrais.crc || debitoId,
+          Nome: dadosCadastrais.nome,
+          CgcCpf: dadosCadastrais.cpfCnpj,
+          Telefones: dadosCadastrais.telefones || null,
+          Email: dadosCadastrais.email || null,
+          contatos: [],
         },
-        Tributos: { Descricao: groupedData.tributo_descricao },
-        ExercicioLancto: groupedData.ExercicioLancto,
-        status: 'Aberto',
-        VlrOriginal: groupedData.vlr_original,
-        VlrJuros: groupedData.vlr_juros,
-        VlrMulta: groupedData.vlr_multa,
-        VlrCorrecao: groupedData.vlr_correcao,
-        VlrHonorarios: groupedData.vlr_honorarios,
-        VlrTotalGuia: groupedData.vlr_total,
-        baixas_debitos: [],
-        parcelas: [],
       })
-    } else {
-      setDebito(null)
     }
+
+    const totalVal = ciItem ? Number(ciItem.total_debito) : 0
+    const totalPago = itemBaixas.reduce((acc, b) => acc + (Number(b.valor_pago) || 0), 0)
+
+    setDebito({
+      IdGuia: debitoId,
+      status: totalPago >= totalVal && totalVal > 0 ? 'Quitado' : 'Aberto',
+      VlrOriginal: totalVal,
+      VlrJuros: 0,
+      VlrMulta: 0,
+      VlrCorrecao: 0,
+      VlrHonorarios: 0,
+      VlrTotalGuia: totalVal,
+      ExercicioLancto: ciItem?.exercicio_mais_recente || 'N/I',
+      Fisicos: {
+        Inscricao: dadosCadastrais.inscricao || `Cad. #${debitoId}`,
+        ImovelEndereco: (dadosCadastrais as any).endereco || 'N/I',
+        ImovelBairro: (dadosCadastrais as any).bairro || '',
+        AreaEdificada: (dadosCadastrais as any).areaEdificada || null,
+        Fisico_outros: contribuintesList,
+      },
+      Tributos: { Descricao: ciItem?.setor_origem || 'Tributos' },
+      baixas_debitos: itemBaixas,
+      parcelas: [],
+    })
     setLoading(false)
   }
 

@@ -112,20 +112,20 @@ export default function Parcelamentos() {
   )
 
   const handleCreate = async () => {
-    if (!form.carteira_id || !form.contribuinte_crc || !form.valor_total || !form.numero_parcelas) {
-      toast.error('Preencha todos os campos.')
+    if (!form.contribuinte_crc || !form.valor_total || !form.numero_parcelas) {
+      toast.error('Informe o CRC/Cadastro do contribuinte, valor total e parcelas.')
       return
     }
     setSaving(true)
     try {
       await createParcelamento({
-        carteira_id: form.carteira_id,
+        carteira_id: form.carteira_id || null,
         contribuinte_crc: Number(form.contribuinte_crc),
-        contribuinte_nome: form.contribuinte_nome,
+        contribuinte_nome: form.contribuinte_nome || `Contribuinte CRC #${form.contribuinte_crc}`,
         valor_total: Number(form.valor_total),
         numero_parcelas: Number(form.numero_parcelas),
       })
-      toast.success('Parcelamento criado com sucesso!')
+      toast.success('Parcelamento registrado com sucesso!')
       setFormOpen(false)
       setForm({
         carteira_id: '',
@@ -329,20 +329,21 @@ export default function Parcelamentos() {
           <DialogHeader>
             <DialogTitle>Novo Parcelamento</DialogTitle>
             <DialogDescription>
-              Crie um contrato de parcelamento. Após criar, vincule débitos nos detalhes.
+              Registre um acordo de parcelamento associado ao contribuinte/cadastro.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Carteira</Label>
+              <Label>Carteira (Opcional)</Label>
               <Select
-                value={form.carteira_id}
-                onValueChange={(v) => setForm({ ...form, carteira_id: v })}
+                value={form.carteira_id || 'none'}
+                onValueChange={(v) => setForm({ ...form, carteira_id: v === 'none' ? '' : v })}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione..." />
+                  <SelectValue placeholder="Selecione (opcional)..." />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="none">Nenhuma (Cadastro Geral)</SelectItem>
                   {carteiras.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.nome}
@@ -352,7 +353,7 @@ export default function Parcelamentos() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>CRC do Contribuinte</Label>
+              <Label>CRC / Código do Contribuinte</Label>
               <Input
                 placeholder="Ex: 12345"
                 value={form.contribuinte_crc}
