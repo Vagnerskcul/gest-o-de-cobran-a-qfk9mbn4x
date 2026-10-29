@@ -50,12 +50,13 @@ export async function resolverContribuintePorCrc(
 
   // 1. Tentar tabela local primeiro para agilidade
   try {
-    const { data: local } = await supabase
+    const { data: localData } = await supabase
       .from('Contribuintes')
       .select('*')
       .eq('CRC', crc)
       .maybeSingle()
 
+    const local = localData as any
     if (local && local.Nome) {
       const parsed: ContribuinteTributario = {
         CRC: Number(local.CRC),
@@ -64,7 +65,12 @@ export async function resolverContribuintePorCrc(
         TpPessoa: local.TpPessoa,
         Email: local.Email,
         Telefones: local.Telefones,
-      }
+        situacao_cadastral: local.situacao_cadastral,
+        data_situacao_cadastral: local.data_situacao_cadastral,
+        obito_provavel: local.obito_provavel,
+        assertiva_divergencia_nome: local.assertiva_divergencia_nome,
+        assertiva_ultimo_protocolo: local.assertiva_ultimo_protocolo,
+      } as any
       contribuinteCache.set(crc, parsed)
       return parsed
     }

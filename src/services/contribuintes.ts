@@ -6,6 +6,14 @@ export interface ContatoRow {
   valor: string
   principal: boolean | null
   origem?: string | null
+  whatsapp?: boolean | null
+  tipo_vinculo?: string | null
+  classificacao?: string | null
+  valido?: boolean | null
+  operadora?: string | null
+  hotphone?: boolean | null
+  ultimo_contato?: string | null
+  nao_perturbe?: boolean | null
 }
 
 export interface CarteiraInfo {
@@ -22,6 +30,12 @@ export interface ContribuinteWithContatos {
   TpPessoa: string | null
   contatos: ContatoRow[]
   carteiras?: CarteiraInfo[]
+  situacao_cadastral?: string | null
+  data_situacao_cadastral?: string | null
+  obito_provavel?: boolean | null
+  assertiva_divergencia_nome?: string | null
+  assertiva_ultimo_protocolo?: string | null
+  assertiva_consultado_em?: string | null
 }
 
 export interface FetchResult {
@@ -61,6 +75,12 @@ export async function fetchContribuintesEnriquecimento(
     Email: item.Email ?? item.email ?? null,
     Telefones: item.Telefones ?? item.telefones ?? null,
     TpPessoa: item.TpPessoa ?? item.tppessoa ?? null,
+    situacao_cadastral: item.situacao_cadastral ?? null,
+    data_situacao_cadastral: item.data_situacao_cadastral ?? null,
+    obito_provavel: item.obito_provavel ?? false,
+    assertiva_divergencia_nome: item.assertiva_divergencia_nome ?? null,
+    assertiva_ultimo_protocolo: item.assertiva_ultimo_protocolo ?? null,
+    assertiva_consultado_em: item.assertiva_consultado_em ?? null,
     contatos: item.contatos || [],
     carteiras: item.carteiras || [],
   }))
@@ -100,21 +120,31 @@ export async function fetchContribuinteWithContatos(
   const { data, error } = await supabase
     .from('Contribuintes')
     .select(
-      'CRC, Nome, CgcCpf, Email, Telefones, TpPessoa, contatos(id, tipo, valor, principal, origem)',
+      `CRC, Nome, CgcCpf, Email, Telefones, TpPessoa,
+       situacao_cadastral, data_situacao_cadastral, obito_provavel,
+       assertiva_divergencia_nome, assertiva_ultimo_protocolo, assertiva_consultado_em,
+       contatos(id, tipo, valor, principal, origem, whatsapp, tipo_vinculo, classificacao, valido, operadora, hotphone, ultimo_contato, nao_perturbe)` as any,
     )
     .eq('CRC', crc)
     .maybeSingle()
 
   if (error || !data) return null
 
+  const row = data as any
   return {
-    CRC: Number(data.CRC),
-    Nome: data.Nome || null,
-    CgcCpf: data.CgcCpf || null,
-    Email: data.Email || null,
-    Telefones: data.Telefones || null,
-    TpPessoa: data.TpPessoa || null,
-    contatos: (data.contatos as any[]) || [],
+    CRC: Number(row.CRC),
+    Nome: row.Nome || null,
+    CgcCpf: row.CgcCpf || null,
+    Email: row.Email || null,
+    Telefones: row.Telefones || null,
+    TpPessoa: row.TpPessoa || null,
+    situacao_cadastral: row.situacao_cadastral || null,
+    data_situacao_cadastral: row.data_situacao_cadastral || null,
+    obito_provavel: row.obito_provavel || false,
+    assertiva_divergencia_nome: row.assertiva_divergencia_nome || null,
+    assertiva_ultimo_protocolo: row.assertiva_ultimo_protocolo || null,
+    assertiva_consultado_em: row.assertiva_consultado_em || null,
+    contatos: (row.contatos as any[]) || [],
   }
 }
 
@@ -227,14 +257,66 @@ export interface AssertivaEnriquecerResponse {
     crc?: number
     documento: string
     sucesso: boolean
+    protocolo?: string
     telefonesEncontrados: number
     emailsEncontrados: number
     novosTelefones: string[]
     novosEmails: string[]
+    dadosCadastrais?: any
+    divergenciaNome?: boolean
+    obitoProvavel?: boolean
+    situacaoCadastral?: string
     erro?: string
   }>
   error?: string
   configPendente?: boolean
+}
+
+export interface MaisTelefonesParams {
+  crc?: number
+  documento: string
+  protocolo: string
+  nome?: string | null
+}
+
+export interface MaisTelefonesResponse {
+  sucesso: boolean
+  resultado?: any
+  gravados?: {
+    novosTelefones: string[]
+    novosEmails: string[]
+  }
+  error?: string
+}
+
+/**
+ * Executa a ação manual MaisTelefones (custo individual explícito com aviso)
+ */
+export async function consultarMaisTelefonesManual(
+  params: MaisTelefonesParams,
+): Promise<MaisTelefonesResponse> {
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      'assertiva-client?action=mais-telefones',
+      {
+        body: params,
+      },
+    )
+
+    if (error) {
+      return {
+        sucesso: false,
+        error: error.message || 'Erro ao chamar MaisTelefones.',
+      }
+    }
+
+    return data as MaisTelefonesResponse
+  } catch (err: any) {
+    return {
+      sucesso: false,
+      error: err.message || 'Falha ao conectar ao serviço MaisTelefones.',
+    }
+  }
 }
 
 /**

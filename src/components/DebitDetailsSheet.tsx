@@ -23,6 +23,8 @@ import {
   Sparkles,
   Edit2,
   Trash2,
+  AlertTriangle,
+  Skull,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DisparoManualModal } from './DisparoManualModal'
@@ -399,9 +401,31 @@ export function DebitDetailsSheet({
                                 Saiu em {fo.DtSaida}
                               </Badge>
                             )}
+                            {contrib.obito_provavel && (
+                              <Badge
+                                variant="destructive"
+                                className="text-[10px] px-1.5 py-0 h-4 flex items-center gap-1"
+                              >
+                                <Skull className="w-3 h-3" /> Óbito
+                              </Badge>
+                            )}
+                            {contrib.situacao_cadastral &&
+                              contrib.situacao_cadastral.toLowerCase() !== 'regular' && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-1.5 py-0 h-4 text-amber-800 bg-amber-50 border-amber-300"
+                                >
+                                  {contrib.situacao_cadastral}
+                                </Badge>
+                              )}
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             CPF/CNPJ: {contrib.CgcCpf || 'N/I'} • CRC: {contrib.CRC}
+                            {contrib.assertiva_divergencia_nome && (
+                              <span className="block text-amber-700 font-medium text-[11px] mt-0.5">
+                                ⚠ {contrib.assertiva_divergencia_nome}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -432,7 +456,20 @@ export function DebitDetailsSheet({
                                 ) : (
                                   <Phone className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
                                 )}
-                                {c.valor}
+                                <span className="flex-1 font-mono">{c.valor}</span>
+                                {c.whatsapp && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1 py-0 bg-emerald-50 text-emerald-700 border-emerald-300"
+                                  >
+                                    Zap
+                                  </Badge>
+                                )}
+                                {c.valido === false && (
+                                  <Badge variant="destructive" className="text-[9px] px-1 py-0">
+                                    Bloq.
+                                  </Badge>
+                                )}
                               </div>
                             ))}
                           </div>

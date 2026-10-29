@@ -18,11 +18,23 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { Plus, Trash2, Loader2, Sparkles, Wand2 } from 'lucide-react'
+import {
+  Plus,
+  Trash2,
+  Loader2,
+  Sparkles,
+  Wand2,
+  Coins,
+  AlertTriangle,
+  Skull,
+  CheckCircle2,
+  PhoneCall,
+} from 'lucide-react'
 import {
   addContato,
   deleteContato,
   logHigienizacao,
+  consultarMaisTelefonesManual,
   type ContribuinteWithContatos,
 } from '@/services/contribuintes'
 import { formatContactLabel } from '@/lib/parse-contacts'
@@ -52,9 +64,58 @@ export function ContatoEditor({
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [higienizando, setHigienizando] = useState(false)
   const [assertivaOpen, setAssertivaOpen] = useState(false)
+  const [runningMaisTels, setRunningMaisTels] = useState(false)
 
   if (!contribuinte) return null
   const contatos = contribuinte.contatos || []
+
+  // Alertas cadastrais (Regra 4)
+  const temDivergencia = Boolean(contribuinte.assertiva_divergencia_nome)
+  const temObito = Boolean(contribuinte.obito_provavel)
+  const situacaoCad = contribuinte.situacao_cadastral
+  const hasProtocolo = Boolean(contribuinte.assertiva_ultimo_protocolo)
+
+  const handleMaisTelefonesDireto = async () => {
+    const doc = (contribuinte.CgcCpf || '').replace(/\D/g, '')
+    const proto = contribuinte.assertiva_ultimo_protocolo
+    if (!doc || !proto) {
+      toast({
+        title: 'Protocolo ausente',
+        description: 'Faça primeiro o enriquecimento Assertiva (Localize) para obter o protocolo.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    setRunningMaisTels(true)
+    try {
+      const resp = await consultarMaisTelefonesManual({
+        crc: contribuinte.CRC,
+        documento: doc,
+        protocolo: proto,
+        nome: contribuinte.Nome,
+      })
+
+      if (!resp.sucesso) {
+        throw new Error(resp.error || 'Falha na consulta MaisTelefones')
+      }
+
+      const gravados = resp.gravados || { novosTelefones: [], novosEmails: [] }
+      toast({
+        title: 'MaisTelefones concluído',
+        description: `${gravados.novosTelefones.length} novos telefones gravados com origem Assertiva - MaisTelefones.`,
+      })
+      onSaved()
+    } catch (e: any) {
+      toast({
+        title: 'Erro em MaisTelefones',
+        description: e.message || 'Falha ao consultar.',
+        variant: 'destructive',
+      })
+    } finally {
+      setRunningMaisTels(false)
+    }
+  }
 
   const handleHigienizarIndividual = async () => {
     setHigienizando(true)
@@ -123,8 +184,65 @@ export function ContatoEditor({
           <DialogTitle>Contatos — {contribuinte.Nome || 'Sem nome'}</DialogTitle>
           <DialogDescription>
             CRC: {contribuinte.CRC} • CPF/CNPJ: {contribuinte.CgcCpf || 'N/I'}
+            {contribuinte.assertiva_consultado_em && (
+              <span className="block text-[11px] text-muted-foreground mt-0.5">
+                Assertiva consultada em:{' '}
+                {new Date(contribuinte.assertiva_consultado_em).toLocaleDateString('pt-BR')}
+              </span>
+            )}
           </DialogDescription>
         </DialogHeader>
+
+        {/* Alertas cadastrais Assertiva (Regra 4) */}
+        {(temDivergencia ||
+          temObito ||
+          (situacaoCad && situacaoCad.toLowerCase() !== 'regular')) && (
+          <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-md text-xs space-y-1 text-amber-900">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              Alerta Cadastral Assertiva:
+            </div>
+            {temObito && (
+              <div className="flex items-center gap-1.5 text-rose-700 font-bold">
+                <Skull className="w-3.5 h-3.5" />
+                Óbito Provável registrado na base oficial!
+              </div>
+            )}
+            {situacaoCad && (
+              <div>
+                Situação Cadastral: <strong className="font-semibold">{situacaoCad}</strong>
+              </div>
+            )}
+            {temDivergencia && (
+              <div className="text-amber-800">{contribuinte.assertiva_divergencia_nome}</div>
+            )}
+          </div>
+        )}
+
+        {/* Ação Manual MaisTelefones (Regra 1 e 3) com aviso de custo */}
+        {hasProtocolo && (
+          <div className="p-2 bg-slate-50 border border-slate-200 rounded-md text-xs flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-slate-700">
+              <Coins className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>MaisTelefones disponível (tarifa adicional)</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleMaisTelefonesDireto}
+              disabled={runningMaisTels}
+              className="h-7 text-xs border-amber-300 text-amber-900 bg-amber-50/50 hover:bg-amber-100"
+              title="Ação manual: busca telefones adicionais com cobrança extra"
+            >
+              {runningMaisTels ? (
+                <Loader2 className="w-3 h-3 animate-spin mr-1" />
+              ) : (
+                <Coins className="w-3 h-3 text-amber-600 mr-1" />
+              )}
+              MaisTelefones
+            </Button>
+          </div>
+        )}
 
         <div className="space-y-2 max-h-[300px] overflow-y-auto">
           {contatos.length === 0 ? (
@@ -140,9 +258,39 @@ export function ContatoEditor({
                 <Badge variant="outline" className="text-[10px] whitespace-nowrap">
                   {formatContactLabel(ct.tipo)}
                 </Badge>
-                <span className="text-sm flex-1 truncate">{ct.valor}</span>
+                <span className="text-sm flex-1 truncate">
+                  {ct.valor}
+                  {ct.operadora && (
+                    <span className="text-[10px] text-muted-foreground ml-1.5">
+                      ({ct.operadora})
+                    </span>
+                  )}
+                </span>
+                {ct.whatsapp && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] bg-emerald-50 text-emerald-700 border-emerald-300"
+                  >
+                    WhatsApp
+                  </Badge>
+                )}
+                {ct.tipo_vinculo === 'Terceiro' && (
+                  <Badge variant="outline" className="text-[9px] bg-slate-100 text-slate-700">
+                    Terceiro
+                  </Badge>
+                )}
+                {ct.valido === false && (
+                  <Badge variant="destructive" className="text-[9px]">
+                    Bloqueado
+                  </Badge>
+                )}
+                {ct.origem && ct.origem.includes('Assertiva') && (
+                  <Badge variant="secondary" className="text-[9px]">
+                    {ct.origem.includes('MaisTelefones') ? 'MaisTel' : 'Assertiva'}
+                  </Badge>
+                )}
                 {ct.principal && (
-                  <Badge variant="default" className="text-[10px]">
+                  <Badge variant="default" className="text-[9px]">
                     Principal
                   </Badge>
                 )}

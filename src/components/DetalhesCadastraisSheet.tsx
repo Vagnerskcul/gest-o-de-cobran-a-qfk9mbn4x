@@ -20,6 +20,8 @@ import {
   Layers,
   ArrowUpRight,
   Receipt,
+  AlertTriangle,
+  Skull,
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 
@@ -308,9 +310,30 @@ export function DetalhesCadastraisSheet({
                   <span className="text-muted-foreground block">Tipo Pessoa / Situação:</span>
                   <span className="font-medium text-slate-900">
                     {contribuinte.TpPessoa === 'J' ? 'Jurídica' : 'Física'}{' '}
-                    {contribuinte.Situacao ? `• ${contribuinte.Situacao}` : ''}
+                    {(contribuinte as any).situacao_cadastral || contribuinte.Situacao
+                      ? `• ${(contribuinte as any).situacao_cadastral || contribuinte.Situacao}`
+                      : ''}
                   </span>
                 </div>
+
+                {/* Alerta de divergência ou óbito provável (Regra 4) */}
+                {((contribuinte as any).obito_provavel ||
+                  (contribuinte as any).assertiva_divergencia_nome) && (
+                  <div className="col-span-2 p-2.5 bg-amber-50 border border-amber-300 rounded-md text-xs space-y-1 text-amber-900">
+                    {(contribuinte as any).obito_provavel && (
+                      <div className="flex items-center gap-1.5 text-rose-700 font-bold">
+                        <Skull className="w-3.5 h-3.5" />
+                        Alerta: Óbito Provável identificado pela Assertiva!
+                      </div>
+                    )}
+                    {(contribuinte as any).assertiva_divergencia_nome && (
+                      <div className="flex items-start gap-1.5 text-amber-900">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span>{(contribuinte as any).assertiva_divergencia_nome}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div>
                   <span className="text-muted-foreground block">Data de Nascimento:</span>
                   <span className="font-medium text-slate-900 flex items-center gap-1">
