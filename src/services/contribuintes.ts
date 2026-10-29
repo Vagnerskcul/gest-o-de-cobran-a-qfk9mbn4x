@@ -56,7 +56,7 @@ export async function fetchContribuintesEnriquecimento(
   page: number,
   pageSize: number,
 ): Promise<FetchResult> {
-  const { data, error } = await supabase.rpc('get_contribuintes_enriquecimento', {
+  const { data, error } = await (supabase.rpc as any)('get_contribuintes_enriquecimento', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,
@@ -91,7 +91,7 @@ export async function fetchContribuintesEnriquecimento(
 export async function fetchAllContribuinteCrcs(
   filters: EnriquecimentoFilterState,
 ): Promise<number[]> {
-  const { data, error } = await supabase.rpc('get_enriquecimento_all_crcs', {
+  const { data, error } = await (supabase.rpc as any)('get_enriquecimento_all_crcs', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,
@@ -104,7 +104,7 @@ export async function fetchAllContribuinteCrcs(
 export async function fetchContribuintesForExport(
   filters: EnriquecimentoFilterState,
 ): Promise<{ crc: number; cgccpf: string | null }[]> {
-  const { data, error } = await supabase.rpc('get_enriquecimento_export', {
+  const { data, error } = await (supabase.rpc as any)('get_enriquecimento_export', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_carteira_ids: filters.carteiraIds.length > 0 ? filters.carteiraIds : null,

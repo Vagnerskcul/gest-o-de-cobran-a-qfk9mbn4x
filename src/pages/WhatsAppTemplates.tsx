@@ -64,6 +64,7 @@ export default function WhatsAppTemplates() {
     texto_completo: '',
     header_type: 'NONE',
     header_media_url: '',
+    parameter_format: 'auto',
   })
   const [mapeamentoVariaveis, setMapeamentoVariaveis] = useState<VariableMapping>({})
 
@@ -129,6 +130,7 @@ export default function WhatsAppTemplates() {
       texto_completo: '',
       header_type: 'NONE',
       header_media_url: '',
+      parameter_format: 'auto',
     })
     setMapeamentoVariaveis({})
     setOpenTemplate(true)
@@ -146,6 +148,7 @@ export default function WhatsAppTemplates() {
       texto_completo: t.texto_completo || '',
       header_type: t.header_type || 'NONE',
       header_media_url: t.header_media_url || '',
+      parameter_format: t.parameter_format || 'auto',
     })
     setMapeamentoVariaveis((t.mapeamento_variaveis as VariableMapping) || {})
     setOpenTemplate(true)
@@ -182,6 +185,7 @@ export default function WhatsAppTemplates() {
       texto_completo: formTemplate.texto_completo,
       header_type: formTemplate.header_type || 'NONE',
       header_media_url: formTemplate.header_type === 'IMAGE' ? formTemplate.header_media_url : null,
+      parameter_format: formTemplate.parameter_format || 'auto',
       mapeamento_variaveis: mapeamentoVariaveis,
     }
 
@@ -379,6 +383,7 @@ export default function WhatsAppTemplates() {
                     <TableHead>Nome do Template (Meta)</TableHead>
                     <TableHead>Tipo / Finalidade</TableHead>
                     <TableHead>Cabeçalho (Header)</TableHead>
+                    <TableHead>Formato Parâmetros</TableHead>
                     <TableHead>Texto Completo (Exemplo)</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
@@ -386,7 +391,7 @@ export default function WhatsAppTemplates() {
                 <TableBody>
                   {templates.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center p-8 text-muted-foreground">
+                      <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
                         Nenhum template do WhatsApp cadastrado.
                       </TableCell>
                     </TableRow>
@@ -421,6 +426,24 @@ export default function WhatsAppTemplates() {
                           ) : (
                             <span className="text-xs text-muted-foreground">Nenhum</span>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={
+                              t.parameter_format === 'named'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200 text-[11px]'
+                                : t.parameter_format === 'positional'
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200 text-[11px]'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 text-[11px]'
+                            }
+                          >
+                            {t.parameter_format === 'named'
+                              ? 'Nomeado'
+                              : t.parameter_format === 'positional'
+                                ? 'Posicional'
+                                : 'Automático'}
+                          </Badge>
                         </TableCell>
                         <TableCell className="max-w-[300px]">
                           <div className="flex flex-col gap-1.5">
@@ -495,6 +518,33 @@ export default function WhatsAppTemplates() {
                 value={formTemplate.nome_meta}
                 onChange={(e) => setFormTemplate({ ...formTemplate, nome_meta: e.target.value })}
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Formato dos parâmetros</Label>
+              <Select
+                value={formTemplate.parameter_format || 'auto'}
+                onValueChange={(v) => setFormTemplate({ ...formTemplate, parameter_format: v })}
+              >
+                <SelectTrigger className="bg-white">
+                  <SelectValue placeholder="Selecione o formato..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">
+                    Automático (tenta posicional com fallback para nomeado)
+                  </SelectItem>
+                  <SelectItem value="named">
+                    Nomeado (parameter_name obrigatório, ex: refis_2026_cadastro)
+                  </SelectItem>
+                  <SelectItem value="positional">
+                    Posicional (apenas type text, ex: prorrogacao_contrato)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Define como os parâmetros do corpo da mensagem serão transmitidos para a API da
+                Meta.
+              </p>
             </div>
 
             {/* Cabeçalho de Mídia / Imagem */}

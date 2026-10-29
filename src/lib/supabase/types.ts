@@ -490,6 +490,70 @@ export type Database = {
           },
         ]
       }
+      disparos_meta: {
+        Row: {
+          acao_id: string | null
+          carteira_id: string | null
+          contribuinte_crc: number | null
+          created_at: string
+          debito_id: number | null
+          id: string
+          mensagem_erro: string | null
+          meta_message_id: string | null
+          payload_enviado: Json | null
+          status: string
+          telefone_destino: string | null
+        }
+        Insert: {
+          acao_id?: string | null
+          carteira_id?: string | null
+          contribuinte_crc?: number | null
+          created_at?: string
+          debito_id?: number | null
+          id?: string
+          mensagem_erro?: string | null
+          meta_message_id?: string | null
+          payload_enviado?: Json | null
+          status?: string
+          telefone_destino?: string | null
+        }
+        Update: {
+          acao_id?: string | null
+          carteira_id?: string | null
+          contribuinte_crc?: number | null
+          created_at?: string
+          debito_id?: number | null
+          id?: string
+          mensagem_erro?: string | null
+          meta_message_id?: string | null
+          payload_enviado?: Json | null
+          status?: string
+          telefone_destino?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'disparos_meta_acao_id_fkey'
+            columns: ['acao_id']
+            isOneToOne: false
+            referencedRelation: 'acoes_carteira'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_meta_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_meta_contribuinte_crc_fkey'
+            columns: ['contribuinte_crc']
+            isOneToOne: false
+            referencedRelation: 'Contribuintes'
+            referencedColumns: ['CRC']
+          },
+        ]
+      }
       email_templates: {
         Row: {
           assunto: string
