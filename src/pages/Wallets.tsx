@@ -9,9 +9,14 @@ import {
   ChevronRight,
   Check,
   Receipt,
+  Users,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { useAuth } from '@/hooks/use-auth'
 import {
   Table,
   TableBody,
@@ -49,6 +54,7 @@ import { toast } from 'sonner'
 type ViewMode = 'grid' | 'list'
 
 export default function Wallets() {
+  const { user, isOperador, canManageWallets } = useAuth()
   const [carteiras, setCarteiras] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
@@ -99,13 +105,44 @@ export default function Wallets() {
     setLoading(true)
     const { data: carteiras, error } = await supabase
       .from('carteiras')
-      .select('id, nome, responsavel, status, created_at, total_cadastros, total_valor')
+      .select('id, nome, responsavel, status, created_at, total_cadastros, total_valor, user_id')
       .neq('status', 'Excluída')
       .order('created_at', { ascending: false })
 
     if (error || !carteiras) {
       setLoading(false)
       return
+    }
+
+    // Carregar relações de usuários responsáveis de carteira_usuarios
+    const { data: carteiraUsuariosData } = await (supabase as any)
+      .from('carteira_usuarios')
+      .select('carteira_id, user_id')
+
+    // Carregar todos os perfis para resolução de nomes
+    const { data: perfisData } = await supabase.from('perfis').select('id, nome, role')
+
+    const perfisMap = new Map<string, { nome: string; role: string }>()
+    if (perfisData) {
+      perfisData.forEach((p) => {
+        perfisMap.set(p.id, { nome: p.nome, role: p.role })
+      })
+    }
+
+    // Mapear responsáveis por carteira (Set de userIds)
+    const responsaveisMap = new Map<string, Array<{ id: string; nome: string; role: string }>>()
+    if (carteiraUsuariosData) {
+      carteiraUsuariosData.forEach((cu: any) => {
+        const perf = perfisMap.get(cu.user_id)
+        const item = perf
+          ? { id: cu.user_id, nome: perf.nome, role: perf.role }
+          : { id: cu.user_id, nome: 'Usuário', role: 'Operador' }
+        const arr = responsaveisMap.get(cu.carteira_id) || []
+        if (!arr.some((x) => x.id === cu.user_id)) {
+          arr.push(item)
+        }
+        responsaveisMap.set(cu.carteira_id, arr)
+      })
     }
 
     // Carregar itens consolidados por carteira de carteira_itens
@@ -162,8 +199,25 @@ export default function Wallets() {
       const cancelado = 0
       const aReceber = Math.max(0, total - arrecadado - parcelado - cancelado)
 
+      const responsaveisList = responsaveisMap.get(c.id) || []
+      // Se não houver em carteira_usuarios, verificar criador user_id ou campo texto responsavel
+      if (responsaveisList.length === 0 && c.user_id) {
+        const perf = perfisMap.get(c.user_id)
+        if (perf) {
+          responsaveisList.push({ id: c.user_id, nome: perf.nome, role: perf.role })
+        }
+      }
+
+      // Verificar se o usuário atual é responsável por esta carteira
+      const isMyWallet = !!(
+        user?.id &&
+        (c.user_id === user.id || responsaveisList.some((r) => r.id === user.id))
+      )
+
       return {
         ...c,
+        responsaveisList,
+        isMyWallet,
         qtdDebitos,
         kpi: {
           total,
@@ -315,19 +369,60 @@ export default function Wallets() {
                           </div>
                           <CardHeader className="pb-3 border-b border-border/40">
                             <div className="flex justify-between items-start pr-8">
-                              <CardTitle className="text-lg leading-tight group-hover:text-primary transition-colors">
-                                {carteira.nome}
-                              </CardTitle>
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <CardTitle className="text-lg leading-tight group-hover:text-primary transition-colors">
+                                    {carteira.nome}
+                                  </CardTitle>
+                                  {isOperador && carteira.isMyWallet && (
+                                    <Badge className="bg-emerald-600 text-white hover:bg-emerald-700 text-[10px] font-semibold">
+                                      Minha Carteira
+                                    </Badge>
+                                  )}
+                                  {isOperador && !carteira.isMyWallet && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] text-muted-foreground border-slate-300"
+                                    >
+                                      Apenas visualização
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <CardDescription className="flex items-center justify-between mt-1">
-                              <span className="flex items-center gap-1">
-                                <Clock className="w-3 h-3" />{' '}
-                                {format(new Date(carteira.created_at), 'dd/MM/yyyy')}
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <User className="w-3 h-3" />{' '}
-                                {carteira.responsavel || 'Não atribuído'}
-                              </span>
+                            <CardDescription className="space-y-1.5 mt-2">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground">
+                                  <Clock className="w-3 h-3" />{' '}
+                                  {format(new Date(carteira.created_at), 'dd/MM/yyyy')}
+                                </span>
+                              </div>
+                              {/* Responsáveis em chips */}
+                              <div className="flex items-start gap-1 text-xs">
+                                <Users className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                                <div className="flex flex-wrap gap-1">
+                                  {carteira.responsaveisList.length > 0 ? (
+                                    carteira.responsaveisList.map((r: any) => (
+                                      <span
+                                        key={r.id}
+                                        className={cn(
+                                          'text-[11px] px-1.5 py-0.2 rounded-full border',
+                                          r.id === user?.id
+                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-medium'
+                                            : 'bg-slate-50 text-slate-700 border-slate-200',
+                                        )}
+                                        title={`${r.nome} (${r.role})`}
+                                      >
+                                        {r.nome.split(' ')[0]}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="text-muted-foreground italic text-[11px]">
+                                      {carteira.responsavel || 'Não atribuído'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </CardDescription>
                           </CardHeader>
                           <CardContent className="pt-4">
@@ -335,6 +430,11 @@ export default function Wallets() {
                               <span className="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full">
                                 {carteira.status}
                               </span>
+                              {isOperador && !carteira.isMyWallet && (
+                                <span className="text-[11px] text-amber-700 flex items-center gap-1 font-medium bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                                  <Lock className="w-3 h-3" /> Acesso restrito
+                                </span>
+                              )}
                             </div>
                             <div className="grid grid-cols-2 gap-3 mb-4">
                               <div className="flex flex-col">
@@ -357,9 +457,26 @@ export default function Wallets() {
                             <div className="mt-2">
                               <Button
                                 variant="outline"
-                                className="w-full text-primary border-primary/20 hover:bg-primary/5 justify-between group-hover:border-primary/40"
+                                className={cn(
+                                  'w-full justify-between',
+                                  isOperador && !carteira.isMyWallet
+                                    ? 'text-muted-foreground border-dashed hover:bg-slate-100'
+                                    : 'text-primary border-primary/20 hover:bg-primary/5 group-hover:border-primary/40',
+                                )}
                               >
-                                Acessar Carteira <ChevronRight className="w-4 h-4" />
+                                {isOperador && !carteira.isMyWallet ? (
+                                  <>
+                                    <span className="flex items-center gap-1">
+                                      <Lock className="w-3.5 h-3.5" /> Bloqueado para Operador
+                                    </span>
+                                    <ChevronRight className="w-4 h-4 opacity-50" />
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>Acessar Carteira</span>
+                                    <ChevronRight className="w-4 h-4" />
+                                  </>
+                                )}
                               </Button>
                             </div>
                           </CardContent>
@@ -395,17 +512,19 @@ export default function Wallets() {
                   </Tooltip>
                 ))}
               </TooltipProvider>
-              <Link to="/pesquisar-debitos">
-                <Card className="h-full border-dashed bg-slate-50 flex items-center justify-center text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors min-h-[250px] shadow-none cursor-pointer">
-                  <div className="flex flex-col items-center gap-2 p-6 text-center">
-                    <Filter className="w-8 h-8 mb-2 opacity-50" />
-                    <p className="font-medium">Criar Nova Carteira</p>
-                    <p className="text-xs opacity-70">
-                      Pesquise débitos no sistema tributário e gere uma nova carteira.
-                    </p>
-                  </div>
-                </Card>
-              </Link>
+              {canManageWallets && (
+                <Link to="/pesquisar-debitos">
+                  <Card className="h-full border-dashed bg-slate-50 flex items-center justify-center text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors min-h-[250px] shadow-none cursor-pointer">
+                    <div className="flex flex-col items-center gap-2 p-6 text-center">
+                      <Filter className="w-8 h-8 mb-2 opacity-50" />
+                      <p className="font-medium">Criar Nova Carteira</p>
+                      <p className="text-xs opacity-70">
+                        Pesquise débitos no sistema tributário e gere uma nova carteira.
+                      </p>
+                    </div>
+                  </Card>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="bg-white border border-border rounded-lg shadow-sm overflow-hidden">
@@ -414,10 +533,11 @@ export default function Wallets() {
                   <TableRow>
                     <TableHead className="w-12"></TableHead>
                     <TableHead>Nome</TableHead>
-                    <TableHead>Responsável</TableHead>
+                    <TableHead>Responsáveis</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Qtd Débitos</TableHead>
                     <TableHead className="text-right">Valor Total</TableHead>
+                    <TableHead className="text-right">Permissão</TableHead>
                     <TableHead className="text-right">Recuperação</TableHead>
                     <TableHead className="w-[100px]"></TableHead>
                   </TableRow>
@@ -445,9 +565,40 @@ export default function Wallets() {
                           />
                         </TableCell>
                         <TableCell className="font-medium text-slate-800">
-                          {carteira.nome}
+                          <div className="flex items-center gap-2">
+                            <span>{carteira.nome}</span>
+                            {isOperador && carteira.isMyWallet && (
+                              <Badge className="bg-emerald-600 text-white hover:bg-emerald-700 text-[10px] font-semibold py-0">
+                                Minha
+                              </Badge>
+                            )}
+                          </div>
                         </TableCell>
-                        <TableCell>{carteira.responsavel || 'N/I'}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1 max-w-[200px]">
+                            {carteira.responsaveisList.length > 0 ? (
+                              carteira.responsaveisList.map((r: any) => (
+                                <Badge
+                                  key={r.id}
+                                  variant="outline"
+                                  className={cn(
+                                    'text-[10px] py-0 px-1 font-normal',
+                                    r.id === user?.id
+                                      ? 'border-emerald-400 bg-emerald-50 text-emerald-800 font-semibold'
+                                      : 'text-slate-700',
+                                  )}
+                                  title={`${r.nome} (${r.role})`}
+                                >
+                                  {r.nome.split(' ')[0]}
+                                </Badge>
+                              ))
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                {carteira.responsavel || 'N/I'}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell>
                           <span className="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full">
                             {carteira.status}
@@ -457,16 +608,46 @@ export default function Wallets() {
                         <TableCell className="text-right font-medium">
                           {formatCurrency(carteira.kpi.total)}
                         </TableCell>
+                        <TableCell className="text-right">
+                          {isOperador && !carteira.isMyWallet ? (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] text-amber-700 border-amber-300 bg-amber-50"
+                            >
+                              <Lock className="w-2.5 h-2.5 mr-1" /> Restrito
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] text-emerald-700 border-emerald-300 bg-emerald-50"
+                            >
+                              <ShieldCheck className="w-2.5 h-2.5 mr-1" /> Acesso total
+                            </Badge>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right text-emerald-600 font-medium">
                           {carteira.kpi.recoveryPercentage.toFixed(1)}%
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant={isOperador && !carteira.isMyWallet ? 'outline' : 'ghost'}
                             onClick={() => navigate(`/wallets/${carteira.id}`)}
+                            className={cn(
+                              isOperador &&
+                                !carteira.isMyWallet &&
+                                'text-muted-foreground opacity-70',
+                            )}
                           >
-                            Acessar <ChevronRight className="w-4 h-4 ml-1" />
+                            {isOperador && !carteira.isMyWallet ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5 mr-1" /> Bloqueado
+                              </>
+                            ) : (
+                              <>
+                                Acessar <ChevronRight className="w-4 h-4 ml-1" />
+                              </>
+                            )}
                           </Button>
                         </TableCell>
                       </TableRow>

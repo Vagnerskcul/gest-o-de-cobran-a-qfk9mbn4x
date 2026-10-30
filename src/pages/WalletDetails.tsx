@@ -16,7 +16,9 @@ import {
   ArrowDown,
   Eye,
   GitCommitHorizontal,
+  ShieldAlert,
 } from 'lucide-react'
+import { useAuth } from '@/hooks/use-auth'
 import {
   Table,
   TableBody,
@@ -82,6 +84,7 @@ import { checkAssertivaConfig } from '@/services/contribuintes'
 export default function WalletDetails() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { user, isOperador, canManageWallets } = useAuth()
 
   const [carteira, setCarteira] = useState<any>(null)
   const [debitos, setDebitos] = useState<any[]>([])
@@ -89,6 +92,7 @@ export default function WalletDetails() {
   const [selectedDebitos, setSelectedDebitos] = useState<number[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDebitId, setSelectedDebitId] = useState<number | null>(null)
+  const [accessDenied, setAccessDenied] = useState(false)
 
   // Painel lateral de Detalhes Cadastrais (Imóvel / Contribuinte)
   const [detalhesCadastraisOpen, setDetalhesCadastraisOpen] = useState(false)
@@ -151,6 +155,34 @@ export default function WalletDetails() {
 
     const { data: cartData } = await supabase.from('carteiras').select('*').eq('id', id).single()
     setCarteira(cartData)
+
+    // Validar se Operador tem permissão para acessar esta carteira
+    if (cartData && isOperador && !canManageWallets && user?.id) {
+      // Checar se o operador é criador ou consta em carteira_usuarios
+      const isCreator = cartData.user_id === user.id
+      let isAssigned = false
+
+      if (!isCreator) {
+        const { data: cuCheck } = await (supabase as any)
+          .from('carteira_usuarios')
+          .select('user_id')
+          .eq('carteira_id', id)
+          .eq('user_id', user.id)
+          .maybeSingle()
+        if (cuCheck) {
+          isAssigned = true
+        }
+      }
+
+      if (!isCreator && !isAssigned) {
+        setAccessDenied(true)
+        setLoading(false)
+        return
+      }
+    }
+
+    setAccessDenied(false)
+
     if (cartData) {
       setEditData({
         nome: cartData.nome,
@@ -655,6 +687,33 @@ export default function WalletDetails() {
     return (
       <div className="flex h-full items-center justify-center bg-[#F9FAFB]">
         <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full bg-[#F9FAFB] p-6 text-center">
+        <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mb-4 shadow-sm">
+          <ShieldAlert className="w-8 h-8" />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-900 mb-2">
+          Você não tem acesso a esta carteira
+        </h2>
+        <p className="text-muted-foreground max-w-md mb-6 text-sm">
+          Como usuário <strong>Operador</strong>, você só pode acessar e trabalhar nas carteiras
+          atribuídas a você. Solicite inclusão a um Gerente ou Administrador.
+        </p>
+        <div className="flex gap-3">
+          <Link to="/wallets">
+            <Button className="gap-2">
+              <ArrowLeft className="w-4 h-4" /> Voltar para Carteiras
+            </Button>
+          </Link>
+          <Link to="/pesquisar-debitos">
+            <Button variant="outline">Consultar Débitos</Button>
+          </Link>
+        </div>
       </div>
     )
   }

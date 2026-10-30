@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useAuth } from '@/hooks/use-auth'
 import {
   Landmark,
   Search,
@@ -61,6 +62,8 @@ type SortField =
 type SortDirection = 'asc' | 'desc'
 
 export default function CarteiraDebitos() {
+  const { canManageWallets } = useAuth()
+
   // Filtros
   const [setorOrigem, setSetorOrigem] = useState<SetorOrigemType>('Imobiliario')
   const [exercicioIni, setExercicioIni] = useState('')
@@ -724,22 +727,24 @@ export default function CarteiraDebitos() {
 
               {totalRecords > 0 && (
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => {
-                      if (selectedIds.size === 0) {
-                        toast.warning('Selecione ao menos um cadastro para gerar a carteira.')
-                        return
-                      }
-                      setGerarCarteiraOpen(true)
-                    }}
-                    disabled={selectedIds.size === 0}
-                    className="gap-1.5 bg-primary hover:bg-primary/90 text-white font-semibold"
-                  >
-                    <Briefcase className="w-4 h-4" />
-                    Gerar Carteira de Cobrança ({selectedIds.size})
-                  </Button>
+                  {canManageWallets && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => {
+                        if (selectedIds.size === 0) {
+                          toast.warning('Selecione ao menos um cadastro para gerar a carteira.')
+                          return
+                        }
+                        setGerarCarteiraOpen(true)
+                      }}
+                      disabled={selectedIds.size === 0}
+                      className="gap-1.5 bg-primary hover:bg-primary/90 text-white font-semibold"
+                    >
+                      <Briefcase className="w-4 h-4" />
+                      Gerar Carteira de Cobrança ({selectedIds.size})
+                    </Button>
+                  )}
 
                   <Button
                     variant="outline"

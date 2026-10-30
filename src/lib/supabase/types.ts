@@ -203,6 +203,32 @@ export type Database = {
           },
         ]
       }
+      carteira_usuarios: {
+        Row: {
+          carteira_id: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          carteira_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          carteira_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'carteira_usuarios_carteira_id_fkey'
+            columns: ['carteira_id']
+            isOneToOne: false
+            referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       carteiras: {
         Row: {
           created_at: string
@@ -1074,6 +1100,7 @@ export type Database = {
         Args: { p_carteira_id: string; p_debito_ids: number[] }
         Returns: Json
       }
+      can_manage_carteiras: { Args: { p_user_id?: string }; Returns: boolean }
       create_user_by_admin: {
         Args: {
           p_cpf: string
@@ -1186,6 +1213,10 @@ export type Database = {
         }[]
       }
       is_admin: { Args: { p_user_id?: string }; Returns: boolean }
+      is_user_on_carteira: {
+        Args: { p_carteira_id: string; p_user_id?: string }
+        Returns: boolean
+      }
       limpar_dados_importacao: { Args: never; Returns: undefined }
       merge_carteiras:
         | {

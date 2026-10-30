@@ -175,6 +175,24 @@ export async function criarCarteiraDeConsulta(params: {
 
   const totalValor = itens.reduce((acc, it) => acc + (Number(it.TotalDebito) || 0), 0)
 
+  // Validar permissão para gerenciar/criar carteiras
+  const { data: authData } = await supabase.auth.getUser()
+  const callerUid = authData?.user?.id || userId
+  if (callerUid) {
+    const { data: perfilCaller } = await supabase
+      .from('perfis')
+      .select('role')
+      .eq('id', callerUid)
+      .maybeSingle()
+    const callerRole = (perfilCaller?.role || '').toLowerCase()
+    if (callerRole === 'operador') {
+      return {
+        success: false,
+        error: 'Operadores não têm permissão para criar carteiras de cobrança.',
+      }
+    }
+  }
+
   // 1. Inserir a carteira
   const { data: carteira, error: cartErr } = await supabase
     .from('carteiras')
