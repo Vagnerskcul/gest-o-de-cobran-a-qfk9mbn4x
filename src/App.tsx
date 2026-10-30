@@ -22,7 +22,7 @@ import { ThemeProvider } from '@/components/ThemeProvider'
 import CarteiraDebitos from './pages/CarteiraDebitos'
 
 const AppRoutes = () => {
-  const { user, loading } = useAuth()
+  const { user, loading, canAccessConfig } = useAuth()
 
   if (loading) return null
 
@@ -41,7 +41,10 @@ const AppRoutes = () => {
         <Route path="/disparos" element={<Disparos />} />
         <Route path="/higienizacao" element={<Navigate to="/wallets" replace />} />
         <Route path="/enriquecimento" element={<Navigate to="/wallets" replace />} />
-        <Route path="/configuracoes" element={<Configuracoes />} />
+        <Route
+          path="/configuracoes"
+          element={canAccessConfig ? <Configuracoes /> : <Navigate to="/wallets" replace />}
+        />
         <Route path="/templates/email" element={<EmailTemplates />} />
         <Route path="/templates/whatsapp" element={<WhatsAppTemplates />} />
         <Route path="/templates/sms" element={<SmsTemplates />} />

@@ -12,9 +12,11 @@ import {
   Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 
 export function SideNav() {
   const location = useLocation()
+  const { canAccessConfig } = useAuth()
 
   const topNavItems = [
     {
@@ -88,21 +90,23 @@ export function SideNav() {
           <div className="text-[10px] text-muted-foreground font-semibold uppercase text-center mb-1 w-full">
             Sistema
           </div>
-          <Link
-            to="/configuracoes"
-            title="Configurações"
-            className={cn(
-              'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
-              location.pathname.startsWith('/configuracoes')
-                ? 'text-primary bg-primary/10'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <Settings className="w-5 h-5" />
-            {location.pathname.startsWith('/configuracoes') && (
-              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
-            )}
-          </Link>
+          {canAccessConfig && (
+            <Link
+              to="/configuracoes"
+              title="Configurações"
+              className={cn(
+                'p-2.5 flex items-center justify-center rounded-md transition-colors relative group',
+                location.pathname.startsWith('/configuracoes')
+                  ? 'text-primary bg-primary/10'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              <Settings className="w-5 h-5" />
+              {location.pathname.startsWith('/configuracoes') && (
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />
+              )}
+            </Link>
+          )}
 
           <Link
             to="/profile"

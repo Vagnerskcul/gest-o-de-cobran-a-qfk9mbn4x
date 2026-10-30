@@ -494,6 +494,7 @@ export type Database = {
         Row: {
           acao_id: string | null
           carteira_id: string | null
+          carteira_item_id: string | null
           contribuinte_crc: number | null
           created_at: string
           debito_id: number | null
@@ -503,10 +504,12 @@ export type Database = {
           payload_enviado: Json | null
           status: string
           telefone_destino: string | null
+          tipo: string | null
         }
         Insert: {
           acao_id?: string | null
           carteira_id?: string | null
+          carteira_item_id?: string | null
           contribuinte_crc?: number | null
           created_at?: string
           debito_id?: number | null
@@ -516,10 +519,12 @@ export type Database = {
           payload_enviado?: Json | null
           status?: string
           telefone_destino?: string | null
+          tipo?: string | null
         }
         Update: {
           acao_id?: string | null
           carteira_id?: string | null
+          carteira_item_id?: string | null
           contribuinte_crc?: number | null
           created_at?: string
           debito_id?: number | null
@@ -529,6 +534,7 @@ export type Database = {
           payload_enviado?: Json | null
           status?: string
           telefone_destino?: string | null
+          tipo?: string | null
         }
         Relationships: [
           {
@@ -543,6 +549,13 @@ export type Database = {
             columns: ['carteira_id']
             isOneToOne: false
             referencedRelation: 'carteiras'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'disparos_meta_carteira_item_id_fkey'
+            columns: ['carteira_item_id']
+            isOneToOne: false
+            referencedRelation: 'carteira_itens'
             referencedColumns: ['id']
           },
           {

@@ -10,21 +10,16 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { supabase } from '@/lib/supabase/client'
+import { useAuth } from '@/hooks/use-auth'
 import {
   CarteiraDebitoItem,
   CarteiraDebitoFiltros,
   criarCarteiraDeConsulta,
 } from '@/services/tributario'
-import { Loader2, Briefcase, ExternalLink, CheckCircle2 } from 'lucide-react'
+import { Loader2, Briefcase, ExternalLink, CheckCircle2, AlertCircle, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 
@@ -44,13 +39,16 @@ export function GerarCarteiraModal({
   onSuccess,
 }: GerarCarteiraModalProps) {
   const navigate = useNavigate()
+  const { user, canManageWallets, isOperador } = useAuth()
   const [nome, setNome] = useState('')
-  const [responsavel, setResponsavel] = useState<string>('none')
-  const [operadores, setOperadores] = useState<{ id: string; nome: string }[]>([])
+  const [usuariosDisponiveis, setUsuariosDisponiveis] = useState<
+    { id: string; nome: string; role: string }[]
+  >([])
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [createdCarteiraId, setCreatedCarteiraId] = useState<string | null>(null)
 
-  // Suggest default wallet name
+  // Suggest default wallet name and load users
   useEffect(() => {
     if (open) {
       const dateStr = new Date().toLocaleDateString('pt-BR')
@@ -63,15 +61,22 @@ export function GerarCarteiraModal({
       setNome(`Carteira ${setorNome} - ${dateStr}`)
       setCreatedCarteiraId(null)
 
-      // Fetch operators
+      // Fetch all active users (Operadores, Gerentes, Administradores)
       supabase
         .from('perfis')
-        .select('id, nome')
-        .eq('role', 'Operador')
+        .select('id, nome, role')
+        .eq('ativo', true)
         .order('nome')
-        .then(({ data }) => setOperadores(data || []))
+        .then(({ data }) => {
+          const list = data || []
+          setUsuariosDisponiveis(list)
+          // Incluir o usuário criador por padrão
+          if (user?.id) {
+            setSelectedUserIds((prev) => (prev.includes(user.id) ? prev : [...prev, user.id]))
+          }
+        })
     }
-  }, [open, filtros.setorOrigem])
+  }, [open, filtros.setorOrigem, user?.id])
 
   const totalCadastros = selectedItens.length
   const totalValor = selectedItens.reduce((acc, it) => acc + (Number(it.TotalDebito) || 0), 0)
@@ -80,7 +85,18 @@ export function GerarCarteiraModal({
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
 
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    )
+  }
+
   const handleSalvar = async () => {
+    if (!canManageWallets) {
+      toast.error('Operadores não têm permissão para gerar carteiras.')
+      return
+    }
+
     if (!nome.trim()) {
       toast.error('Informe um nome para a carteira de cobrança.')
       return
@@ -94,13 +110,26 @@ export function GerarCarteiraModal({
     setSaving(true)
     try {
       const { data: userRes } = await supabase.auth.getUser()
+      const currentUserId = userRes?.user?.id || user?.id || null
+
+      // Garantir que criador esteja na lista de responsáveis
+      const allResponsaveisIds = Array.from(
+        new Set([...selectedUserIds, ...(currentUserId ? [currentUserId] : [])]),
+      )
+
+      // Montar texto de responsáveis para compatibilidade com carteiras.responsavel
+      const nomesResponsaveis = usuariosDisponiveis
+        .filter((u) => allResponsaveisIds.includes(u.id))
+        .map((u) => u.nome)
+      const responsavelText = nomesResponsaveis.length > 0 ? nomesResponsaveis.join(', ') : null
 
       const res = await criarCarteiraDeConsulta({
         nome: nome.trim(),
-        responsavel: responsavel === 'none' ? null : responsavel,
+        responsavel: responsavelText,
         filtrosOrigem: filtros,
         itens: selectedItens,
-        userId: userRes?.user?.id || null,
+        userId: currentUserId,
+        responsaveisIds: allResponsaveisIds,
       })
 
       if (!res.success || !res.carteiraId) {
@@ -241,25 +270,63 @@ export function GerarCarteiraModal({
               />
             </div>
 
-            {/* Responsável */}
+            {/* Responsáveis - Multi-seleção */}
             <div className="space-y-1.5">
-              <Label htmlFor="responsavel-carteira" className="text-xs font-semibold">
-                Operador Responsável (opcional)
-              </Label>
-              <Select value={responsavel} onValueChange={setResponsavel}>
-                <SelectTrigger id="responsavel-carteira">
-                  <SelectValue placeholder="Selecione um operador..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Não atribuído</SelectItem>
-                  {operadores.map((op) => (
-                    <SelectItem key={op.id} value={op.nome}>
-                      {op.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-primary" />
+                  Responsáveis pela Carteira (Múltiplos)
+                </Label>
+                <span className="text-[11px] text-muted-foreground">
+                  {selectedUserIds.length} selecionado(s)
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Todos os usuários selecionados terão acesso para trabalhar nesta carteira. Você
+                (criador) já está incluído.
+              </p>
+              <div className="max-h-36 overflow-y-auto border rounded-md p-2 space-y-1.5 bg-slate-50/50">
+                {usuariosDisponiveis.map((u) => {
+                  const isChecked = selectedUserIds.includes(u.id)
+                  const isCreator = u.id === user?.id
+                  return (
+                    <label
+                      key={u.id}
+                      className="flex items-center justify-between p-1.5 rounded hover:bg-slate-100 cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          checked={isChecked}
+                          onCheckedChange={() => toggleUserSelection(u.id)}
+                        />
+                        <span className="font-medium text-slate-800">{u.nome}</span>
+                        {isCreator && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] py-0 px-1 bg-primary/10 text-primary"
+                          >
+                            Criador
+                          </Badge>
+                        )}
+                      </div>
+                      <Badge variant="outline" className="text-[10px]">
+                        {u.role}
+                      </Badge>
+                    </label>
+                  )
+                })}
+              </div>
             </div>
+
+            {isOperador && (
+              <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded text-amber-800 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  Usuários com perfil de Operador não podem gerar carteiras. Apenas Gerentes e
+                  Administradores.
+                </span>
+              </div>
+            )}
 
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
@@ -267,7 +334,7 @@ export function GerarCarteiraModal({
               </Button>
               <Button
                 onClick={handleSalvar}
-                disabled={saving || totalCadastros === 0}
+                disabled={saving || totalCadastros === 0 || !canManageWallets}
                 className="gap-2 bg-primary"
               >
                 {saving ? (

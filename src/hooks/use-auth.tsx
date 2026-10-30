@@ -2,12 +2,29 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
 
+export interface PerfilUsuario {
+  id: string
+  nome: string
+  email: string | null
+  cpf: string | null
+  role: string
+  ativo: boolean | null
+}
+
 interface AuthContextType {
   user: User | null
   session: Session | null
+  perfil: PerfilUsuario | null
+  role: string
+  isAdmin: boolean
+  isGerente: boolean
+  isOperador: boolean
+  canManageWallets: boolean
+  canAccessConfig: boolean
   signUp: (email: string, password: string) => Promise<{ error: any }>
   signIn: (email: string, password: string) => Promise<{ error: any }>
   signOut: () => Promise<{ error: any }>
+  refreshPerfil: () => Promise<void>
   loading: boolean
 }
 
@@ -22,20 +39,52 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
+  const [perfil, setPerfil] = useState<PerfilUsuario | null>(null)
   const [loading, setLoading] = useState(true)
+
+  const carregarPerfil = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('perfis')
+        .select('id, nome, email, cpf, role, ativo')
+        .eq('id', userId)
+        .maybeSingle()
+
+      if (!error && data) {
+        setPerfil(data as PerfilUsuario)
+      } else {
+        setPerfil(null)
+      }
+    } catch {
+      setPerfil(null)
+    }
+  }
 
   useEffect(() => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Sincrono dentro do callback conforme instrucao Supabase
       setSession(session)
       setUser(session?.user ?? null)
-      setLoading(false)
+      if (session?.user) {
+        // Chamada assincrona desacoplada
+        carregarPerfil(session.user.id).finally(() => setLoading(false))
+      } else {
+        setPerfil(null)
+        setLoading(false)
+      }
     })
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       setUser(session?.user ?? null)
-      setLoading(false)
+      if (session?.user) {
+        carregarPerfil(session.user.id).finally(() => setLoading(false))
+      } else {
+        setPerfil(null)
+        setLoading(false)
+      }
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -59,8 +108,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return { error }
   }
 
+  const role = perfil?.role || 'Operador'
+  const isAdmin = role === 'Administrador' || role === 'Gestor'
+  const isGerente = role === 'Gerente'
+  const isOperador = role === 'Operador'
+  const canManageWallets = isAdmin || isGerente
+  const canAccessConfig = isAdmin
+
+  const refreshPerfil = async () => {
+    if (user?.id) {
+      await carregarPerfil(user.id)
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ user, session, signUp, signIn, signOut, loading }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        session,
+        perfil,
+        role,
+        isAdmin,
+        isGerente,
+        isOperador,
+        canManageWallets,
+        canAccessConfig,
+        signUp,
+        signIn,
+        signOut,
+        refreshPerfil,
+        loading,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

@@ -334,6 +334,7 @@ function UsuariosTab() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Administrador">Administrador (Acesso Total)</SelectItem>
+                    <SelectItem value="Gerente">Gerente (Gestão de Carteiras)</SelectItem>
                     <SelectItem value="Operador">Operador de Carteira</SelectItem>
                     <SelectItem value="Visualizador">Visualizador (Somente Leitura)</SelectItem>
                   </SelectContent>
@@ -385,8 +386,10 @@ function UsuariosTab() {
                       className={cn(
                         'px-2 py-1 text-xs font-medium rounded-full',
                         u.role === 'Gestor' || u.role === 'Administrador'
-                          ? 'bg-primary/10 text-primary'
-                          : 'bg-slate-100 text-slate-700',
+                          ? 'bg-purple-100 text-purple-800'
+                          : u.role === 'Gerente'
+                            ? 'bg-blue-100 text-blue-800 font-semibold'
+                            : 'bg-slate-100 text-slate-700',
                       )}
                     >
                       {u.role}
@@ -468,6 +471,7 @@ function UsuariosTab() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Administrador">Administrador (Acesso Total)</SelectItem>
+                  <SelectItem value="Gerente">Gerente (Gestão de Carteiras)</SelectItem>
                   <SelectItem value="Operador">Operador de Carteira</SelectItem>
                   <SelectItem value="Visualizador">Visualizador (Somente Leitura)</SelectItem>
                 </SelectContent>

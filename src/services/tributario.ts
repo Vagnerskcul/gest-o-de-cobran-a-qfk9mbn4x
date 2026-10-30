@@ -160,8 +160,9 @@ export async function criarCarteiraDeConsulta(params: {
   filtrosOrigem: CarteiraDebitoFiltros
   itens: CarteiraDebitoItem[]
   userId?: string | null
+  responsaveisIds?: string[]
 }): Promise<CriarCarteiraResultado> {
-  const { nome, responsavel, filtrosOrigem, itens, userId } = params
+  const { nome, responsavel, filtrosOrigem, itens, userId, responsaveisIds } = params
 
   if (!itens || itens.length === 0) {
     return { success: false, error: 'Nenhum cadastro selecionado para criar a carteira.' }
@@ -218,6 +219,27 @@ export async function criarCarteiraDeConsulta(params: {
       console.error('Erro ao inserir itens da carteira:', insErr)
       // Se falhar parcialmente, tenta continuar mas loga
     }
+  }
+
+  // Vincular usuários responsáveis na tabela carteira_usuarios
+  try {
+    const userIdsToBind = new Set<string>()
+    if (userId) userIdsToBind.add(userId)
+    if (responsaveisIds && Array.isArray(responsaveisIds)) {
+      responsaveisIds.forEach((uid) => {
+        if (uid) userIdsToBind.add(uid)
+      })
+    }
+
+    if (userIdsToBind.size > 0) {
+      const inserts = Array.from(userIdsToBind).map((uid) => ({
+        carteira_id: carteira.id,
+        user_id: uid,
+      }))
+      await supabase.from('carteira_usuarios' as any).insert(inserts)
+    }
+  } catch (bindErr) {
+    console.warn('Erro ao vincular usuários responsáveis:', bindErr)
   }
 
   return {
