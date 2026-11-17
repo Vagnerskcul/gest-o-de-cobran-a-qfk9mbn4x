@@ -8,6 +8,10 @@ import {
   EmailCtaButton,
 } from '../_shared/email-formatter.ts'
 import { sendWhatsAppTemplateWithFallback } from '../_shared/whatsapp-sender.ts'
+import {
+  ContribuinteVarsSource,
+  replaceEmailVariables,
+} from '../_shared/email-variable-resolver.ts'
 
 function formatPhone(phone: string): string {
   if (!phone) return ''
@@ -542,14 +546,29 @@ Deno.serve(async (req: Request) => {
         try {
           const transporter = createSmtpTransporter(smtpConfig)
 
-          const subject = (template.assunto || 'REFIS 2026 OURINHOS').replace(
-            /\{\{contribuinte\}\}/gi,
-            contribuinteNome,
+          // Substituir TODAS as variáveis {{...}} do template (teste: usa testName como nome,
+          // os demais campos recebem valores de demonstração coerentes com o canal)
+          const testVarsSource: ContribuinteVarsSource = {
+            nome: contribuinteNome,
+            cpfCnpj: '000.000.000-00',
+            inscricao: '12345',
+            endereco: 'Rua Teste, 100',
+            bairro: 'Centro',
+            tributo: 'IPTU/REFIS',
+            valorTotal: 1500,
+          }
+          const testMapping = template.mapeamento_variaveis || {}
+          const testOverrides: Record<string, string> = {}
+          for (const v of extractTemplateVariables(template.assunto, template.corpo)) {
+            testOverrides[v] = replaceEmailVariables(`{{${v}}}`, testMapping, testVarsSource)
+          }
+
+          const subject = replaceEmailVariables(
+            template.assunto || 'REFIS 2026 OURINHOS',
+            testMapping,
+            testVarsSource,
           )
-          const bodyText = (template.corpo || '').replace(
-            /\{\{contribuinte\}\}/gi,
-            contribuinteNome,
-          )
+          const bodyText = replaceEmailVariables(template.corpo || '', testMapping, testVarsSource)
 
           const headerUrl = body.headerMediaUrl || template.cabecalho_url
           const signature = template.rodape_assinatura
@@ -790,11 +809,24 @@ Deno.serve(async (req: Request) => {
               return
             }
 
-            const subject = (templateEmail?.assunto || 'REFIS 2026 OURINHOS').replace(
-              /\{\{contribuinte\}\}/gi,
-              nome,
+            // Substituir TODAS as variáveis {{...}} (mapeamento salvo + defaults conhecidos)
+            const emailVarsSource: ContribuinteVarsSource = {
+              crc: item.contribuinte_crc,
+              nome: nome,
+              cpfCnpj: item.contribuinte_cpf,
+              valorTotal: item.valor_total_cadastro ?? null,
+            }
+            const emailMapping = templateEmail?.mapeamento_variaveis || {}
+            const subject = replaceEmailVariables(
+              templateEmail?.assunto || 'REFIS 2026 OURINHOS',
+              emailMapping,
+              emailVarsSource,
             )
-            const bodyText = (templateEmail?.corpo || '').replace(/\{\{contribuinte\}\}/gi, nome)
+            const bodyText = replaceEmailVariables(
+              templateEmail?.corpo || '',
+              emailMapping,
+              emailVarsSource,
+            )
 
             const headerUrl =
               campanha.filtros_aplicados?.header_media_url || templateEmail?.cabecalho_url
