@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { GridPaginationSelection } from '@/components/GridPaginationSelection'
 import {
   Dialog,
@@ -36,6 +36,8 @@ import {
   type CampanhaRow,
   type DisparoCampanhaRow,
 } from '@/services/campanhas'
+import { LoteProgresso } from '@/components/campanhas/LoteProgresso'
+import type { CampanhaLoteState } from '@/services/campanha-lotes'
 
 interface CampanhaDetailsDialogProps {
   campanhaId: string | null
@@ -69,6 +71,15 @@ export function CampanhaDetailsDialog({
     } finally {
       setLoading(false)
     }
+  }
+
+  // Recarrega métricas e disparos quando um novo lote termina de sair
+  const ultimoProgresso = useRef<string>('')
+  const recarregarSeMudou = (state: CampanhaLoteState | null) => {
+    if (!state) return
+    const chave = `${state.status}-${state.lotes_concluidos}`
+    if (ultimoProgresso.current && ultimoProgresso.current !== chave) loadData()
+    ultimoProgresso.current = chave
   }
 
   useEffect(() => {
@@ -158,6 +169,7 @@ export function CampanhaDetailsDialog({
 
         {/* Métricas e Resumo */}
         <div className="p-6 pb-2 border-b bg-slate-50/70 space-y-4">
+          {campanhaId && <LoteProgresso campanhaId={campanhaId} onAtualizado={recarregarSeMudou} />}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="bg-white p-3 rounded-lg border shadow-xs">
               <span className="text-[11px] text-muted-foreground uppercase font-semibold">
