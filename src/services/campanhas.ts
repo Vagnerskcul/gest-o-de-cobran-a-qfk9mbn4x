@@ -410,40 +410,40 @@ export async function createAndStartCampanha(params: {
       }
     }
 
-    // 3.5. Agendar o disparo em lotes (tabela campanha_lotes: 1 linha por campanha)
+    // 3.5. Agendar o disparo em lotes (tabela campanha_lotes: 1 linha por campanha).
+    // Sem esse registro a edge function enviaria tudo de uma vez, então, se falhar,
+    // a campanha NÃO é disparada.
     const totalLotes = Math.max(
       1,
       Math.ceil(disparosToInsert.length / Math.max(1, disparosPorLote)),
     )
-    let loteAgendado = false
-    try {
-      const { error: loteErr } = await (supabase as any).from('campanha_lotes').upsert({
-        campanha_id: campanha.id,
-        status: 'Na_fila',
-        total_lotes: totalLotes,
-        lotes_concluidos: 0,
-        lote_atual: 0,
-        total_disparos: disparosToInsert.length,
-        disparos_enviados: 0,
-        disparos_falha: 0,
-        disparos_outros: 0,
-        disparos_por_lote: Math.max(1, disparosPorLote),
-        intervalo_minutos: Math.max(0, intervaloMinutos),
-        proximo_lote_em: new Date().toISOString(),
-        cancelado_em: null,
-      })
-      if (loteErr) {
-        console.error('Erro ao agendar lotes da campanha:', loteErr)
-      } else {
-        loteAgendado = true
-        await (supabase as any)
-          .from('campanhas')
-          .update({ status: 'Agendada' })
-          .eq('id', campanha.id)
-      }
-    } catch (eLote) {
-      console.error('Erro ao agendar lotes da campanha:', eLote)
+    const { error: loteErr } = await (supabase as any).from('campanha_lotes').upsert({
+      campanha_id: campanha.id,
+      status: 'Na_fila',
+      total_lotes: totalLotes,
+      lotes_concluidos: 0,
+      lote_atual: 0,
+      total_disparos: disparosToInsert.length,
+      disparos_enviados: 0,
+      disparos_falha: 0,
+      disparos_outros: 0,
+      disparos_por_lote: Math.max(1, disparosPorLote),
+      intervalo_minutos: Math.max(0, intervaloMinutos),
+      proximo_lote_em: new Date().toISOString(),
+      cancelado_em: null,
+      updated_at: new Date().toISOString(),
+    })
+    if (loteErr) {
+      console.error('Erro ao agendar lotes da campanha:', loteErr)
+      await (supabase as any)
+        .from('campanhas')
+        .update({ status: 'Erro', completed_at: new Date().toISOString() })
+        .eq('id', campanha.id)
+      throw new Error(
+        `Não foi possível agendar os lotes da campanha (${loteErr.message}). Nenhuma mensagem foi enviada.`,
+      )
     }
+    await (supabase as any).from('campanhas').update({ status: 'Agendada' }).eq('id', campanha.id)
 
     // Registrar ação no histórico de ações da carteira se for remessa vinculada
     if (tipoRemessa === 'Cobranca_Carteira' && carteiraId) {
@@ -462,10 +462,9 @@ export async function createAndStartCampanha(params: {
       }
     }
 
-    // 4. Acionar Edge Function process-campanha em background.
-    // Em modo lote, a function envia apenas o lote atual (respeitando proximo_lote_em
-    // e o cancelamento) — os lotes seguintes são disparados a cada invocação
-    // (cron / reinvocação) respeitando o intervalo configurado.
+    // 4. Acionar a Edge Function process-campanha para enviar o 1º lote agora.
+    // Os lotes seguintes saem pelo agendador do banco (pg_cron, a cada minuto),
+    // respeitando o intervalo configurado e o cancelamento.
     supabase.functions
       .invoke('process-campanha', {
         body: {

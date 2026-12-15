@@ -64,6 +64,8 @@ export default function Campanhas() {
     search: '',
     cpf: '',
     contactFilter: 'todos',
+    phoneFilter: 'todos',
+    emailFilter: 'todos',
     crcs: undefined,
   })
   const [searchInput, setSearchInput] = useState('')
@@ -325,22 +327,41 @@ export default function Campanhas() {
                 </div>
 
                 <Select
-                  value={filters.contactFilter}
-                  onValueChange={(val: any) => {
-                    setFilters((prev) => ({ ...prev, contactFilter: val }))
+                  value={filters.phoneFilter || 'todos'}
+                  onValueChange={(val: 'todos' | 'com' | 'sem') => {
+                    setFilters((prev) => ({ ...prev, contactFilter: 'todos', phoneFilter: val }))
                     setPage(1)
                   }}
                 >
-                  <SelectTrigger className="w-[200px] h-9 text-xs bg-slate-50">
-                    <SelectValue placeholder="Filtro de Contato" />
+                  <SelectTrigger
+                    className="w-[170px] h-9 text-xs bg-slate-50"
+                    aria-label="Telefone"
+                  >
+                    <Phone className="w-3.5 h-3.5 mr-1.5 text-emerald-600 shrink-0" />
+                    <SelectValue placeholder="Telefone" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="todos">Todos os Contatos</SelectItem>
-                    <SelectItem value="com_telefone">Com Telefone / Celular</SelectItem>
-                    <SelectItem value="com_email">Com E-mail</SelectItem>
-                    <SelectItem value="com_ambos">Com Telefone e E-mail</SelectItem>
-                    <SelectItem value="sem_telefone">Sem Telefone</SelectItem>
-                    <SelectItem value="sem_email">Sem E-mail</SelectItem>
+                    <SelectItem value="todos">Telefone: todos</SelectItem>
+                    <SelectItem value="com">Com telefone</SelectItem>
+                    <SelectItem value="sem">Sem telefone</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={filters.emailFilter || 'todos'}
+                  onValueChange={(val: 'todos' | 'com' | 'sem') => {
+                    setFilters((prev) => ({ ...prev, contactFilter: 'todos', emailFilter: val }))
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger className="w-[160px] h-9 text-xs bg-slate-50" aria-label="E-mail">
+                    <Mail className="w-3.5 h-3.5 mr-1.5 text-blue-600 shrink-0" />
+                    <SelectValue placeholder="E-mail" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">E-mail: todos</SelectItem>
+                    <SelectItem value="com">Com e-mail</SelectItem>
+                    <SelectItem value="sem">Sem e-mail</SelectItem>
                   </SelectContent>
                 </Select>
 
