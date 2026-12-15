@@ -29,6 +29,8 @@ export interface CampanhaFilterState {
   phoneFilter?: 'todos' | 'com' | 'sem'
   /** Filtro independente de e-mail: 'com' | 'sem' | 'todos' */
   emailFilter?: 'todos' | 'com' | 'sem'
+  /** Só quem ainda não recebeu a campanha cadastrada com este id */
+  naoRecebeuCadastroId?: string
   crcs?: number[]
 }
 
@@ -58,6 +60,7 @@ export interface CampanhaRow {
   user_id: string | null
   tipo_remessa?: 'Campanha' | 'Cobranca_Carteira' | string | null
   carteira_id?: string | null
+  cadastro_id?: string | null
   carteiras?: { id: string; nome: string } | null
   created_at: string
   completed_at: string | null
@@ -232,6 +235,7 @@ export async function fetchContribuintesCampanha(
     p_contact_filter: filters.contactFilter || 'todos',
     p_phone_filter: filters.phoneFilter || 'todos',
     p_email_filter: filters.emailFilter || 'todos',
+    p_nao_recebeu_cadastro: filters.naoRecebeuCadastroId || null,
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
     p_crcs: p_crcs,
@@ -275,6 +279,7 @@ export async function fetchAllCampanhaCrcs(filters: CampanhaFilterState): Promis
     p_contact_filter: filters.contactFilter || 'todos',
     p_phone_filter: filters.phoneFilter || 'todos',
     p_email_filter: filters.emailFilter || 'todos',
+    p_nao_recebeu_cadastro: filters.naoRecebeuCadastroId || null,
     p_crcs: p_crcs,
   })
 
@@ -320,6 +325,8 @@ export async function createAndStartCampanha(params: {
   intervaloMinutos?: number
   tipoRemessa?: 'Campanha' | 'Cobranca_Carteira'
   carteiraId?: string | null
+  /** Campanha cadastrada à qual este disparo pertence */
+  cadastroId?: string | null
 }): Promise<{ success: boolean; campanhaId?: string; error?: string }> {
   try {
     const {
@@ -333,6 +340,7 @@ export async function createAndStartCampanha(params: {
       userId,
       disparosPorLote = 100,
       intervaloMinutos = 5,
+      cadastroId = null,
       tipoRemessa = 'Campanha',
       carteiraId = null,
     } = params
@@ -360,6 +368,7 @@ export async function createAndStartCampanha(params: {
         user_id: userId || null,
         tipo_remessa: tipoRemessa,
         carteira_id: carteiraId,
+        cadastro_id: cadastroId,
       } as any)
       .select()
       .single()

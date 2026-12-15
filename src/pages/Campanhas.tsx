@@ -42,17 +42,19 @@ import {
   type CampanhaFilterState,
 } from '@/services/campanhas'
 import { CampanhaFilters } from '@/components/campanhas/CampanhaFilters'
+import { CadastroCampanhas } from '@/components/campanhas/CadastroCampanhas'
+import { fetchCampanhasCadastro, type CampanhaCadastro } from '@/services/campanhas-cadastro'
 import { DisparoCampanhaModal } from '@/components/campanhas/DisparoCampanhaModal'
 import { HistoricoCampanhas } from '@/components/campanhas/HistoricoCampanhas'
 import { UploadTxtCrcModal } from '@/components/campanhas/UploadTxtCrcModal'
 import { ContatoEditor } from '@/components/ContatoEditor'
 import { higienizarContatosContribuintes } from '@/services/higienizacao'
 import { fetchContribuinteWithContatos } from '@/services/contribuintes'
-import { Wand2, Edit, Sparkles } from 'lucide-react'
+import { Wand2, Edit, Sparkles, Tags } from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function Campanhas() {
-  const [activeTab, setActiveTab] = useState<'envio' | 'historico'>('envio')
+  const [activeTab, setActiveTab] = useState<'envio' | 'historico' | 'cadastro'>('envio')
   const [contribuintes, setContribuintes] = useState<ContribuinteCampanha[]>([])
   const [loading, setLoading] = useState(true)
   const [totalCount, setTotalCount] = useState(0)
@@ -70,6 +72,13 @@ export default function Campanhas() {
   })
   const [searchInput, setSearchInput] = useState('')
   const [filterModalOpen, setFilterModalOpen] = useState(false)
+  const [cadastros, setCadastros] = useState<CampanhaCadastro[]>([])
+
+  // Campanhas cadastradas (para o filtro "ainda não recebeu")
+  useEffect(() => {
+    if (activeTab !== 'envio') return
+    fetchCampanhasCadastro().then((l) => setCadastros(l.filter((c) => c.ativa)))
+  }, [activeTab])
   const [uploadTxtModalOpen, setUploadTxtModalOpen] = useState(false)
 
   // Selection state
@@ -222,6 +231,7 @@ export default function Campanhas() {
     (filters.contactFilter !== 'todos' ? 1 : 0) +
     ((filters.phoneFilter || 'todos') !== 'todos' ? 1 : 0) +
     ((filters.emailFilter || 'todos') !== 'todos' ? 1 : 0) +
+    (filters.naoRecebeuCadastroId ? 1 : 0) +
     (filters.crcs && filters.crcs.length > 0 ? 1 : 0)
 
   return (
@@ -291,10 +301,10 @@ export default function Campanhas() {
       <div className="p-4 md:p-6 w-full flex-1 flex flex-col min-h-0">
         <Tabs
           value={activeTab}
-          onValueChange={(v) => setActiveTab(v as 'envio' | 'historico')}
+          onValueChange={(v) => setActiveTab(v as 'envio' | 'historico' | 'cadastro')}
           className="flex flex-col h-full w-full"
         >
-          <TabsList className="grid w-full grid-cols-2 max-w-[420px] mb-4 bg-slate-200/70 p-1">
+          <TabsList className="grid w-full grid-cols-3 max-w-[640px] mb-4 bg-slate-200/70 p-1">
             <TabsTrigger
               value="envio"
               className="flex items-center gap-2 data-[state=active]:bg-white"
@@ -308,6 +318,13 @@ export default function Campanhas() {
             >
               <History className="w-4 h-4" />
               <span>Histórico de Campanhas</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="cadastro"
+              className="flex items-center gap-2 data-[state=active]:bg-white"
+            >
+              <Tags className="w-4 h-4" />
+              <span>Cadastro de Campanhas</span>
             </TabsTrigger>
           </TabsList>
 
@@ -365,6 +382,33 @@ export default function Campanhas() {
                     <SelectItem value="todos">E-mail: todos</SelectItem>
                     <SelectItem value="com">Com e-mail</SelectItem>
                     <SelectItem value="sem">Sem e-mail</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={filters.naoRecebeuCadastroId || 'todos'}
+                  onValueChange={(val) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      naoRecebeuCadastroId: val === 'todos' ? undefined : val,
+                    }))
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger
+                    className="w-[240px] h-9 text-xs bg-slate-50"
+                    aria-label="Ainda não recebeu a campanha"
+                  >
+                    <Tags className="w-3.5 h-3.5 mr-1.5 text-primary shrink-0" />
+                    <SelectValue placeholder="Campanha" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Campanha: qualquer</SelectItem>
+                    {cadastros.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        Não recebeu: {c.nome}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
 
@@ -699,6 +743,24 @@ export default function Campanhas() {
             <div className="bg-white border rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
               <HistoricoCampanhas />
             </div>
+          </TabsContent>
+          {/* TAB 3: CADASTRO DE CAMPANHAS */}
+          <TabsContent
+            value="cadastro"
+            className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden"
+          >
+            {activeTab === 'cadastro' && (
+              <CadastroCampanhas
+                onEnviarParaQuemFaltou={(c) => {
+                  setFilters((prev) => ({ ...prev, naoRecebeuCadastroId: c.id }))
+                  setPage(1)
+                  setSelectedCrcs([])
+                  setSelectAllMode('none')
+                  setActiveTab('envio')
+                  toast.info(`Mostrando só quem ainda não recebeu "${c.nome}".`)
+                }}
+              />
+            )}
           </TabsContent>
         </Tabs>
       </div>
