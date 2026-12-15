@@ -44,6 +44,7 @@ import {
 import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
 import { TemplateAttachmentUploader } from '@/components/TemplateAttachmentUploader'
 import { useAuth } from '@/hooks/use-auth'
+import { CampanhaCadastroPicker } from '@/components/campanhas/CampanhaCadastroPicker'
 import { LoteProgresso } from '@/components/campanhas/LoteProgresso'
 
 interface DisparoCampanhaModalProps {
@@ -68,6 +69,7 @@ export function DisparoCampanhaModal({
   const { user } = useAuth()
   const [canal, setCanal] = useState<'WhatsApp' | 'Email'>('WhatsApp')
   const [nomeCampanha, setNomeCampanha] = useState('')
+  const [cadastroId, setCadastroId] = useState<string | null>(null)
   const [targetScope, setTargetScope] = useState<'selected' | 'all'>('selected')
 
   const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>([])
@@ -117,8 +119,8 @@ export function DisparoCampanhaModal({
   // Reset defaults when opening
   useEffect(() => {
     if (open) {
-      const nowStr = new Date().toLocaleDateString('pt-BR')
-      setNomeCampanha(`Campanha REFIS 2026 - ${nowStr}`)
+      setCadastroId(filters.naoRecebeuCadastroId ?? null)
+      setNomeCampanha('')
       setTargetScope(isAllSelected || selectedCrcs.length === 0 ? 'all' : 'selected')
       setDisparosPorLote(100)
       setIntervaloMinutos(5)
@@ -196,8 +198,8 @@ export function DisparoCampanhaModal({
   }
 
   const handleStartCampaign = async () => {
-    if (!nomeCampanha.trim()) {
-      toast.error('Informe um nome para a campanha')
+    if (!cadastroId || !nomeCampanha.trim()) {
+      toast.error('Escolha ou cadastre a campanha deste disparo')
       return
     }
     if (!selectedTemplateId) {
@@ -247,6 +249,7 @@ export function DisparoCampanhaModal({
             canal === 'Email' ? currentEmailTemplate?.attachment_type || undefined : undefined,
         },
         userId: user?.id,
+        cadastroId,
         disparosPorLote: Math.max(1, Number(disparosPorLote) || 100),
         intervaloMinutos: Math.max(0, Number(intervaloMinutos) || 0),
       })
@@ -284,11 +287,14 @@ export function DisparoCampanhaModal({
           {/* Nome e Canal */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase text-slate-600">Nome da Campanha</Label>
-              <Input
-                value={nomeCampanha}
-                onChange={(e) => setNomeCampanha(e.target.value)}
-                placeholder="Ex: Campanha REFIS 2026"
+              <Label className="text-xs font-bold uppercase text-slate-600">Campanha</Label>
+              <CampanhaCadastroPicker
+                value={cadastroId}
+                disabled={submitting}
+                onChange={(c) => {
+                  setCadastroId(c?.id ?? null)
+                  setNomeCampanha(c?.nome ?? '')
+                }}
               />
             </div>
 
