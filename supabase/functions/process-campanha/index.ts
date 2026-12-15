@@ -294,6 +294,476 @@ async function sendWhatsAppMessage(token: string, phoneId: string, payload: any)
   }
 }
 
+/**
+ * Salva a URL das edge functions e a chave pública (anon) numa tabela interna, para que a
+ * rotina agendada do banco (pg_cron + pg_net) consiga chamar esta function a cada minuto.
+ */
+async function registrarConfigAgendador(supabase: any, supabaseUrl: string) {
+  try {
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    if (!supabaseUrl || !anonKey) return
+    await supabase.from('sistema_agendador_config').upsert({
+      id: 1,
+      functions_url: `${supabaseUrl.replace(/\/$/, '')}/functions/v1`,
+      anon_key: anonKey,
+      updated_at: new Date().toISOString(),
+    })
+  } catch (e) {
+    console.warn('Não foi possível registrar a configuração do agendador de lotes:', e)
+  }
+}
+
+async function contarDisparos(supabase: any, campanhaId: string, status: string[]) {
+  const { count } = await supabase
+    .from('disparos_campanha')
+    .select('id', { count: 'exact', head: true })
+    .eq('campanha_id', campanhaId)
+    .in('status', status)
+  return count || 0
+}
+
+/**
+ * Processa uma campanha.
+ * - Sem registro em campanha_lotes: envia tudo de uma vez (comportamento antigo).
+ * - Com registro em campanha_lotes: envia SOMENTE o próximo lote (disparos_por_lote) e agenda
+ *   o seguinte para daqui a intervalo_minutos. Respeita o cancelamento a cada bloco enviado.
+ */
+async function processarCampanha(supabase: any, campanhaId: string): Promise<any> {
+  const { data: loteRow } = await supabase
+    .from('campanha_lotes')
+    .select('*')
+    .eq('campanha_id', campanhaId)
+    .maybeSingle()
+
+  let lote: any = null
+  if (loteRow) {
+    // Reserva o lote de forma atômica (evita dois envios simultâneos do mesmo lote)
+    const { data: claimed, error: claimErr } = await supabase.rpc('claim_campanha_lote', {
+      p_campanha_id: campanhaId,
+    })
+    lote = Array.isArray(claimed) ? claimed[0] : claimed
+    if (claimErr || !lote || !lote.campanha_id) {
+      return {
+        success: true,
+        campanhaId,
+        skipped: true,
+        motivo: `Lote não está pronto para envio (status: ${loteRow.status})`,
+      }
+    }
+  }
+
+  try {
+    return await enviarDisparosCampanha(supabase, campanhaId, lote)
+  } catch (err: any) {
+    if (lote) {
+      await supabase
+        .from('campanha_lotes')
+        .update({ status: 'Erro', updated_at: new Date().toISOString() })
+        .eq('campanha_id', campanhaId)
+        .eq('status', 'Processando')
+    }
+    throw err
+  }
+}
+
+async function enviarDisparosCampanha(supabase: any, campanhaId: string, lote: any | null) {
+  const { data: campanha, error: campErr } = await supabase
+    .from('campanhas')
+    .select('*')
+    .eq('id', campanhaId)
+    .single()
+
+  if (campErr || !campanha) {
+    throw new Error('Campanha não encontrada')
+  }
+
+  const channel = campanha.canal
+  const templateIdToUse = campanha.template_id
+
+  let templateWhatsApp: any = null
+  let templateEmail: any = null
+
+  if (channel === 'WhatsApp') {
+    const { data } = await supabase
+      .from('whatsapp_templates')
+      .select('*')
+      .eq('id', templateIdToUse)
+      .single()
+    templateWhatsApp = data
+  } else if (channel === 'Email') {
+    const { data } = await supabase
+      .from('email_templates')
+      .select('*')
+      .eq('id', templateIdToUse)
+      .single()
+    templateEmail = data
+  }
+
+  let smtpTransporter: any = null
+  let smtpConfig: any = null
+
+  if (channel === 'Email') {
+    const { data } = await supabase.from('configuracoes_smtp').select('*').maybeSingle()
+
+    smtpConfig = data
+    if (!smtpConfig || !smtpConfig.host || !smtpConfig.user_email) {
+      throw new Error(
+        'Servidor SMTP não configurado no sistema em Configurações > Servidores (SMTP/SMS)',
+      )
+    }
+
+    smtpTransporter = createSmtpTransporter(smtpConfig)
+  }
+
+  const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
+  const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
+
+  // Buscar os disparos pendentes ('Processando'). Em modo lote, só os do lote atual.
+  let disparosQuery = supabase
+    .from('disparos_campanha')
+    .select('*')
+    .eq('campanha_id', campanhaId)
+    .eq('status', 'Processando')
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+  if (lote) {
+    disparosQuery = disparosQuery.limit(Math.max(1, Number(lote.disparos_por_lote) || 100))
+  }
+  const { data: disparos, error: dispErr } = await disparosQuery
+
+  if (dispErr) {
+    throw new Error(`Erro ao buscar disparos: ${dispErr.message}`)
+  }
+
+  let totalEnviados = 0
+  let totalFalhas = 0
+  let totalSemContato = 0
+
+  // Pré-carregar anexo de e-mail se a campanha for por e-mail e o template tiver anexo
+  let preloadedEmailAttachment: {
+    filename: string
+    content: Uint8Array
+    contentType?: string
+  } | null = null
+  if (channel === 'Email' && templateEmail) {
+    const attUrl = campanha.filtros_aplicados?.attachment_url || templateEmail.attachment_url
+    if (attUrl) {
+      preloadedEmailAttachment = await fetchEmailAttachment(
+        attUrl,
+        campanha.filtros_aplicados?.attachment_name || templateEmail.attachment_name,
+        campanha.filtros_aplicados?.attachment_type || templateEmail.attachment_type,
+      )
+    }
+  }
+
+  const CONCURRENCY = channel === 'Email' ? 5 : 15
+
+  let canceladoDuranteEnvio = false
+
+  for (let i = 0; i < (disparos || []).length; i += CONCURRENCY) {
+    // Em modo lote, respeita o cancelamento feito pelo usuário a qualquer momento
+    if (lote) {
+      const { data: estado } = await supabase
+        .from('campanha_lotes')
+        .select('status')
+        .eq('campanha_id', campanhaId)
+        .maybeSingle()
+      if (estado?.status === 'Cancelada') {
+        canceladoDuranteEnvio = true
+        break
+      }
+      await supabase
+        .from('campanha_lotes')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('campanha_id', campanhaId)
+        .eq('status', 'Processando')
+    }
+
+    const chunk = disparos!.slice(i, i + CONCURRENCY)
+
+    await Promise.all(
+      chunk.map(async (item: any) => {
+        const nome = item.contribuinte_nome || 'Contribuinte'
+        const destino = item.destino
+
+        // Sem contato válido
+        if (!destino || destino.trim() === '') {
+          totalSemContato++
+          await supabase
+            .from('disparos_campanha')
+            .update({
+              status: 'Sem_Contato',
+              mensagem_erro: 'Nenhum contato válido cadastrado',
+            })
+            .eq('id', item.id)
+          return
+        }
+
+        if (channel === 'WhatsApp') {
+          const formatted = formatPhone(destino)
+          if (!isValidPhone(formatted)) {
+            totalFalhas++
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Invalido',
+                mensagem_erro: 'Telefone inválido (deve conter DDD e 8 ou 9 dígitos)',
+              })
+              .eq('id', item.id)
+            return
+          }
+
+          const headerMediaUrl =
+            campanha.filtros_aplicados?.header_media_url || templateWhatsApp?.header_media_url
+
+          // Variáveis declaradas no template WhatsApp
+          const varNames = resolveTemplateVariableNames(templateWhatsApp)
+          const variableValues: Record<string, string> = {}
+          for (const vName of varNames) {
+            const isContribuinte =
+              vName.toLowerCase() === 'contribuinte' ||
+              vName.toLowerCase() === 'nome' ||
+              varNames.length === 1
+            variableValues[vName] = isContribuinte ? nome : 'Contribuinte'
+          }
+
+          const sendRes = await sendWhatsAppTemplateWithFallback({
+            token: WHATSAPP_API_TOKEN || '',
+            phoneId: WHATSAPP_PHONE_NUMBER_ID || '',
+            to: formatted,
+            templateName: templateWhatsApp?.nome_meta || 'refis_2026_geral',
+            configuredFormat: templateWhatsApp?.parameter_format,
+            headerMediaUrl,
+            headerType: templateWhatsApp?.header_type,
+            variableNames: varNames,
+            variableValues,
+          })
+
+          if (sendRes.ok) {
+            totalEnviados++
+            const metaId = sendRes.metaData?.messages?.[0]?.id || null
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Enviado',
+                payload_enviado: sendRes.finalPayload,
+                meta_message_id: metaId,
+                mensagem_erro: null,
+              })
+              .eq('id', item.id)
+          } else {
+            totalFalhas++
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Falha',
+                payload_enviado: sendRes.finalPayload,
+                mensagem_erro: sendRes.error || 'Erro ao enviar via API da Meta',
+              })
+              .eq('id', item.id)
+          }
+        } else if (channel === 'Email') {
+          const emailDest = destino.trim()
+          if (!isValidEmail(emailDest)) {
+            totalFalhas++
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Invalido',
+                mensagem_erro: 'Formato de e-mail inválido',
+              })
+              .eq('id', item.id)
+            return
+          }
+
+          // Substituir TODAS as variáveis {{...}} (mapeamento salvo + defaults conhecidos)
+          const emailVarsSource: ContribuinteVarsSource = {
+            crc: item.contribuinte_crc,
+            nome: nome,
+            cpfCnpj: item.contribuinte_cpf,
+            valorTotal: item.valor_total_cadastro ?? null,
+          }
+          const emailMapping = templateEmail?.mapeamento_variaveis || {}
+          const subject = replaceEmailVariables(
+            templateEmail?.assunto || 'REFIS 2026 OURINHOS',
+            emailMapping,
+            emailVarsSource,
+          )
+          const bodyText = replaceEmailVariables(
+            templateEmail?.corpo || '',
+            emailMapping,
+            emailVarsSource,
+          )
+
+          const headerUrl =
+            campanha.filtros_aplicados?.header_media_url || templateEmail?.cabecalho_url
+          const signature = templateEmail?.rodape_assinatura
+          const ctaButtons = templateEmail?.cta_buttons || []
+
+          const fullHtml = buildEmailHtml(bodyText, headerUrl, signature, ctaButtons)
+
+          const fromAddress = smtpConfig.from_name
+            ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
+            : smtpConfig.from_email || smtpConfig.user_email
+
+          const mailAttachments: any[] = []
+          if (preloadedEmailAttachment) {
+            mailAttachments.push(preloadedEmailAttachment)
+          }
+
+          try {
+            const mailRes = await smtpTransporter.sendMail({
+              from: fromAddress,
+              to: emailDest,
+              subject: subject,
+              text: bodyText,
+              html: fullHtml,
+              attachments: mailAttachments.length > 0 ? mailAttachments : undefined,
+            })
+
+            totalEnviados++
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Enviado',
+                payload_enviado: { to: emailDest, subject },
+                meta_message_id: mailRes?.messageId || null,
+                mensagem_erro: null,
+              })
+              .eq('id', item.id)
+          } catch (mailErr: any) {
+            totalFalhas++
+            const friendlyError = formatFriendlySmtpError(mailErr)
+            await supabase
+              .from('disparos_campanha')
+              .update({
+                status: 'Falha',
+                payload_enviado: { to: emailDest, subject },
+                mensagem_erro: friendlyError,
+              })
+              .eq('id', item.id)
+          }
+        }
+      }),
+    )
+  }
+
+  // Modo antigo (sem lotes): tudo foi enviado nesta execução
+  if (!lote) {
+    const totalProcessados = totalEnviados + totalFalhas + totalSemContato
+
+    await supabase
+      .from('campanhas')
+      .update({
+        status: totalFalhas > 0 && totalEnviados === 0 ? 'Erro' : 'Concluída',
+        total_processados: totalProcessados,
+        total_enviados: totalEnviados,
+        total_falhas: totalFalhas,
+        total_sem_contato: totalSemContato,
+        completed_at: new Date().toISOString(),
+      })
+      .eq('id', campanhaId)
+
+    return {
+      success: true,
+      campanhaId,
+      totalProcessados,
+      totalEnviados,
+      totalFalhas,
+      totalSemContato,
+    }
+  }
+
+  // Modo lote: recalcula os totais da campanha inteira a partir do banco
+  const enviados = await contarDisparos(supabase, campanhaId, ['Enviado'])
+  const falhas = await contarDisparos(supabase, campanhaId, ['Falha', 'Invalido'])
+  const semContato = await contarDisparos(supabase, campanhaId, ['Sem_Contato'])
+  const pendentes = await contarDisparos(supabase, campanhaId, ['Processando'])
+  const agora = new Date()
+  const loteNumero = (Number(lote.lote_atual) || 0) + 1
+  const intervaloMin = Math.max(0, Number(lote.intervalo_minutos) || 0)
+
+  const contadores = {
+    lote_atual: loteNumero,
+    lotes_concluidos: loteNumero,
+    total_lotes: Math.max(
+      Number(lote.total_lotes) || 0,
+      loteNumero +
+        (pendentes > 0
+          ? Math.ceil(pendentes / Math.max(1, Number(lote.disparos_por_lote) || 100))
+          : 0),
+    ),
+    disparos_enviados: enviados,
+    disparos_falha: falhas,
+    disparos_outros: semContato,
+    updated_at: agora.toISOString(),
+  }
+  const totaisCampanha = {
+    total_processados: enviados + falhas + semContato,
+    total_enviados: enviados,
+    total_falhas: falhas,
+    total_sem_contato: semContato,
+  }
+
+  let statusLote: string
+  if (canceladoDuranteEnvio) {
+    statusLote = 'Cancelada'
+    await supabase.from('campanha_lotes').update(contadores).eq('campanha_id', campanhaId)
+  } else if (pendentes === 0) {
+    statusLote = 'Concluída'
+    const { data: upd } = await supabase
+      .from('campanha_lotes')
+      .update({ ...contadores, status: 'Concluída', proximo_lote_em: null })
+      .eq('campanha_id', campanhaId)
+      .eq('status', 'Processando')
+      .select('campanha_id')
+    if (!upd || upd.length === 0) statusLote = 'Cancelada'
+  } else {
+    statusLote = 'Aguardando'
+    const proximo = new Date(agora.getTime() + intervaloMin * 60_000)
+    const { data: upd } = await supabase
+      .from('campanha_lotes')
+      .update({
+        ...contadores,
+        status: 'Aguardando',
+        proximo_lote_em: proximo.toISOString(),
+      })
+      .eq('campanha_id', campanhaId)
+      .eq('status', 'Processando')
+      .select('campanha_id')
+    // Se o usuário cancelou enquanto o lote era enviado, o status já é 'Cancelada'
+    if (!upd || upd.length === 0) {
+      statusLote = 'Cancelada'
+      await supabase.from('campanha_lotes').update(contadores).eq('campanha_id', campanhaId)
+    }
+  }
+
+  let statusCampanha = 'Processando'
+  if (statusLote === 'Cancelada') statusCampanha = 'Cancelada'
+  else if (statusLote === 'Concluída')
+    statusCampanha = falhas > 0 && enviados === 0 ? 'Erro' : 'Concluída'
+
+  await supabase
+    .from('campanhas')
+    .update({
+      ...totaisCampanha,
+      status: statusCampanha,
+      completed_at: statusCampanha === 'Processando' ? null : agora.toISOString(),
+    })
+    .eq('id', campanhaId)
+
+  return {
+    success: true,
+    campanhaId,
+    lote: loteNumero,
+    statusLote,
+    totalEnviadosNoLote: totalEnviados,
+    totalFalhasNoLote: totalFalhas,
+    totalSemContatoNoLote: totalSemContato,
+    pendentes,
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -621,291 +1091,49 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 2. PROCESSAMENTO DE CAMPANHA EM LOTE
+    // 2. PROCESSAMENTO DE CAMPANHA
+    // Guarda URL/chave pública das functions para o agendador (pg_cron) disparar os
+    // próximos lotes sozinho, mesmo com o navegador fechado.
+    await registrarConfigAgendador(supabase, supabaseUrl)
+
+    // 2a. TICK DO AGENDADOR: processa os lotes cujo horário já chegou
+    if (action === 'tick') {
+      const { data: devidos } = await supabase
+        .from('campanha_lotes')
+        .select('campanha_id')
+        .in('status', ['Na_fila', 'Aguardando', 'Processando'])
+        .lte('proximo_lote_em', new Date().toISOString())
+        .order('proximo_lote_em', { ascending: true })
+        .limit(5)
+
+      const resultados: any[] = []
+      for (const row of devidos || []) {
+        try {
+          resultados.push(await processarCampanha(supabase, row.campanha_id))
+        } catch (e: any) {
+          console.error('Erro no tick da campanha', row.campanha_id, e)
+          resultados.push({
+            success: false,
+            campanhaId: row.campanha_id,
+            error: e.message,
+          })
+        }
+      }
+      return new Response(JSON.stringify({ success: true, processadas: resultados }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     if (!campanhaId) {
       throw new Error('campanhaId é obrigatório')
     }
 
-    const { data: campanha, error: campErr } = await supabase
-      .from('campanhas')
-      .select('*')
-      .eq('id', campanhaId)
-      .single()
-
-    if (campErr || !campanha) {
-      throw new Error('Campanha não encontrada')
-    }
-
-    const channel = campanha.canal
-    const templateIdToUse = campanha.template_id
-
-    let templateWhatsApp: any = null
-    let templateEmail: any = null
-
-    if (channel === 'WhatsApp') {
-      const { data } = await supabase
-        .from('whatsapp_templates')
-        .select('*')
-        .eq('id', templateIdToUse)
-        .single()
-      templateWhatsApp = data
-    } else if (channel === 'Email') {
-      const { data } = await supabase
-        .from('email_templates')
-        .select('*')
-        .eq('id', templateIdToUse)
-        .single()
-      templateEmail = data
-    }
-
-    let smtpTransporter: any = null
-    let smtpConfig: any = null
-
-    if (channel === 'Email') {
-      const { data } = await supabase.from('configuracoes_smtp').select('*').maybeSingle()
-
-      smtpConfig = data
-      if (!smtpConfig || !smtpConfig.host || !smtpConfig.user_email) {
-        throw new Error(
-          'Servidor SMTP não configurado no sistema em Configurações > Servidores (SMTP/SMS)',
-        )
-      }
-
-      smtpTransporter = createSmtpTransporter(smtpConfig)
-    }
-
-    const WHATSAPP_API_TOKEN = Deno.env.get('WHATSAPP_API_TOKEN')
-    const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
-
-    // Buscar todos os disparos com status 'Processando' para esta campanha
-    const { data: disparos, error: dispErr } = await supabase
-      .from('disparos_campanha')
-      .select('*')
-      .eq('campanha_id', campanhaId)
-      .eq('status', 'Processando')
-
-    if (dispErr) {
-      throw new Error(`Erro ao buscar disparos: ${dispErr.message}`)
-    }
-
-    let totalEnviados = 0
-    let totalFalhas = 0
-    let totalSemContato = 0
-
-    // Pré-carregar anexo de e-mail se a campanha for por e-mail e o template tiver anexo
-    let preloadedEmailAttachment: {
-      filename: string
-      content: Uint8Array
-      contentType?: string
-    } | null = null
-    if (channel === 'Email' && templateEmail) {
-      const attUrl = campanha.filtros_aplicados?.attachment_url || templateEmail.attachment_url
-      if (attUrl) {
-        preloadedEmailAttachment = await fetchEmailAttachment(
-          attUrl,
-          campanha.filtros_aplicados?.attachment_name || templateEmail.attachment_name,
-          campanha.filtros_aplicados?.attachment_type || templateEmail.attachment_type,
-        )
-      }
-    }
-
-    const CONCURRENCY = channel === 'Email' ? 5 : 15
-
-    for (let i = 0; i < (disparos || []).length; i += CONCURRENCY) {
-      const chunk = disparos!.slice(i, i + CONCURRENCY)
-
-      await Promise.all(
-        chunk.map(async (item: any) => {
-          const nome = item.contribuinte_nome || 'Contribuinte'
-          const destino = item.destino
-
-          // Sem contato válido
-          if (!destino || destino.trim() === '') {
-            totalSemContato++
-            await supabase
-              .from('disparos_campanha')
-              .update({
-                status: 'Sem_Contato',
-                mensagem_erro: 'Nenhum contato válido cadastrado',
-              })
-              .eq('id', item.id)
-            return
-          }
-
-          if (channel === 'WhatsApp') {
-            const formatted = formatPhone(destino)
-            if (!isValidPhone(formatted)) {
-              totalFalhas++
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Invalido',
-                  mensagem_erro: 'Telefone inválido (deve conter DDD e 8 ou 9 dígitos)',
-                })
-                .eq('id', item.id)
-              return
-            }
-
-            const headerMediaUrl =
-              campanha.filtros_aplicados?.header_media_url || templateWhatsApp?.header_media_url
-
-            // Variáveis declaradas no template WhatsApp
-            const varNames = resolveTemplateVariableNames(templateWhatsApp)
-            const variableValues: Record<string, string> = {}
-            for (const vName of varNames) {
-              const isContribuinte =
-                vName.toLowerCase() === 'contribuinte' ||
-                vName.toLowerCase() === 'nome' ||
-                varNames.length === 1
-              variableValues[vName] = isContribuinte ? nome : 'Contribuinte'
-            }
-
-            const sendRes = await sendWhatsAppTemplateWithFallback({
-              token: WHATSAPP_API_TOKEN || '',
-              phoneId: WHATSAPP_PHONE_NUMBER_ID || '',
-              to: formatted,
-              templateName: templateWhatsApp?.nome_meta || 'refis_2026_geral',
-              configuredFormat: templateWhatsApp?.parameter_format,
-              headerMediaUrl,
-              headerType: templateWhatsApp?.header_type,
-              variableNames: varNames,
-              variableValues,
-            })
-
-            if (sendRes.ok) {
-              totalEnviados++
-              const metaId = sendRes.metaData?.messages?.[0]?.id || null
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Enviado',
-                  payload_enviado: sendRes.finalPayload,
-                  meta_message_id: metaId,
-                  mensagem_erro: null,
-                })
-                .eq('id', item.id)
-            } else {
-              totalFalhas++
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Falha',
-                  payload_enviado: sendRes.finalPayload,
-                  mensagem_erro: sendRes.error || 'Erro ao enviar via API da Meta',
-                })
-                .eq('id', item.id)
-            }
-          } else if (channel === 'Email') {
-            const emailDest = destino.trim()
-            if (!isValidEmail(emailDest)) {
-              totalFalhas++
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Invalido',
-                  mensagem_erro: 'Formato de e-mail inválido',
-                })
-                .eq('id', item.id)
-              return
-            }
-
-            // Substituir TODAS as variáveis {{...}} (mapeamento salvo + defaults conhecidos)
-            const emailVarsSource: ContribuinteVarsSource = {
-              crc: item.contribuinte_crc,
-              nome: nome,
-              cpfCnpj: item.contribuinte_cpf,
-              valorTotal: item.valor_total_cadastro ?? null,
-            }
-            const emailMapping = templateEmail?.mapeamento_variaveis || {}
-            const subject = replaceEmailVariables(
-              templateEmail?.assunto || 'REFIS 2026 OURINHOS',
-              emailMapping,
-              emailVarsSource,
-            )
-            const bodyText = replaceEmailVariables(
-              templateEmail?.corpo || '',
-              emailMapping,
-              emailVarsSource,
-            )
-
-            const headerUrl =
-              campanha.filtros_aplicados?.header_media_url || templateEmail?.cabecalho_url
-            const signature = templateEmail?.rodape_assinatura
-            const ctaButtons = templateEmail?.cta_buttons || []
-
-            const fullHtml = buildEmailHtml(bodyText, headerUrl, signature, ctaButtons)
-
-            const fromAddress = smtpConfig.from_name
-              ? `"${smtpConfig.from_name}" <${smtpConfig.from_email || smtpConfig.user_email}>`
-              : smtpConfig.from_email || smtpConfig.user_email
-
-            const mailAttachments: any[] = []
-            if (preloadedEmailAttachment) {
-              mailAttachments.push(preloadedEmailAttachment)
-            }
-
-            try {
-              const mailRes = await smtpTransporter.sendMail({
-                from: fromAddress,
-                to: emailDest,
-                subject: subject,
-                text: bodyText,
-                html: fullHtml,
-                attachments: mailAttachments.length > 0 ? mailAttachments : undefined,
-              })
-
-              totalEnviados++
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Enviado',
-                  payload_enviado: { to: emailDest, subject },
-                  meta_message_id: mailRes?.messageId || null,
-                  mensagem_erro: null,
-                })
-                .eq('id', item.id)
-            } catch (mailErr: any) {
-              totalFalhas++
-              const friendlyError = formatFriendlySmtpError(mailErr)
-              await supabase
-                .from('disparos_campanha')
-                .update({
-                  status: 'Falha',
-                  payload_enviado: { to: emailDest, subject },
-                  mensagem_erro: friendlyError,
-                })
-                .eq('id', item.id)
-            }
-          }
-        }),
-      )
-    }
-
-    const totalProcessados = totalEnviados + totalFalhas + totalSemContato
-
-    await supabase
-      .from('campanhas')
-      .update({
-        status: totalFalhas > 0 && totalEnviados === 0 ? 'Erro' : 'Concluída',
-        total_processados: totalProcessados,
-        total_enviados: totalEnviados,
-        total_falhas: totalFalhas,
-        total_sem_contato: totalSemContato,
-        completed_at: new Date().toISOString(),
-      })
-      .eq('id', campanhaId)
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        campanhaId,
-        totalProcessados,
-        totalEnviados,
-        totalFalhas,
-        totalSemContato,
-      }),
-      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-    )
+    const resultado = await processarCampanha(supabase, campanhaId)
+    return new Response(JSON.stringify(resultado), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   } catch (err: any) {
     console.error('Process campanha error:', err)
     return new Response(JSON.stringify({ success: false, error: err.message }), {

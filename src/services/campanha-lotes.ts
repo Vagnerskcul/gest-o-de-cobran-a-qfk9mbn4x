@@ -48,40 +48,75 @@ export async function fetchCampanhaLoteState(
   }
 }
 
-/** Cancela um processo de disparo em lotes em andamento. */
+/**
+ * Cancela um disparo em lotes em andamento. Os lotes seguintes não são enviados; se um lote
+ * estiver saindo agora, ele para no próximo bloco de mensagens.
+ */
 export async function cancelarDisparoLote(campanhaId: string): Promise<boolean> {
-  const { error } = await (supabase as any)
+  const agora = new Date().toISOString()
+  const { data, error } = await (supabase as any)
     .from('campanha_lotes')
     .update({
       status: 'Cancelada',
       proximo_lote_em: null,
-      cancelado_em: new Date().toISOString(),
+      cancelado_em: agora,
+      updated_at: agora,
     })
     .eq('campanha_id', campanhaId)
     .in('status', ['Na_fila', 'Processando', 'Aguardando'])
+    .select('campanha_id')
 
   if (error) {
     console.error('Erro ao cancelar disparo em lotes:', error)
     return false
   }
+  if (data && data.length > 0) {
+    await (supabase as any)
+      .from('campanhas')
+      .update({ status: 'Cancelada', completed_at: agora })
+      .eq('id', campanhaId)
+  }
   return true
 }
 
-/** Reativa o processamento de lotes de uma campanha pausada. */
+/** Retoma uma campanha em lotes que foi cancelada ou deu erro (continua de onde parou). */
 export async function retomarDisparoLote(campanhaId: string): Promise<boolean> {
-  const { error } = await (supabase as any)
+  const agora = new Date().toISOString()
+  const { data, error } = await (supabase as any)
     .from('campanha_lotes')
     .update({
       status: 'Na_fila',
-      proximo_lote_em: new Date().toISOString(),
+      proximo_lote_em: agora,
       cancelado_em: null,
+      updated_at: agora,
     })
     .eq('campanha_id', campanhaId)
     .in('status', ['Cancelada', 'Erro'])
+    .select('campanha_id')
 
   if (error) {
     console.error('Erro ao retomar disparo em lotes:', error)
     return false
   }
+  if (data && data.length > 0) {
+    await (supabase as any)
+      .from('campanhas')
+      .update({ status: 'Processando', completed_at: null })
+      .eq('id', campanhaId)
+    await acionarLotesPendentes()
+  }
   return true
+}
+
+/**
+ * Pede para a edge function enviar os lotes cujo horário já chegou.
+ * O agendador do banco (pg_cron) já faz isso a cada minuto; esta chamada é um reforço
+ * enquanto a tela está aberta (e garante o envio caso o pg_cron não esteja habilitado).
+ */
+export async function acionarLotesPendentes(): Promise<void> {
+  try {
+    await supabase.functions.invoke('process-campanha', { body: { action: 'tick' } })
+  } catch (err) {
+    console.error('Erro ao acionar lotes pendentes:', err)
+  }
 }
