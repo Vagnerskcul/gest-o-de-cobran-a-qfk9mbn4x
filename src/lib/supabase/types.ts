@@ -19,6 +19,7 @@ export type Database = {
           template_id: string | null
           tipo_acao: string
         }
+        ComputedFields: never
         Insert: {
           carteira_id?: string | null
           created_at?: string
@@ -57,6 +58,7 @@ export type Database = {
           origem_baixa: string | null
           valor_pago: number
         }
+        ComputedFields: never
         Insert: {
           carteira_item_id: string
           created_at?: string
@@ -106,6 +108,7 @@ export type Database = {
           total_sem_contato: number
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           canal: string
           carteira_id?: string | null
@@ -169,6 +172,7 @@ export type Database = {
           setor_origem: string
           total_debito: number
         }
+        ComputedFields: never
         Insert: {
           carteira_id: string
           created_at?: string
@@ -209,6 +213,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           carteira_id: string
           created_at?: string
@@ -243,6 +248,7 @@ export type Database = {
           total_valor: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           filtros_origem?: Json | null
@@ -280,6 +286,7 @@ export type Database = {
           token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -311,6 +318,7 @@ export type Database = {
           updated_at: string
           user_email: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           from_email?: string
@@ -357,6 +365,7 @@ export type Database = {
           valor: string
           whatsapp: boolean | null
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string | null
           classificacao?: string | null
@@ -422,6 +431,7 @@ export type Database = {
           Telefones: string | null
           TpPessoa: string | null
         }
+        ComputedFields: never
         Insert: {
           assertiva_consultado_em?: string | null
           assertiva_dados_cadastrais?: Json | null
@@ -471,6 +481,7 @@ export type Database = {
           payload_enviado: Json | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           campanha_id: string
           canal: string
@@ -532,6 +543,7 @@ export type Database = {
           telefone_destino: string | null
           tipo: string | null
         }
+        ComputedFields: never
         Insert: {
           acao_id?: string | null
           carteira_id?: string | null
@@ -609,6 +621,7 @@ export type Database = {
           rodape_assinatura: string | null
           tem_anexo: boolean | null
         }
+        ComputedFields: never
         Insert: {
           assunto: string
           attachment_name?: string | null
@@ -641,6 +654,241 @@ export type Database = {
         }
         Relationships: []
       }
+      fisico: {
+        Row: {
+          ano_construcao: number | null
+          ano_inicio_tributacao: number | null
+          area_comum: number | null
+          area_edificada: number | null
+          area_edificada_anterior: number | null
+          area_nao_edificavel: number | null
+          area_ocupada: number | null
+          area_terreno: number | null
+          area_total_construida: number | null
+          carta_habitacao: string | null
+          cobranca: string | null
+          complemento_numero_antigo: string | null
+          complemento_numero_futuro: string | null
+          crc_compromissario: number | null
+          crc_fisico: number | null
+          crc_posseiro: number | null
+          crc_proprietario: number | null
+          ctm: string | null
+          desconto_aposentado: string | null
+          diferenca_area: number | null
+          dt_alteracao: string | null
+          dt_habitese: string | null
+          dt_implantacao: string | null
+          dt_transcricao: string | null
+          englobamento: string | null
+          entrega_complemento: string | null
+          entrega_complemento_numero: string | null
+          entrega_numero: string | null
+          fracao_ideal_fisico: number | null
+          id_cartorio: number | null
+          id_cep_entrega: number | null
+          id_condominio: number | null
+          id_faceda_quadra: number | null
+          id_fisico: number
+          id_fisico_empreendimento: number | null
+          id_imobiliaria: number | null
+          id_lancamento: number | null
+          id_loteamento: number | null
+          id_tipode_entrega: number | null
+          imovel_complemento: string | null
+          imovel_complemento_numero: string | null
+          imovel_lotes: string | null
+          imovel_numero: string | null
+          imovel_quadra: string | null
+          inscr_anterior: string | null
+          inscr_fisico: string | null
+          lado_logradouro: string | null
+          lote: string | null
+          matricula: string | null
+          nova_inscricao: string | null
+          numero_antigo: string | null
+          numero_futuro: string | null
+          observacao: string | null
+          origem: string | null
+          pontos: number | null
+          qtd_pavimentos: number | null
+          qtd_pontos: number | null
+          qtd_testada: number | null
+          quadra: string | null
+          recuo_comercial: number | null
+          recuo_residencial: number | null
+          situacao_fisico: string | null
+          testada: number | null
+          testada_conservacao: number | null
+          testada_iluminacao: number | null
+          testada_limpeza: number | null
+          tp_construcao: string | null
+          transcricao: string | null
+          unidade: string | null
+          usar_pontuacao: string | null
+          usr_alteracao: string | null
+          vagas_cobertas: number | null
+          vagas_descobertas: number | null
+          vinculo: string | null
+          zoneamento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ano_construcao?: number | null
+          ano_inicio_tributacao?: number | null
+          area_comum?: number | null
+          area_edificada?: number | null
+          area_edificada_anterior?: number | null
+          area_nao_edificavel?: number | null
+          area_ocupada?: number | null
+          area_terreno?: number | null
+          area_total_construida?: number | null
+          carta_habitacao?: string | null
+          cobranca?: string | null
+          complemento_numero_antigo?: string | null
+          complemento_numero_futuro?: string | null
+          crc_compromissario?: number | null
+          crc_fisico?: number | null
+          crc_posseiro?: number | null
+          crc_proprietario?: number | null
+          ctm?: string | null
+          desconto_aposentado?: string | null
+          diferenca_area?: number | null
+          dt_alteracao?: string | null
+          dt_habitese?: string | null
+          dt_implantacao?: string | null
+          dt_transcricao?: string | null
+          englobamento?: string | null
+          entrega_complemento?: string | null
+          entrega_complemento_numero?: string | null
+          entrega_numero?: string | null
+          fracao_ideal_fisico?: number | null
+          id_cartorio?: number | null
+          id_cep_entrega?: number | null
+          id_condominio?: number | null
+          id_faceda_quadra?: number | null
+          id_fisico: number
+          id_fisico_empreendimento?: number | null
+          id_imobiliaria?: number | null
+          id_lancamento?: number | null
+          id_loteamento?: number | null
+          id_tipode_entrega?: number | null
+          imovel_complemento?: string | null
+          imovel_complemento_numero?: string | null
+          imovel_lotes?: string | null
+          imovel_numero?: string | null
+          imovel_quadra?: string | null
+          inscr_anterior?: string | null
+          inscr_fisico?: string | null
+          lado_logradouro?: string | null
+          lote?: string | null
+          matricula?: string | null
+          nova_inscricao?: string | null
+          numero_antigo?: string | null
+          numero_futuro?: string | null
+          observacao?: string | null
+          origem?: string | null
+          pontos?: number | null
+          qtd_pavimentos?: number | null
+          qtd_pontos?: number | null
+          qtd_testada?: number | null
+          quadra?: string | null
+          recuo_comercial?: number | null
+          recuo_residencial?: number | null
+          situacao_fisico?: string | null
+          testada?: number | null
+          testada_conservacao?: number | null
+          testada_iluminacao?: number | null
+          testada_limpeza?: number | null
+          tp_construcao?: string | null
+          transcricao?: string | null
+          unidade?: string | null
+          usar_pontuacao?: string | null
+          usr_alteracao?: string | null
+          vagas_cobertas?: number | null
+          vagas_descobertas?: number | null
+          vinculo?: string | null
+          zoneamento?: string | null
+        }
+        Update: {
+          ano_construcao?: number | null
+          ano_inicio_tributacao?: number | null
+          area_comum?: number | null
+          area_edificada?: number | null
+          area_edificada_anterior?: number | null
+          area_nao_edificavel?: number | null
+          area_ocupada?: number | null
+          area_terreno?: number | null
+          area_total_construida?: number | null
+          carta_habitacao?: string | null
+          cobranca?: string | null
+          complemento_numero_antigo?: string | null
+          complemento_numero_futuro?: string | null
+          crc_compromissario?: number | null
+          crc_fisico?: number | null
+          crc_posseiro?: number | null
+          crc_proprietario?: number | null
+          ctm?: string | null
+          desconto_aposentado?: string | null
+          diferenca_area?: number | null
+          dt_alteracao?: string | null
+          dt_habitese?: string | null
+          dt_implantacao?: string | null
+          dt_transcricao?: string | null
+          englobamento?: string | null
+          entrega_complemento?: string | null
+          entrega_complemento_numero?: string | null
+          entrega_numero?: string | null
+          fracao_ideal_fisico?: number | null
+          id_cartorio?: number | null
+          id_cep_entrega?: number | null
+          id_condominio?: number | null
+          id_faceda_quadra?: number | null
+          id_fisico?: number
+          id_fisico_empreendimento?: number | null
+          id_imobiliaria?: number | null
+          id_lancamento?: number | null
+          id_loteamento?: number | null
+          id_tipode_entrega?: number | null
+          imovel_complemento?: string | null
+          imovel_complemento_numero?: string | null
+          imovel_lotes?: string | null
+          imovel_numero?: string | null
+          imovel_quadra?: string | null
+          inscr_anterior?: string | null
+          inscr_fisico?: string | null
+          lado_logradouro?: string | null
+          lote?: string | null
+          matricula?: string | null
+          nova_inscricao?: string | null
+          numero_antigo?: string | null
+          numero_futuro?: string | null
+          observacao?: string | null
+          origem?: string | null
+          pontos?: number | null
+          qtd_pavimentos?: number | null
+          qtd_pontos?: number | null
+          qtd_testada?: number | null
+          quadra?: string | null
+          recuo_comercial?: number | null
+          recuo_residencial?: number | null
+          situacao_fisico?: string | null
+          testada?: number | null
+          testada_conservacao?: number | null
+          testada_iluminacao?: number | null
+          testada_limpeza?: number | null
+          tp_construcao?: string | null
+          transcricao?: string | null
+          unidade?: string | null
+          usar_pontuacao?: string | null
+          usr_alteracao?: string | null
+          vagas_cobertas?: number | null
+          vagas_descobertas?: number | null
+          vinculo?: string | null
+          zoneamento?: string | null
+        }
+        Relationships: []
+      }
       Fisico_outros: {
         Row: {
           Crc: number | null
@@ -652,6 +900,7 @@ export type Database = {
           IdFisico: number | null
           IdFisicoOutro: number
         }
+        ComputedFields: never
         Insert: {
           Crc?: number | null
           created_at?: string
@@ -708,6 +957,7 @@ export type Database = {
           SituacaoFisico: string | null
           TpConstrucao: string | null
         }
+        ComputedFields: never
         Insert: {
           AreaEdificada?: number | null
           AreaTerreno?: number | null
@@ -756,6 +1006,7 @@ export type Database = {
           tipo_operacao: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           data_importacao?: string
           id?: string
@@ -785,6 +1036,7 @@ export type Database = {
           id: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           acao: string
           contribuinte_crc?: number | null
@@ -828,6 +1080,7 @@ export type Database = {
           updated_at: string
           valor_total: number
         }
+        ComputedFields: never
         Insert: {
           carteira_id?: string | null
           contribuinte_crc?: number | null
@@ -887,6 +1140,7 @@ export type Database = {
           nome: string
           role: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean | null
           cpf?: string | null
@@ -918,6 +1172,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           carteira_id?: string | null
           crcs?: Json | null
@@ -959,6 +1214,7 @@ export type Database = {
           tipo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean | null
           configuracao?: Json | null
@@ -989,6 +1245,7 @@ export type Database = {
           nome: string
           texto: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1011,6 +1268,7 @@ export type Database = {
           id: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1030,6 +1288,7 @@ export type Database = {
           Descricao: string | null
           IdTributo: number
         }
+        ComputedFields: never
         Insert: {
           Abreviacao?: string | null
           created_at?: string
@@ -1057,6 +1316,7 @@ export type Database = {
           tipo_id: string | null
           variaveis: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           header_media_url?: string | null
@@ -1217,7 +1477,10 @@ export type Database = {
         Args: { p_carteira_id: string; p_user_id?: string }
         Returns: boolean
       }
-      limpar_dados_importacao: { Args: never; Returns: undefined }
+      limpar_dados_importacao: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       merge_carteiras:
         | {
             Args: {
@@ -1242,13 +1505,16 @@ export type Database = {
         Args: { p_user_id: string; payload: Json }
         Returns: Json
       }
-      refresh_mat_view_debitos: { Args: never; Returns: undefined }
-      reset_debt_data: { Args: never; Returns: undefined }
+      refresh_mat_view_debitos: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      reset_debt_data: { Args: Record<PropertyKey, never>; Returns: undefined }
       reset_user_password_by_admin: {
         Args: { p_new_password: string; p_user_id: string }
         Returns: Json
       }
-      show_limit: { Args: never; Returns: number }
+      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { '': string }; Returns: string[] }
       sync_contribuinte_tributario: {
         Args: {
