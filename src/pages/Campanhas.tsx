@@ -215,6 +215,8 @@ export default function Campanhas() {
     (filters.search ? 1 : 0) +
     (filters.cpf ? 1 : 0) +
     (filters.contactFilter !== 'todos' ? 1 : 0) +
+    ((filters.phoneFilter || 'todos') !== 'todos' ? 1 : 0) +
+    ((filters.emailFilter || 'todos') !== 'todos' ? 1 : 0) +
     (filters.crcs && filters.crcs.length > 0 ? 1 : 0)
 
   return (

@@ -25,6 +25,10 @@ export interface CampanhaFilterState {
   search: string
   cpf: string
   contactFilter: 'todos' | 'com_telefone' | 'com_email' | 'com_ambos' | 'sem_telefone' | 'sem_email'
+  /** Filtro independente de telefone: 'com' | 'sem' | 'todos' */
+  phoneFilter?: 'todos' | 'com' | 'sem'
+  /** Filtro independente de e-mail: 'com' | 'sem' | 'todos' */
+  emailFilter?: 'todos' | 'com' | 'sem'
   crcs?: number[]
 }
 
@@ -226,6 +230,8 @@ export async function fetchContribuintesCampanha(
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_contact_filter: filters.contactFilter || 'todos',
+    p_phone_filter: filters.phoneFilter || 'todos',
+    p_email_filter: filters.emailFilter || 'todos',
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
     p_crcs: p_crcs,
@@ -265,6 +271,8 @@ export async function fetchAllCampanhaCrcs(filters: CampanhaFilterState): Promis
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_contact_filter: filters.contactFilter || 'todos',
+    p_phone_filter: filters.phoneFilter || 'todos',
+    p_email_filter: filters.emailFilter || 'todos',
     p_crcs: p_crcs,
   })
 
@@ -301,6 +309,10 @@ export async function createAndStartCampanha(params: {
   selectedCrcs: number[]
   filtrosAplicados?: any
   userId?: string
+  /** Quantidade de disparos por lote (padrão 100) */
+  disparosPorLote?: number
+  /** Intervalo entre lotes, em minutos (padrão 5) */
+  intervaloMinutos?: number
   tipoRemessa?: 'Campanha' | 'Cobranca_Carteira'
   carteiraId?: string | null
 }): Promise<{ success: boolean; campanhaId?: string; error?: string }> {
@@ -314,6 +326,8 @@ export async function createAndStartCampanha(params: {
       selectedCrcs,
       filtrosAplicados,
       userId,
+      disparosPorLote = 100,
+      intervaloMinutos = 5,
       tipoRemessa = 'Campanha',
       carteiraId = null,
     } = params
@@ -396,6 +410,41 @@ export async function createAndStartCampanha(params: {
       }
     }
 
+    // 3.5. Agendar o disparo em lotes (tabela campanha_lotes: 1 linha por campanha)
+    const totalLotes = Math.max(
+      1,
+      Math.ceil(disparosToInsert.length / Math.max(1, disparosPorLote)),
+    )
+    let loteAgendado = false
+    try {
+      const { error: loteErr } = await (supabase as any).from('campanha_lotes').upsert({
+        campanha_id: campanha.id,
+        status: 'Na_fila',
+        total_lotes: totalLotes,
+        lotes_concluidos: 0,
+        lote_atual: 0,
+        total_disparos: disparosToInsert.length,
+        disparos_enviados: 0,
+        disparos_falha: 0,
+        disparos_outros: 0,
+        disparos_por_lote: Math.max(1, disparosPorLote),
+        intervalo_minutos: Math.max(0, intervaloMinutos),
+        proximo_lote_em: new Date().toISOString(),
+        cancelado_em: null,
+      })
+      if (loteErr) {
+        console.error('Erro ao agendar lotes da campanha:', loteErr)
+      } else {
+        loteAgendado = true
+        await (supabase as any)
+          .from('campanhas')
+          .update({ status: 'Agendada' })
+          .eq('id', campanha.id)
+      }
+    } catch (eLote) {
+      console.error('Erro ao agendar lotes da campanha:', eLote)
+    }
+
     // Registrar ação no histórico de ações da carteira se for remessa vinculada
     if (tipoRemessa === 'Cobranca_Carteira' && carteiraId) {
       try {
@@ -413,7 +462,10 @@ export async function createAndStartCampanha(params: {
       }
     }
 
-    // 4. Acionar Edge Function process-campanha em background
+    // 4. Acionar Edge Function process-campanha em background.
+    // Em modo lote, a function envia apenas o lote atual (respeitando proximo_lote_em
+    // e o cancelamento) — os lotes seguintes são disparados a cada invocação
+    // (cron / reinvocação) respeitando o intervalo configurado.
     supabase.functions
       .invoke('process-campanha', {
         body: {

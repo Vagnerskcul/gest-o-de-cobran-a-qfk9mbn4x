@@ -90,19 +90,25 @@ export type Database = {
       campanhas: {
         Row: {
           canal: string
+          cancelar_solicitado: boolean
           carteira_id: string | null
           completed_at: string | null
           created_at: string
           filtros_aplicados: Json | null
           id: string
+          lote_atual: number
+          lote_intervalo_minutos: number
+          lote_tamanho: number
           mensagem_preview: string | null
           nome: string
+          proxima_execucao: string | null
           status: string
           template_id: string | null
           template_nome: string | null
           tipo_remessa: string | null
           total_enviados: number
           total_falhas: number
+          total_lotes: number
           total_processados: number
           total_selecionados: number
           total_sem_contato: number
@@ -111,19 +117,25 @@ export type Database = {
         ComputedFields: never
         Insert: {
           canal: string
+          cancelar_solicitado?: boolean
           carteira_id?: string | null
           completed_at?: string | null
           created_at?: string
           filtros_aplicados?: Json | null
           id?: string
+          lote_atual?: number
+          lote_intervalo_minutos?: number
+          lote_tamanho?: number
           mensagem_preview?: string | null
           nome: string
+          proxima_execucao?: string | null
           status?: string
           template_id?: string | null
           template_nome?: string | null
           tipo_remessa?: string | null
           total_enviados?: number
           total_falhas?: number
+          total_lotes?: number
           total_processados?: number
           total_selecionados?: number
           total_sem_contato?: number
@@ -131,19 +143,25 @@ export type Database = {
         }
         Update: {
           canal?: string
+          cancelar_solicitado?: boolean
           carteira_id?: string | null
           completed_at?: string | null
           created_at?: string
           filtros_aplicados?: Json | null
           id?: string
+          lote_atual?: number
+          lote_intervalo_minutos?: number
+          lote_tamanho?: number
           mensagem_preview?: string | null
           nome?: string
+          proxima_execucao?: string | null
           status?: string
           template_id?: string | null
           template_nome?: string | null
           tipo_remessa?: string | null
           total_enviados?: number
           total_falhas?: number
+          total_lotes?: number
           total_processados?: number
           total_selecionados?: number
           total_sem_contato?: number
@@ -1415,6 +1433,19 @@ export type Database = {
               crc: number
             }[]
           }
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_crcs?: number[]
+              p_email_filter?: string
+              p_phone_filter?: string
+              p_search?: string
+            }
+            Returns: {
+              crc: number
+            }[]
+          }
       get_contribuintes_campanha:
         | {
             Args: {
@@ -1433,6 +1464,19 @@ export type Database = {
               p_crcs?: number[]
               p_limit?: number
               p_offset?: number
+              p_search?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_contact_filter?: string
+              p_cpf?: string
+              p_crcs?: number[]
+              p_email_filter?: string
+              p_limit?: number
+              p_offset?: number
+              p_phone_filter?: string
               p_search?: string
             }
             Returns: Json

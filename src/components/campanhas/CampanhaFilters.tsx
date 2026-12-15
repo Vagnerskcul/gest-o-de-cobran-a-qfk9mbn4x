@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from '@/components/ui/sheet'
-import { Input } from '@/components/ui/input'
+import { useEffect, useState } from 'react'
+import { Filter, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -17,146 +18,142 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { RotateCcw, FileText, X } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import type { CampanhaFilterState } from '@/services/campanhas'
 
 interface CampanhaFiltersProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onApply: (filters: CampanhaFilterState) => void
   currentFilters: CampanhaFilterState
+  onApply: (filters: CampanhaFilterState) => void
+}
+
+const EMPTY_FILTERS: CampanhaFilterState = {
+  search: '',
+  cpf: '',
+  contactFilter: 'todos',
+  phoneFilter: 'todos',
+  emailFilter: 'todos',
+  crcs: undefined,
 }
 
 export function CampanhaFilters({
   open,
   onOpenChange,
-  onApply,
   currentFilters,
+  onApply,
 }: CampanhaFiltersProps) {
-  const [filters, setFilters] = useState<CampanhaFilterState>(currentFilters)
+  const [draft, setDraft] = useState<CampanhaFilterState>(currentFilters)
 
   useEffect(() => {
-    setFilters(currentFilters)
-  }, [currentFilters, open])
-
-  const handleReset = () => {
-    const resetState: CampanhaFilterState = {
-      search: '',
-      cpf: '',
-      contactFilter: 'todos',
-      crcs: undefined,
+    if (open) {
+      setDraft({
+        ...EMPTY_FILTERS,
+        ...currentFilters,
+      })
     }
-    setFilters(resetState)
-    onApply(resetState)
-  }
+  }, [open, currentFilters])
 
-  const handleSave = () => {
-    onApply(filters)
+  const update = (patch: Partial<CampanhaFilterState>) =>
+    setDraft((prev) => ({ ...prev, ...patch }))
+
+  const handleApply = () => {
+    onApply({
+      ...draft,
+      search: draft.search ?? '',
+      cpf: draft.cpf ?? '',
+    })
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-md flex flex-col p-0">
-        <SheetHeader className="p-6 pb-4 border-b">
-          <SheetTitle>Filtros de Contribuintes</SheetTitle>
-          <SheetDescription>
-            Filtre os contribuintes para envio da campanha por dados e canais válidos.
-          </SheetDescription>
-        </SheetHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-primary" />
+            Filtros Avançados
+          </DialogTitle>
+          <DialogDescription>
+            Combine os filtros de contato de forma independente — por exemplo, contribuintes com
+            telefone e sem e-mail.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="flex-1 p-6 space-y-5 overflow-auto">
-          <div className="space-y-2">
-            <Label htmlFor="search-input" className="text-sm font-semibold">
-              Nome do Contribuinte
-            </Label>
+        <div className="grid gap-4 py-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="filtro-avancado-nome">Nome do contribuinte</Label>
             <Input
-              id="search-input"
-              placeholder="Ex: João da Silva"
-              value={filters.search}
-              onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+              id="filtro-avancado-nome"
+              value={draft.search}
+              onChange={(e) => update({ search: e.target.value })}
+              placeholder="Ex.: João da Silva"
+              autoComplete="off"
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="cpf-input" className="text-sm font-semibold">
-              CPF / CNPJ
-            </Label>
+          <div className="grid gap-1.5">
+            <Label htmlFor="filtro-avancado-cpf">CPF / CNPJ</Label>
             <Input
-              id="cpf-input"
-              placeholder="Digite apenas números ou formatado"
-              value={filters.cpf}
-              onChange={(e) => setFilters((prev) => ({ ...prev, cpf: e.target.value }))}
+              id="filtro-avancado-cpf"
+              value={draft.cpf}
+              onChange={(e) => update({ cpf: e.target.value })}
+              placeholder="Somente números"
+              inputMode="numeric"
+              autoComplete="off"
             />
           </div>
 
-          <div className="space-y-2">
-            <Label className="text-sm font-semibold">Tipo de Contato Disponível</Label>
+          {/* Filtro independente de TELEFONE */}
+          <div className="grid gap-1.5">
+            <Label htmlFor="filtro-telefone">Telefone</Label>
             <Select
-              value={filters.contactFilter}
-              onValueChange={(v) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  contactFilter: v as CampanhaFilterState['contactFilter'],
-                }))
-              }
+              value={draft.phoneFilter || 'todos'}
+              onValueChange={(v) => update({ phoneFilter: v as 'todos' | 'com' | 'sem' })}
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione..." />
+              <SelectTrigger id="filtro-telefone" className="w-full">
+                <SelectValue placeholder="Filtro de telefone" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos os contribuintes</SelectItem>
-                <SelectItem value="com_telefone">Com telefone / celular cadastrado</SelectItem>
-                <SelectItem value="com_email">Com e-mail cadastrado</SelectItem>
-                <SelectItem value="com_ambos">Com telefone e e-mail cadastrados</SelectItem>
-                <SelectItem value="sem_telefone">Sem telefone</SelectItem>
-                <SelectItem value="sem_email">Sem e-mail</SelectItem>
+                <SelectItem value="todos">Telefone: todos</SelectItem>
+                <SelectItem value="com">Com telefone</SelectItem>
+                <SelectItem value="sem">Sem telefone</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              Para campanhas de WhatsApp, recomenda-se filtrar por quem tem telefone. Para campanhas
-              de E-mail, por quem tem e-mail.
-            </p>
           </div>
 
-          {filters.crcs && filters.crcs.length > 0 && (
-            <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-900">
-                  <FileText className="w-4 h-4 text-purple-600" />
-                  <span>Filtro por Arquivo TXT Ativo</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-1.5 text-purple-700 hover:text-purple-900 hover:bg-purple-100 text-xs"
-                  onClick={() => setFilters((prev) => ({ ...prev, crcs: undefined }))}
-                >
-                  <X className="w-3.5 h-3.5 mr-1" /> Remover
-                </Button>
-              </div>
-              <p className="text-xs text-purple-800">
-                O grid está restringido a <strong>{filters.crcs.length}</strong> CRCs carregados do
-                arquivo TXT.
-              </p>
-            </div>
-          )}
+          {/* Filtro independente de E-MAIL */}
+          <div className="grid gap-1.5">
+            <Label htmlFor="filtro-email">E-mail</Label>
+            <Select
+              value={draft.emailFilter || 'todos'}
+              onValueChange={(v) => update({ emailFilter: v as 'todos' | 'com' | 'sem' })}
+            >
+              <SelectTrigger id="filtro-email" className="w-full">
+                <SelectValue placeholder="Filtro de e-mail" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">E-mail: todos</SelectItem>
+                <SelectItem value="com">Com e-mail</SelectItem>
+                <SelectItem value="sem">Sem e-mail</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
-        <SheetFooter className="p-6 pt-4 border-t flex flex-row items-center justify-between gap-3">
-          <Button variant="ghost" size="sm" onClick={handleReset} className="text-muted-foreground">
-            <RotateCcw className="w-4 h-4 mr-1.5" /> Limpar Filtros
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button
+            type="button"
+            variant="ghost"
+            className="gap-1 text-muted-foreground"
+            onClick={() => setDraft({ ...EMPTY_FILTERS })}
+          >
+            <X className="h-4 w-4" />
+            Limpar
           </Button>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button size="sm" onClick={handleSave}>
-              Aplicar Filtros
-            </Button>
-          </div>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+          <Button type="button" onClick={handleApply}>
+            Aplicar filtros
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -44,6 +44,12 @@ import {
 import { TemplateHeaderImageUploader } from '@/components/TemplateHeaderImageUploader'
 import { TemplateAttachmentUploader } from '@/components/TemplateAttachmentUploader'
 import { useAuth } from '@/hooks/use-auth'
+import { Progress } from '@/components/ui/progress'
+import {
+  fetchCampanhaLoteState,
+  cancelarDisparoLote,
+  type CampanhaLoteState,
+} from '@/services/campanha-lotes'
 
 interface DisparoCampanhaModalProps {
   open: boolean
@@ -75,6 +81,13 @@ export function DisparoCampanhaModal({
   const [customHeaderMediaUrl, setCustomHeaderMediaUrl] = useState<string>('')
   const [loadingTemplates, setLoadingTemplates] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
+  // Disparo em lotes
+  const [disparosPorLote, setDisparosPorLote] = useState(100)
+  const [intervaloMinutos, setIntervaloMinutos] = useState(5)
+  const [loteState, setLoteState] = useState<CampanhaLoteState | null>(null)
+  const [cancelando, setCancelando] = useState(false)
+  const [activeCampanhaId, setActiveCampanhaId] = useState<string | null>(null)
 
   // Test send state
   const [testDestination, setTestDestination] = useState('')
@@ -114,8 +127,41 @@ export function DisparoCampanhaModal({
       const nowStr = new Date().toLocaleDateString('pt-BR')
       setNomeCampanha(`Campanha REFIS 2026 - ${nowStr}`)
       setTargetScope(isAllSelected || selectedCrcs.length === 0 ? 'all' : 'selected')
+      setDisparosPorLote(100)
+      setIntervaloMinutos(5)
+      setLoteState(null)
+      setActiveCampanhaId(null)
     }
   }, [open, isAllSelected, selectedCrcs.length])
+
+  // Acompanhamento periódico do estado do lote após o disparo agendado
+  useEffect(() => {
+    if (!activeCampanhaId || !open) return
+    let cancelado = false
+    const tick = async () => {
+      const state = await fetchCampanhaLoteState(activeCampanhaId)
+      if (!cancelado) setLoteState(state)
+    }
+    tick()
+    const timer = setInterval(tick, 10000)
+    return () => {
+      cancelado = true
+      clearInterval(timer)
+    }
+  }, [activeCampanhaId, open])
+
+  const handleCancelarLote = async () => {
+    if (!activeCampanhaId) return
+    setCancelando(true)
+    const ok = await cancelarDisparoLote(activeCampanhaId)
+    setCancelando(false)
+    if (ok) {
+      toast.success('Disparo cancelado. Os lotes seguintes não serão enviados.')
+      setLoteState((prev) => (prev ? { ...prev, status: 'Cancelada' } : prev))
+    } else {
+      toast.error('Não foi possível cancelar o disparo em lotes.')
+    }
+  }
 
   const currentWhatsAppTemplate = whatsappTemplates.find((t) => t.id === selectedTemplateId)
   const currentEmailTemplate = emailTemplates.find((t) => t.id === selectedTemplateId)
@@ -238,11 +284,15 @@ export function DisparoCampanhaModal({
             canal === 'Email' ? currentEmailTemplate?.attachment_type || undefined : undefined,
         },
         userId: user?.id,
+        disparosPorLote: Math.max(1, Number(disparosPorLote) || 100),
+        intervaloMinutos: Math.max(0, Number(intervaloMinutos) || 0),
       })
 
       if (result.success && result.campanhaId) {
-        toast.success(`Campanha iniciada com sucesso para ${targetCrcs.length} contribuinte(s)!`)
-        onOpenChange(false)
+        toast.success(
+          `Campanha agendada em lotes para ${targetCrcs.length} contribuinte(s)! Lote 1 envia em instantes.`,
+        )
+        setActiveCampanhaId(result.campanhaId)
         onSuccess(result.campanhaId)
       } else {
         toast.error(result.error || 'Erro ao iniciar campanha')
@@ -359,6 +409,107 @@ export function DisparoCampanhaModal({
                 ).
               </span>
             </div>
+          </div>
+
+          {/* Disparo em Lotes */}
+          <div className="bg-slate-50 border rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-bold uppercase text-slate-700">
+                Disparo em Lotes (protege servidor da Meta e e-mail transacional)
+              </Label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="lote-quantidade" className="text-[11px] text-slate-600">
+                  Quantidade de disparos por lote
+                </Label>
+                <Input
+                  id="lote-quantidade"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  className="h-9 text-xs bg-white"
+                  value={disparosPorLote}
+                  onChange={(e) => setDisparosPorLote(Number(e.target.value))}
+                  disabled={submitting}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="lote-intervalo" className="text-[11px] text-slate-600">
+                  Intervalo entre lotes (minutos)
+                </Label>
+                <Input
+                  id="lote-intervalo"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  className="h-9 text-xs bg-white"
+                  value={intervaloMinutos}
+                  onChange={(e) => setIntervaloMinutos(Number(e.target.value))}
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+
+            {loteState && (
+              <div className="pt-2 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700">
+                    Lote {Math.min(loteState.lote_atual + 1, loteState.total_lotes)} de{' '}
+                    {loteState.total_lotes} ·{' '}
+                    {loteState.status === 'Cancelada' ? (
+                      <span className="text-red-600 font-semibold">Cancelada</span>
+                    ) : loteState.status === 'Concluída' ? (
+                      <span className="text-emerald-600 font-semibold">Concluída</span>
+                    ) : (
+                      <span className="text-primary font-semibold">{loteState.status}</span>
+                    )}
+                  </span>
+                  <span className="text-slate-500 font-mono">
+                    {loteState.disparos_enviados} enviados · {loteState.disparos_falha} falhas ·{' '}
+                    {loteState.disparos_restantes} restantes
+                  </span>
+                </div>
+                <Progress
+                  value={
+                    loteState.total_disparos > 0
+                      ? Math.min(
+                          100,
+                          ((loteState.disparos_enviados + loteState.disparos_falha) /
+                            loteState.total_disparos) *
+                            100,
+                        )
+                      : 0
+                  }
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-muted-foreground">
+                    {loteState.lotes_concluidos} de {loteState.total_lotes} lotes concluídos
+                    {loteState.proximo_lote_em &&
+                      loteState.status !== 'Concluída' &&
+                      loteState.status !== 'Cancelada' &&
+                      ` · próximo lote às ${new Date(loteState.proximo_lote_em).toLocaleTimeString('pt-BR')}`}
+                  </span>
+                  {loteState.status !== 'Concluída' && loteState.status !== 'Cancelada' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                      disabled={cancelando}
+                      onClick={handleCancelarLote}
+                    >
+                      {cancelando ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 mr-1" />
+                      )}
+                      Cancelar disparo
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Seleção do Template */}
@@ -584,7 +735,9 @@ export function DisparoCampanhaModal({
               ) : (
                 <>
                   <Send className="w-4 h-4 mr-2" />
-                  Confirmar e Iniciar Campanha ({finalTargetCount})
+                  {loteState
+                    ? 'Campanha agendada'
+                    : `Agendar em Lotes (${Math.ceil(finalTargetCount / Math.max(1, Number(disparosPorLote) || 100))} lote(s))`}
                 </>
               )}
             </Button>
