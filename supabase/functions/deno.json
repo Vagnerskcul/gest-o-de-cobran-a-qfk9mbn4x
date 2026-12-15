@@ -1,12 +1,12 @@
 {
   "_versions": {
-    "sync-legacy-data": 17,
-    "process-parcelamento-cobranca": 70,
-    "typebot-webhook": 112,
-    "process-campanha": 50,
-    "assertiva-client": 17,
-    "test-legacy-connection": 17,
-    "whatsapp-webhook": 23,
-    "consulta-tributaria": 26
+    "process-campanha": 52,
+    "assertiva-client": 19,
+    "test-legacy-connection": 19,
+    "whatsapp-webhook": 25,
+    "consulta-tributaria": 28,
+    "sync-legacy-data": 19,
+    "process-parcelamento-cobranca": 72,
+    "typebot-webhook": 114
   }
 }
