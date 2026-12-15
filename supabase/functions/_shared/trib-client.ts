@@ -24,10 +24,40 @@ let cachedJwtToken: string | null = null
 let cachedTokenExpiresAt: number = 0 // epoch ms
 
 /**
+ * Quando TRIB_PROXY_URL está definida, as chamadas passam pelo proxy hospedado
+ * na Hostinger (IP fixo liberado no WAF da prefeitura) em vez de ir direto
+ * do Supabase, cujo IP de saída muda a cada execução.
+ */
+function getTribProxy(): { url: string; key: string } | null {
+  const url = (Deno.env.get('TRIB_PROXY_URL') || '').trim()
+  if (!url) return null
+  return { url, key: Deno.env.get('TRIB_PROXY_KEY') || '' }
+}
+
+function buildTribUrl(path: string): string {
+  const proxy = getTribProxy()
+  if (proxy) {
+    const sep = proxy.url.includes('?') ? '&' : '?'
+    return `${proxy.url}${sep}p=${encodeURIComponent(path)}`
+  }
+  const baseUrl = (
+    Deno.env.get('TRIB_BASE_URL') || 'https://protocolo.ourinhos.sp.gov.br/gatewayserver'
+  ).replace(/\/+$/, '')
+  return `${baseUrl}${path}`
+}
+
+function withProxyHeaders(headers: Record<string, string>): Record<string, string> {
+  const proxy = getTribProxy()
+  return proxy ? { ...headers, 'x-proxy-key': proxy.key } : headers
+}
+
+/**
  * Creates an HttpClient configured for custom CA certs or insecure TLS if enabled.
  * Defaults to secure standard client when neither TRIB_CA_CERTS nor TRIB_TLS_INSECURE is set.
  */
 function createCustomHttpClient(): any {
+  // Via proxy, a conexão é com a Hostinger (certificado válido); o TLS da prefeitura é tratado no proxy
+  if (getTribProxy()) return null
   const tlsInsecure =
     Deno.env.get('TRIB_TLS_INSECURE') === 'true' || Deno.env.get('TRIB_TLS_INSECURE') === '1'
   const caCertsEnv = Deno.env.get('TRIB_CA_CERTS')
@@ -128,25 +158,22 @@ export async function getTribAuthToken(forceRefresh = false): Promise<string> {
     return cachedJwtToken
   }
 
-  const baseUrl = (
-    Deno.env.get('TRIB_BASE_URL') || 'https://protocolo.ourinhos.sp.gov.br/gatewayserver'
-  ).replace(/\/+$/, '')
   const apiKey = Deno.env.get('TRIB_API_KEY') || ''
 
   if (!apiKey) {
     throw new Error('A variável de ambiente TRIB_API_KEY não está configurada no backend.')
   }
 
-  const authUrl = `${baseUrl}/api/Integracao/auth`
+  const authUrl = buildTribUrl('/api/Integracao/auth')
   const startTime = Date.now()
 
   const customClient = createCustomHttpClient()
   const fetchOptions: RequestInit = {
     method: 'GET',
-    headers: {
+    headers: withProxyHeaders({
       accept: '*/*',
       'auth-token': apiKey,
-    },
+    }),
   }
   if (customClient) {
     // @ts-ignore
@@ -190,10 +217,7 @@ export async function executeTribQuery<T = any>(
   nomeQuery: string,
   parameters: TribQueryParam[],
 ): Promise<TribQueryResponse<T>> {
-  const baseUrl = (
-    Deno.env.get('TRIB_BASE_URL') || 'https://protocolo.ourinhos.sp.gov.br/gatewayserver'
-  ).replace(/\/+$/, '')
-  const executeUrl = `${baseUrl}/api/Integracao/ExecuteQuery`
+  const executeUrl = buildTribUrl('/api/Integracao/ExecuteQuery')
 
   const payload: TribQueryRequest = {
     nomeQuery,
@@ -208,11 +232,11 @@ export async function executeTribQuery<T = any>(
     const customClient = createCustomHttpClient()
     const requestOptions: RequestInit = {
       method: 'POST',
-      headers: {
+      headers: withProxyHeaders({
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         accept: '*/*',
-      },
+      }),
       body: JSON.stringify(payload),
     }
     if (customClient) {
