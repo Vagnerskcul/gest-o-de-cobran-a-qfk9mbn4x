@@ -97,6 +97,9 @@ export default function Campanhas() {
     setLoading(true)
     try {
       const res = await fetchContribuintesCampanha(filters, page, pageSize)
+      if (res.error) {
+        toast.error('Não foi possível carregar os contribuintes', { description: res.error })
+      }
       setContribuintes(res.data)
       setTotalCount(res.total)
     } finally {
