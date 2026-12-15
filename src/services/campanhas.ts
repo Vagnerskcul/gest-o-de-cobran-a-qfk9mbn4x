@@ -29,6 +29,8 @@ export interface CampanhaFilterState {
   phoneFilter?: 'todos' | 'com' | 'sem'
   /** Filtro independente de e-mail: 'com' | 'sem' | 'todos' */
   emailFilter?: 'todos' | 'com' | 'sem'
+  /** Só quem ainda não recebeu a campanha cadastrada com este id */
+  naoRecebeuCadastroId?: string
   crcs?: number[]
 }
 
@@ -58,6 +60,7 @@ export interface CampanhaRow {
   user_id: string | null
   tipo_remessa?: 'Campanha' | 'Cobranca_Carteira' | string | null
   carteira_id?: string | null
+  cadastro_id?: string | null
   carteiras?: { id: string; nome: string } | null
   created_at: string
   completed_at: string | null
@@ -232,6 +235,7 @@ export async function fetchContribuintesCampanha(
     p_contact_filter: filters.contactFilter || 'todos',
     p_phone_filter: filters.phoneFilter || 'todos',
     p_email_filter: filters.emailFilter || 'todos',
+    p_nao_recebeu_cadastro: filters.naoRecebeuCadastroId || null,
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
     p_crcs: p_crcs,
@@ -267,17 +271,23 @@ export async function fetchContribuintesCampanha(
 
 export async function fetchAllCampanhaCrcs(filters: CampanhaFilterState): Promise<number[]> {
   const p_crcs = filters.crcs && filters.crcs.length > 0 ? filters.crcs : null
-  const { data, error } = await supabase.rpc('get_campanha_all_crcs', {
+  // Retorna um único array (bigint[]) para não cair no limite de 1.000 linhas por resposta
+  // da API do Supabase, que cortava campanhas grandes em 1.000 destinatários.
+  const { data, error } = await (supabase.rpc as any)('get_campanha_crcs_lista', {
     p_search: filters.search || '',
     p_cpf: filters.cpf || '',
     p_contact_filter: filters.contactFilter || 'todos',
     p_phone_filter: filters.phoneFilter || 'todos',
     p_email_filter: filters.emailFilter || 'todos',
+    p_nao_recebeu_cadastro: filters.naoRecebeuCadastroId || null,
     p_crcs: p_crcs,
   })
 
-  if (error || !data) return []
-  return data.map((d: any) => Number(d.crc))
+  if (error) {
+    console.error('Erro ao buscar CRCs da campanha:', error)
+    throw new Error(`Não foi possível carregar a lista de contribuintes: ${error.message}`)
+  }
+  return ((data as unknown as (number | string)[]) || []).map((c) => Number(c))
 }
 
 export async function fetchTemplates(canal: 'WhatsApp' | 'Email') {
@@ -315,6 +325,8 @@ export async function createAndStartCampanha(params: {
   intervaloMinutos?: number
   tipoRemessa?: 'Campanha' | 'Cobranca_Carteira'
   carteiraId?: string | null
+  /** Campanha cadastrada à qual este disparo pertence */
+  cadastroId?: string | null
 }): Promise<{ success: boolean; campanhaId?: string; error?: string }> {
   try {
     const {
@@ -328,6 +340,7 @@ export async function createAndStartCampanha(params: {
       userId,
       disparosPorLote = 100,
       intervaloMinutos = 5,
+      cadastroId = null,
       tipoRemessa = 'Campanha',
       carteiraId = null,
     } = params
@@ -355,6 +368,7 @@ export async function createAndStartCampanha(params: {
         user_id: userId || null,
         tipo_remessa: tipoRemessa,
         carteira_id: carteiraId,
+        cadastro_id: cadastroId,
       } as any)
       .select()
       .single()
@@ -559,13 +573,21 @@ export async function fetchCampanhaById(id: string): Promise<CampanhaRow | null>
 }
 
 export async function fetchDisparosByCampanha(campanhaId: string): Promise<DisparoCampanhaRow[]> {
-  const { data, error } = await (supabase as any)
-    .from('disparos_campanha')
-    .select('*')
-    .eq('campanha_id', campanhaId)
-    .order('created_at', { ascending: false })
-    .limit(500)
+  // A API do Supabase devolve no máximo 1.000 linhas por chamada: busca em páginas
+  const PAGE = 1000
+  const todos: DisparoCampanhaRow[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await (supabase as any)
+      .from('disparos_campanha')
+      .select('*')
+      .eq('campanha_id', campanhaId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
 
-  if (error || !data) return []
-  return data as DisparoCampanhaRow[]
+    if (error || !data) break
+    todos.push(...(data as DisparoCampanhaRow[]))
+    if (data.length < PAGE) break
+  }
+  return todos
 }
