@@ -103,7 +103,10 @@ export default function Disparos() {
 
   useEffect(() => {
     load()
-    const id = setInterval(() => load(true), 5000)
+    // Atualiza a cada 30 s e só com a aba visível (antes: a cada 5 s, mesmo em segundo plano)
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') load(true)
+    }, 30_000)
     return () => clearInterval(id)
   }, [load])
 

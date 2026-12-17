@@ -122,6 +122,7 @@ export function HistoricoCampanhas({ onCampanhaSelected }: HistoricoCampanhasPro
   useEffect(() => {
     const interval = setInterval(
       () => {
+        if (document.visibilityState !== 'visible') return
         unlockStuckCampanhas(15)
           .then(() => loadCampanhas())
           .catch(() => {})
