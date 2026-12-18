@@ -323,6 +323,31 @@ async function contarDisparos(supabase: any, campanhaId: string, status: string[
 }
 
 /**
+ * Totais da campanha numa única leitura do banco (função get_campanha_contadores).
+ * Se a função ainda não existir no banco, cai nos 4 counts antigos.
+ */
+async function contarTotaisCampanha(supabase: any, campanhaId: string) {
+  const { data, error } = await supabase.rpc('get_campanha_contadores', {
+    p_campanha_id: campanhaId,
+  })
+  const row = Array.isArray(data) ? data[0] : data
+  if (!error && row) {
+    return {
+      enviados: Number(row.enviados) || 0,
+      falhas: Number(row.falhas) || 0,
+      semContato: Number(row.sem_contato) || 0,
+      pendentes: Number(row.pendentes) || 0,
+    }
+  }
+  return {
+    enviados: await contarDisparos(supabase, campanhaId, ['Enviado']),
+    falhas: await contarDisparos(supabase, campanhaId, ['Falha', 'Invalido']),
+    semContato: await contarDisparos(supabase, campanhaId, ['Sem_Contato']),
+    pendentes: await contarDisparos(supabase, campanhaId, ['Processando']),
+  }
+}
+
+/**
  * Processa uma campanha.
  * - Sem registro em campanha_lotes: envia tudo de uma vez (comportamento antigo).
  * - Com registro em campanha_lotes: envia SOMENTE o próximo lote (disparos_por_lote) e agenda
@@ -419,9 +444,10 @@ async function enviarDisparosCampanha(supabase: any, campanhaId: string, lote: a
   const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')
 
   // Buscar os disparos pendentes ('Processando'). Em modo lote, só os do lote atual.
+  // Só as colunas usadas no envio (o payload_enviado, que é grande, não precisa ser lido)
   let disparosQuery = supabase
     .from('disparos_campanha')
-    .select('*')
+    .select('id, contribuinte_crc, contribuinte_nome, contribuinte_cpf, destino')
     .eq('campanha_id', campanhaId)
     .eq('status', 'Processando')
     .order('created_at', { ascending: true })
@@ -459,6 +485,7 @@ async function enviarDisparosCampanha(supabase: any, campanhaId: string, lote: a
   const CONCURRENCY = channel === 'Email' ? 5 : 15
 
   let canceladoDuranteEnvio = false
+  let ultimoSinalDeVida = Date.now()
 
   for (let i = 0; i < (disparos || []).length; i += CONCURRENCY) {
     // Em modo lote, respeita o cancelamento feito pelo usuário a qualquer momento
@@ -472,11 +499,16 @@ async function enviarDisparosCampanha(supabase: any, campanhaId: string, lote: a
         canceladoDuranteEnvio = true
         break
       }
-      await supabase
-        .from('campanha_lotes')
-        .update({ updated_at: new Date().toISOString() })
-        .eq('campanha_id', campanhaId)
-        .eq('status', 'Processando')
+      // Sinal de que o lote segue vivo (evita ser retomado como travado). Grava no máximo
+      // 1 vez por minuto, em vez de a cada bloco de mensagens.
+      if (Date.now() - ultimoSinalDeVida > 60_000) {
+        ultimoSinalDeVida = Date.now()
+        await supabase
+          .from('campanha_lotes')
+          .update({ updated_at: new Date().toISOString() })
+          .eq('campanha_id', campanhaId)
+          .eq('status', 'Processando')
+      }
     }
 
     const chunk = disparos!.slice(i, i + CONCURRENCY)
@@ -675,10 +707,10 @@ async function enviarDisparosCampanha(supabase: any, campanhaId: string, lote: a
   }
 
   // Modo lote: recalcula os totais da campanha inteira a partir do banco
-  const enviados = await contarDisparos(supabase, campanhaId, ['Enviado'])
-  const falhas = await contarDisparos(supabase, campanhaId, ['Falha', 'Invalido'])
-  const semContato = await contarDisparos(supabase, campanhaId, ['Sem_Contato'])
-  const pendentes = await contarDisparos(supabase, campanhaId, ['Processando'])
+  const { enviados, falhas, semContato, pendentes } = await contarTotaisCampanha(
+    supabase,
+    campanhaId,
+  )
   const agora = new Date()
   const loteNumero = (Number(lote.lote_atual) || 0) + 1
   const intervaloMin = Math.max(0, Number(lote.intervalo_minutos) || 0)

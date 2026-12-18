@@ -69,10 +69,11 @@ export function LoteProgresso({ campanhaId, onAtualizado }: LoteProgressoProps) 
   useEffect(() => {
     let ativo = true
     const tick = () => {
-      if (ativo) carregar()
+      // Não consulta o banco com a aba do navegador em segundo plano
+      if (ativo && document.visibilityState === 'visible') carregar()
     }
     tick()
-    const timer = setInterval(tick, 10_000)
+    const timer = setInterval(tick, 15_000)
     return () => {
       ativo = false
       clearInterval(timer)

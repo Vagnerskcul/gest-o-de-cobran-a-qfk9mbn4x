@@ -73,12 +73,18 @@ export function CampanhaDetailsDialog({
     }
   }
 
-  // Recarrega métricas e disparos quando um novo lote termina de sair
+  // Quando um novo lote termina de sair, recarrega só as métricas da campanha (leitura leve).
+  // A lista completa de disparos pode ter milhares de linhas: ela só é recarregada ao abrir
+  // a tela ou no botão "Atualizar", para não pesar no banco a cada lote.
   const ultimoProgresso = useRef<string>('')
   const recarregarSeMudou = (state: CampanhaLoteState | null) => {
-    if (!state) return
+    if (!state || !campanhaId) return
     const chave = `${state.status}-${state.lotes_concluidos}`
-    if (ultimoProgresso.current && ultimoProgresso.current !== chave) loadData()
+    if (ultimoProgresso.current && ultimoProgresso.current !== chave) {
+      fetchCampanhaById(campanhaId).then((camp) => {
+        if (camp) setCampanha(camp)
+      })
+    }
     ultimoProgresso.current = chave
   }
 
